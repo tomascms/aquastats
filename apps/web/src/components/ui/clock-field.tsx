@@ -92,7 +92,7 @@ export function ClockField({
             className={
               tight
                 ? `h-8 w-8 rounded-md border px-0 text-center font-mono text-xs outline-none placeholder:text-mute/50 ${
-                    readOnly ? "border-line/60 bg-ink-2 text-aqua" : "border-line bg-white focus:border-aqua"
+                    readOnly ? "border-line/60 bg-ink-2 text-aqua" : "border-mute bg-white focus:border-aqua"
                   }`
                 : `field w-12 px-1 text-center ${readOnly ? "bg-ink-2 text-aqua" : ""}`
             }
