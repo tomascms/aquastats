@@ -91,9 +91,9 @@ o modelo não ganha, não para o provar.
   "último valor" nas suas.
 - Tudo sintético: sem tempos reais, não há evidência de que o empate ou a cobertura se mantenham.
 
-## Confirmação após o 5.º congelamento do gerador (4.0, sementes 6201–6215)
+## Avaliação de desenvolvimento após o 5.º congelamento do gerador (4.0, sementes 6201–6215, usadas 2×)
 
 Resultado tal como saiu (`docs/ml/results/confirmacao-gerador4.md`): v1.0.1 bate "último valor" em todas as
 células decisivas. MAPE dia 1,21–1,32 % vs 1,43–1,53 %; ΔMAPE agregado −0,209 pp, limite unilateral
-(Bonferroni) −0,195 pp < 0. M1 passa. Horizonte mês continua melhor que o campeão em todos os cenários
+(Bonferroni) −0,195 pp < 0. M1 passa (como avaliação de desenvolvimento, não confirmatória: sementes usadas 2×). Horizonte mês continua melhor que o campeão em todos os cenários
 (ΔMAPE −0,10 a −0,63 pp).
