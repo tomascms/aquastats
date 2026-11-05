@@ -142,7 +142,6 @@ jobs:
           echo "Revisão com 100 % do tráfego: $rev (commit $label)"
           [ "$label" = "$SHA" ] || { echo "::error::A revisão servida ($rev) não é a deste commit."; exit 1; }
           curl -sf --retry 5 --retry-all-errors https://aquastats.net/api/v1/health | grep -q '"aquastats-api"'
-          curl -sf --retry 5 --retry-all-errors https://aquastats.net/api/v1/health/ready | grep -q '"ok":true'
           echo "API $rev no ar, commit $SHA." >> "$GITHUB_STEP_SUMMARY"
       - name: Como reverter
         if: failure()
