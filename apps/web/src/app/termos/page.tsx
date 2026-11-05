@@ -22,7 +22,7 @@ export default async function TermsPage() {
 
   if (locale === "en") {
     return (
-      <LegalPage title="Terms and conditions" updated={updated}>
+      <LegalPage contact={contact} title="Terms and conditions" updated={updated}>
         <p className={NOTE}>Draft: this text must be reviewed by a lawyer before it is final. The Portuguese version prevails.</p>
         <p>
           These terms govern the use of Aquastats (aquastats.net), provided by Tomás Sousa. Creating an account means
@@ -100,7 +100,7 @@ export default async function TermsPage() {
   }
 
   return (
-    <LegalPage title="Termos e condições" updated={updated}>
+    <LegalPage contact={contact} title="Termos e condições" updated={updated}>
       <p className={NOTE}>Rascunho: este texto deve ser revisto por um jurista antes de ser considerado final.</p>
       <p>
         Estes termos regem o uso da Aquastats (aquastats.net), disponibilizada por Tomás Sousa. Criar uma conta implica

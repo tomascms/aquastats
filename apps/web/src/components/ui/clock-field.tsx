@@ -28,6 +28,8 @@ export function ClockField({
   compact = false,
   readOnly = false,
   startOnSeconds = false,
+  invalid = false,
+  describedBy,
 }: {
   value: TimeParts;
   onChange: (next: TimeParts) => void;
@@ -36,6 +38,8 @@ export function ClockField({
   compact?: boolean;
   readOnly?: boolean;
   startOnSeconds?: boolean;
+  invalid?: boolean;
+  describedBy?: string;
 }) {
   const t = useT();
   const fields: Array<keyof TimeParts> = mode === "split" ? ["ss", "cc"] : ["mm", "ss", "cc"];
@@ -80,6 +84,8 @@ export function ClockField({
             inputMode="numeric"
             maxLength={2}
             readOnly={readOnly}
+            aria-invalid={invalid || undefined}
+            aria-describedby={invalid ? describedBy : undefined}
             tabIndex={readOnly ? -1 : undefined}
             aria-label={field === "mm" ? t("Minutos") : field === "ss" ? t("Segundos") : t("Centésimos")}
             placeholder="__"

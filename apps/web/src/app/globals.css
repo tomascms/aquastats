@@ -162,7 +162,7 @@ table td {
   width: 100%;
   min-height: 2.75rem;
   border-radius: 0.625rem;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--mute);
   background: #fff;
   padding: 0.65rem 0.9rem;
   font-size: 0.95rem;

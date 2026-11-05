@@ -478,7 +478,7 @@ export function MatrixScreen() {
   );
 
   return (
-    <main className="flex h-dvh flex-col overflow-hidden bg-ink no-select">
+    <main id="conteudo" className="flex h-dvh flex-col overflow-hidden bg-ink no-select">
       <header className="safe-top flex items-center gap-3 px-3 pb-2 pt-1">
         <button
           type="button"

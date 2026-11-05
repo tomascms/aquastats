@@ -129,6 +129,7 @@ export function WorkoutForm({
               value={course}
               onChange={setCourse}
               missing={!course}
+              errorId="treino-course-error"
             />
           </div>
 
@@ -223,7 +224,7 @@ export function WorkoutForm({
         <button type="submit" disabled={!ready} className="btn-primary h-12 w-full disabled:opacity-40">
           {submitLabel}
         </button>
-        {!course ? <p className="text-center text-xs text-coral">{t("Escolhe a piscina (25 m ou 50 m).")}</p> : null}
+        {!course ? <p id="treino-course-error" role="alert" className="text-center text-xs text-coral">{t("Escolhe a piscina (25 m ou 50 m).")}</p> : null}
       </aside>
     </form>
   );
@@ -614,21 +615,25 @@ function Segmented<T extends string>({
   value,
   onChange,
   missing = false,
+  errorId,
 }: {
   label: string;
   options: { value: T; label: string }[];
   value: T | "";
   onChange: (value: T) => void;
   missing?: boolean;
+  errorId?: string;
 }) {
   return (
     <div className="text-xs font-semibold text-mute">
       {label}
-      <div className={`mt-1 grid h-10 grid-cols-${options.length} gap-1 rounded-lg border p-0.5 ${missing ? "border-coral/50" : "border-line"}`} style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+      <div role="radiogroup" aria-label={label} aria-invalid={missing || undefined} aria-describedby={missing ? errorId : undefined} className={`mt-1 grid h-10 grid-cols-${options.length} gap-1 rounded-lg border p-0.5 ${missing ? "border-coral/50" : "border-line"}`} style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
         {options.map((option) => (
           <button
             key={option.value}
             type="button"
+            role="radio"
+            aria-checked={value === option.value}
             onClick={() => onChange(option.value)}
             className={`rounded-md text-sm font-semibold ${value === option.value ? "bg-aqua text-white" : "text-mute hover:text-mist"}`}
           >
