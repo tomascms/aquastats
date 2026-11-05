@@ -11,7 +11,7 @@ import { CalendarSkeleton } from "@/components/ui/skeleton";
 import { intlLocale } from "@/i18n";
 import { WEEKDAYS, addDays, eachIsoDay, inDateRange, todayIso, weekStartMonday } from "@/lib/dates";
 import { COURSE_LABEL, SHIFT_LABEL, displayTitle, formatDatePt, formatDateRange } from "@/lib/labels";
-import { formatMeters, meetEnd, workoutMeters } from "@/lib/rankings";
+import { formatMeters, meetEnd, weekDoneM, workoutMeters } from "@/lib/rankings";
 import { phaseOf, planContext } from "@/lib/season";
 import { formatSet } from "@/lib/set";
 import { actions, useAppState, useAuthBoot } from "@/lib/store";
@@ -298,10 +298,7 @@ function WeekStrip({
     sessions: workouts.filter((workout) => workout.date === iso),
     meets: competitions.filter((meet) => inDateRange(iso, meet.date, meetEnd(meet))),
   }));
-  const weekMeters = parallelVolume(
-    perDay.flatMap((day) => day.sessions),
-    workoutMeters,
-  );
+  const weekMeters = weekDoneM(perDay, today);
   const sessionCount = perDay.reduce((sum, day) => sum + day.sessions.length, 0);
   const { seasonPlans } = useAppState();
   // One season plan for the whole team (load, taper); groups differ only in their sessions.

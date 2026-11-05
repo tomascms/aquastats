@@ -11,6 +11,7 @@ import {
 } from "@/lib/coach-analysis";
 import { addDays, todayIso } from "@/lib/dates";
 import { formatDatePt } from "@/lib/labels";
+import { loadBarPct } from "@/lib/rankings";
 import { personalRecords } from "@/lib/records";
 import { useAppState } from "@/lib/store";
 import { annotateTrainingReps, isPlausibleRep } from "@/lib/training-context";
@@ -116,7 +117,7 @@ export function LoadResponse({ athlete }: { athlete: Athlete }) {
                       <span
                         className="block h-2.5 rounded-full bg-aqua"
                         style={{
-                          width: `${Math.max(4, (w.km / maxKm) * 100)}%`,
+                          width: `${loadBarPct(w.km, maxKm)}%`,
                         }}
                       />
                     </span>

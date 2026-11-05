@@ -1,7 +1,8 @@
-import { tx } from "@/i18n";
+import { intlLocale, tx } from "@/i18n";
 import { athleteVolumeM } from "./athlete-volume";
-import { addDays, weekStartMonday } from "./dates";
+import { addDays, todayIso, weekStartMonday } from "./dates";
 import { analyzeRace, sessionForEntry } from "./race";
+import { parallelVolume } from "./groups";
 import { betweenRoundsCount } from "./set";
 import { toCentiseconds } from "./swim-time";
 import type {
@@ -239,7 +240,7 @@ export function eventRecords(
 }
 
 export function weeklyVolume(workouts: Workout[], athleteId: string, weeks = 8, endDate?: string, attendance: AttendanceSession[] = []) {
-  const end = endDate || new Date().toISOString().slice(0, 10);
+  const end = endDate || todayIso();
   const monday = weekStartMonday(end);
   return Array.from({ length: weeks }, (_, index) => {
     const start = addDays(monday, -7 * (weeks - 1 - index));
@@ -293,9 +294,22 @@ export function formatMeters(meters: number): string {
   if (!meters) return "0 m";
   if (meters >= 1000) {
     const km = meters / 1000;
-    return `${km >= 10 ? km.toFixed(0) : km.toFixed(1)} km`;
+    return `${new Intl.NumberFormat(intlLocale(), { maximumFractionDigits: km >= 10 ? 0 : 1 }).format(km)} km`;
   }
   return `${Math.round(meters)} m`;
+}
+
+/** Meters of the days up to and including `today` (future days of the week are not "done"). */
+export function weekDoneM(days: { iso: string; sessions: Workout[] }[], today: string): number {
+  return parallelVolume(
+    days.filter((day) => day.iso <= today).flatMap((day) => day.sessions),
+    workoutMeters,
+  );
+}
+
+/** Bar width in %: a 0 km week stays empty, any other gets at least 4 %. */
+export function loadBarPct(km: number, maxKm: number): number {
+  return km ? Math.max(4, (km / maxKm) * 100) : 0;
 }
 
 export function trainingAround(
