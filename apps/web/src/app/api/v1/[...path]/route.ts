@@ -36,6 +36,8 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
   }
 
   const { path } = await context.params;
+  // Readiness touches the DB (wakes Neon): never reachable from outside; only the API's edge-auth-protected route answers it.
+  if (path.join("/") === "health/ready") return NextResponse.json({ detail: "Não encontrado." }, { status: 404 });
   // Bot check on sign-in/sign-up, here at the edge: the API only accepts traffic from this worker.
   // Local dev skips it without TURNSTILE_SECRET_KEY; in production a missing secret refuses sign-in (fail closed).
   const turnstileSecret = process.env.TURNSTILE_SECRET_KEY;

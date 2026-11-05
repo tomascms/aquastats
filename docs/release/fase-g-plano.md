@@ -31,7 +31,7 @@ funcionalidade. `main` = produção atual (revisão 00027 de 29/09 18:13Z; o ún
 uma frase do prompt do leitor de regulamentos).
 Estado antes (09/10 12:4xZ): API `aquastats-api-00027-hm7` (100 %), Worker versão `fa90118b`, Next 16.3.5 no
 chunk, `/health` p50 211 ms, `/entrar` p50 164 ms.
-Verificação: `/api/v1/health` → `aquastats-api`; `/api/v1/health/ready` → 200; chunk com `16.3.8`; `/entrar`
+Verificação: `/api/v1/health` → `aquastats-api`; chunk com `16.3.8`; `/entrar`
 carrega; latências medidas outra vez (15 pedidos); logs da revisão nova sem erros no arranque.
 Reversão (< 2 min):
 ```

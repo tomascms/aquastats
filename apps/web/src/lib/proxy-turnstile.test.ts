@@ -30,3 +30,10 @@ test("fora de produção sem segredo o login segue para a API", async () => {
   delete env.TURNSTILE_SECRET_KEY;
   assert.notEqual((await login()).status, 503);
 });
+
+test("proxy não expõe health/ready", async () => {
+  process.env.API_URL = "https://api.test";
+  const { GET } = await import("@/app/api/v1/[...path]/route");
+  const res = await GET(new NextRequest("https://aquastats.test/api/v1/health/ready"), { params: Promise.resolve({ path: ["health", "ready"] }) });
+  assert.equal(res.status, 404);
+});
