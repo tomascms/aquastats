@@ -1,0 +1,21 @@
+# Config do gitleaks (CI e espelho público). Estende as regras por omissão.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "email-pessoal"
+description = "Email pessoal (outlook/gmail) fora de testes"
+regex = '''[A-Za-z0-9._%+-]+@(outlook\.(com|pt)|gmail\.com)\b'''
+keywords = ["@outlook", "@gmail"]
+
+  [[rules.allowlists]]
+  description = "Testes usam emails sintéticos; commits antigos já públicos (limpeza do histórico fora de âmbito)"
+  paths = ['''(^|/)tests?/''']
+  commits = [
+    "6d14816af716b17a6f41176f4ece02a075e50b74",
+    "12c718fd6759a8a24fb7a67a68197697b8a24a1f",
+    "a6894139d5482311d3b08e5a3e5afa29b8ac7aa2",
+    "fd4cd635d7d7dec0801c3952cc5b0323cc52f538",
+    "230edc292b4b6c56674586381cd21eb1a1b3492f",
+    "451700062f10b00a61edc6099808c0c57b5bd4bc",
+  ]

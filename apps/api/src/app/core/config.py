@@ -51,7 +51,8 @@ class Settings(BaseSettings):
     # Shared with Cloud Scheduler (header x-cron-key) for POST /api/v1/internal/retention; empty = off.
     cron_secret: str = ""
     outbox_batch_size: int = 20
-    coach_request_email: str = "aquastats@outlook.com"
+    # Inbox that receives coach-account requests (env COACH_REQUEST_EMAIL); empty = no mail sent to anyone.
+    coach_request_email: str = ""
     polar_client_id: str = ""
     polar_client_secret: str = ""
     # Google AI Studio key: meet regulations are read by Gemini when set, by the local parser otherwise.
