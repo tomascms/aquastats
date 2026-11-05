@@ -36,7 +36,9 @@ npx wrangler secret delete ML_CHAMPION   # voltar ao valor da build
 
 ## 3. O que olhar todas as semanas (segunda-feira)
 
-No painel **Histórico de acerto** (Análise → Análise de treino → vista "Modelo"), por atleta:
+**Painel removido** (commit 78906f3): hoje não há ecrã com estes indicadores. O relatório que os vai calcular a partir do
+ledger (`ml:ledger-report`, planeado na Fase 2, tarefa T15) ainda não existe; até lá a lista abaixo é o critério, não uma
+instrução para olhar para um ecrã. Indicadores, por atleta:
 
 1. **Reps comparadas e cobertura** — o intervalo do modelo mostrado deve conter ~80 % dos tempos
    (`estado`) ou ~68 % (`atual`). Com poucos tempos as barras semanais oscilam; olhar para 4 semanas.

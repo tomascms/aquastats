@@ -236,23 +236,49 @@ npx tsx scripts/ml-error-sources.ts
 node --expose-gc --import tsx scripts/ml-perf.ts
 ```
 
-## Gerador 4.0 — backtest de confirmação (2026-10-12)
+## Gerador 4.0 — avaliação de desenvolvimento (2026-10-12)
 
-Pré-registo: [`protocolo.md`](protocolo.md), adenda gerador 4.0. Uma única execução, sementes 6201–6215, horizonte
-dia, v1.0.1 contra "último valor", gerador congelado (4.ª vez) antes de correr. Resultado completo:
-[`results/confirmacao-gerador4.md`](results/confirmacao-gerador4.md).
+**Estatuto: desenvolvimento, não confirmação.** As sementes 6201–6215 foram usadas **duas vezes**: o gerador mudou
+entre as duas execuções (5.º congelamento) e a primeira já tinha sido vista. O pré-registo previa uma única execução
+([`protocolo.md`](protocolo.md), adenda gerador 4.0), por isso os números abaixo não são confirmatórios. As sementes
+6201–6215 (tal como 4001–4015 e 2001–2015) estão gastas. Horizonte dia, v1.0.1 contra "último valor". Resultado
+completo: [`results/confirmacao-gerador4.md`](results/confirmacao-gerador4.md).
 
-| Célula | MAPE último valor | MAPE v1.0.1 | ΔMAPE [IC 95 %] | Cobertura 80 % |
-|---|---|---|---|---|
-| arranque | 1,52 % | 1,34 % | −0,179 [−0,201; −0,157] | 79,0 % |
-| esparso | 1,44 % | 1,22 % | −0,215 [−0,233; −0,195] | 79,5 % |
-| típico | 1,55 % | 1,36 % | −0,192 [−0,211; −0,169] | 79,5 % |
-| denso | 1,56 % | 1,37 % | −0,187 [−0,207; −0,167] | 79,3 % |
+A tabela vem da segunda execução, a que está em `results/confirmacao-gerador4.json`
+(`node scripts/ml-card-table.mjs`, a partir de `apps/web`). Uma versão
+anterior deste documento mostrava a primeira execução (por exemplo arranque 1,52 % → 1,34 %), que foi sobrescrita e já
+não existe nos ficheiros.
 
-- M1 ✓ (IC < 0 nas 4), M2 ✓ (cobertura 79,0–79,5 %), M3 ✓ (fuga 0). Todos os subgrupos (sexo, escalão, estilo) e
+| Célula | Reps comuns | MAPE último valor | MAPE v1.0.1 | ΔMAPE pp [IC 95 %] | Cobertura 80 % (todas as reps do v1.0.1) |
+|---|---|---|---|---|---|
+| arranque | 6389 | 1,51 % | 1,32 % | -0,188 [-0,212; -0,166] | 79,2 % |
+| esparso | 10132 | 1,43 % | 1,21 % | -0,218 [-0,237; -0,200] | 79,6 % |
+| tipico | 40312 | 1,52 % | 1,30 % | -0,216 [-0,230; -0,205] | 79,6 % |
+| denso | 67386 | 1,53 % | 1,31 % | -0,215 [-0,231; -0,200] | 79,4 % |
+
+- MAPE e Δ sobre as reps em que as duas previsões existem. A cobertura é sobre todas as reps previstas pelo v1.0.1
+  (mais que as comuns).
+- M1 ✓ (IC < 0 nas 4), M2 ✓ (cobertura 79,2–79,6 %), M3 ✓ (fuga 0). Todos os subgrupos (sexo, escalão, estilo) e
   atípicos melhoram; nenhum atleta piora com IC > 0.
 - O "NÃO MANTER" do ficheiro vem das regras R3/R4 do protocolo de experiências (CRPS e calibração contra o campeão),
   que não se aplicam a um campeão sem intervalo ("último valor"). Os critérios desta adenda são M1–M3.
 - **Não comparar com o gerador 3.0** (1,56–2,98 %): o MAPE mais baixo vem de dados completos sem erros de digitação
   e com muitas reps fáceis (aquecimento, A1) agora cronometradas, não de uma melhoria do modelo.
 - Limite: tudo continua a ser sintético; em dados reais o v1.0.1 não foi avaliado (0 tempos reais).
+  O gerador partilha formas funcionais com o modelo (ver [`experiments.md`](experiments.md) §2.6): os ganhos são um
+  limite superior.
+
+### Onde o modelo não ajuda
+
+Medição descritiva, **sementes de ajuste 1–5**, uma execução, gerador 4.0, sem teste emparelhado
+([`../auditoria/evidencia/ml-baselines-tune.txt`](../auditoria/evidencia/ml-baselines-tune.txt)). Serve para dizer onde
+o modelo não ganha, não para o provar.
+
+- **Com 32 ou mais reps de histórico o v1.0.1 empata com o modelo atual no horizonte dia** (MAPE típico 1,28 % contra
+  1,25 %; denso 1,30 % contra 1,30 %).
+- **Horizonte mês: cobertura nominal 80 %, medida 70–72 %** em esparso, típico e denso (79 % no arranque).
+- No horizonte mês o MAPE do v1.0.1 (2,6–8,1 %) está medido em 100 % das reps; o das baselines (1,8–2,1 %), só nas
+  14–81 % em que prevêem. São conjuntos diferentes e não se comparam: as comparações (tabela acima, `results/`) usam
+  só as reps comuns. Na mesma lógica, no arranque o v1.0.1 sobre todas as reps tem MAPE 1,98 % contra 1,51 % do
+  "último valor" nas suas.
+- Tudo sintético: sem tempos reais, não há evidência de que o empate ou a cobertura se mantenham.

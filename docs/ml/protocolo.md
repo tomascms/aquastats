@@ -190,7 +190,9 @@ e testadas com o gerador 3.0 (previsões idênticas às de `results/confirmacao-
 - Sintonia 6001–6005: depurar gerador e harness; nunca para relatar o modelo.
 - Desenvolvimento 6101–6115: invariantes do gerador e tabelas de realismo.
 - Confirmação 6201–6215: **uma única execução** do backtest v1.0 no gerador 4.0, nas 4 células de
-  decisão (`arranque`, `esparso`, `tipico`, `denso`), horizonte dia. É o número que se relata.
+  decisão (`arranque`, `esparso`, `tipico`, `denso`), horizonte dia. **Não se cumpriu**: as sementes foram usadas duas
+  vezes (ver registo de tentativas) e passam a contar como desenvolvimento; os números são os da 2.ª execução, em
+  `results/confirmacao-gerador4.json`. Reconfirmar só noutro gerador, com sementes novas.
 
 **Critérios de sucesso do gerador** (invariantes, testes automáticos no CI, sementes 6101–6115):
 - G1: 0 reps por cronometrar para atletas presentes; ausência = falta registada, sem treino parcial.
@@ -223,7 +225,7 @@ O MAPE pode subir face ao gerador 3.0 (dados mais realistas e com mais níveis);
 | 2026-10-12 | G2 com as zonas na CSS | A3 mais lento que A2 num atípico: o desvio atípico do A2 passava o A3 → limitado a A3 − 0,015; velocidade crítica do W′ = 0,986 × CSS (Dekerle) ajustada à piscina; teste compara intensidades na mesma distância |
 | 2026-10-12 | Validação no site (perfil do atleta; backtest interrompido sem ser lido) | Provas no taper acima da banda (velocista de elite com 962 pontos): banda passa a ser a da prova no pico (fresco = +2,5 %); velocistas sem CSS → teste CSS 400/200 em treino de 7 em 7 semanas; defeito na variante em-falta com blocos de teste corrigido |
 | 2026-10-12 | Backtest de confirmação (gerador congelado 4.ª vez; substituído pela linha seguinte) | M1 ✓, M2 ✓ (79,0–79,5 %), M3 ✓; ver `modelo-atual.md` |
-| 2026-10-12 | Validação no site (perfil, análise do treino) | Teste CSS em treino "quebrava" (W′ abaixo do que um 400 máximo exige) → CSS medida 7 % lenta; recuperação 1–5 sempre baixa (centrada em zero) → W′ mínimo coerente com as razões 200/400; recuperação centrada na forma habitual; invariante G9. Gerador congelado (5.ª vez) e confirmação repetida com as mesmas sementes 6201–6215 (os resultados anteriores não motivaram a mudança: vieram do ecrã) |
+| 2026-10-12 | Validação no site (perfil, análise do treino) | Teste CSS em treino "quebrava" (W′ abaixo do que um 400 máximo exige) → CSS medida 7 % lenta; recuperação 1–5 sempre baixa (centrada em zero) → W′ mínimo coerente com as razões 200/400; recuperação centrada na forma habitual; invariante G9. Gerador congelado (5.ª vez) e confirmação repetida com as mesmas sementes 6201–6215 (os resultados anteriores não motivaram a mudança: vieram do ecrã; não é verificável, a 1.ª execução já tinha sido vista). Sementes 6201–6215 gastas: avaliação de desenvolvimento, não confirmação |
 
 Gerador 4.0 congelado (4.ª vez, versão final) no commit que acrescenta esta linha, antes de qualquer resultado do modelo.
 
