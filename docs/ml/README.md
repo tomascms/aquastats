@@ -279,6 +279,6 @@ o modelo não ganha, não para o provar.
 - **Horizonte mês: cobertura nominal 80 %, medida 70–72 %** em esparso, típico e denso (79 % no arranque).
 - No horizonte mês o MAPE do v1.0.1 (2,6–8,1 %) está medido em 100 % das reps; o das baselines (1,8–2,1 %), só nas
   14–81 % em que prevêem. São conjuntos diferentes e não se comparam: as comparações (tabela acima, `results/`) usam
-  só as reps comuns. Na mesma lógica, no arranque o v1.0.1 sobre todas as reps tem MAPE 1,98 % (`results/confirmacao-gerador4.json`) contra 1,51 % do
+  só as reps comuns. Na mesma lógica, no arranque o v1.0.1 sobre todas as reps tem MAPE 1,98 % (`results[0].predictors["v1.0 + qualidade + conformal"].day.overall.mapePct.mean`, 8637 reps) contra 1,51 % do
   "último valor" nas suas.
 - Tudo sintético: sem tempos reais, não há evidência de que o empate ou a cobertura se mantenham.
