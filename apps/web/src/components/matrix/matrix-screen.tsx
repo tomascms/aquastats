@@ -223,6 +223,8 @@ export function MatrixScreen() {
     setSaving(true);
     setSaved("");
     try {
+      // Flush first: a delete still in its undo window goes out now instead of holding "Guardar" for 5 s.
+      await actions.flushAllTimeSaves();
       await saveChain.current.catch(() => undefined);
       await actions.flushAllTimeSaves();
       if (saveErrors.current > 0) {
@@ -738,13 +740,18 @@ export function MatrixScreen() {
               actionLabel: t("Desfazer"),
               ttlMs: UNDO_MS,
               onAction: () => {
+                const now = cellRef.current;
+                const sameCell =
+                  now?.athleteId === cell.athleteId &&
+                  now.blockId === cell.blockId &&
+                  now.repNumber === cell.repNumber &&
+                  splitAtRef.current === split;
+                // Typed again since: the new time wins, Desfazer does nothing.
+                if (sameCell && !isEmptyParts(partsRef.current)) return;
                 void actions.undoTimeClear(before, split).catch(() => {
                   saveErrors.current += 1;
                 });
-                const now = cellRef.current;
-                const sameCell =
-                  now?.athleteId === cell.athleteId && now.blockId === cell.blockId && now.repNumber === cell.repNumber;
-                if (!sameCell || splitAtRef.current !== split) return;
+                if (!sameCell) return;
                 partsRef.current = shown;
                 setParts(shown);
                 overwritePosRef.current = fieldRef.current * 2;

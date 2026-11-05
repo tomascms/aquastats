@@ -47,6 +47,14 @@ export function logKeyFromCell(workoutId: string, cell: CellRef) {
   return `${workoutId}:${cell.blockId}:${cell.athleteId}:${cell.repNumber}`;
 }
 
+/**
+ * Local logs once the API confirmed a delete. A pending log for that cell is a newer edit made after the delete
+ * (e.g. "Desfazer" after it was sent): it stays, and its own save puts the time back on the server.
+ */
+export function withDeleteConfirmed(logs: TimeLog[], logKey: string): TimeLog[] {
+  return logs.filter((log) => log.pending || logKeyFromCell(log.workoutId, log) !== logKey);
+}
+
 export function isTimeComplete(parts: TimeParts, distanceM?: number | null): boolean {
   const next = commitClockParts(parts);
   if (isEmptyParts(next) || !isValidSeconds(next.ss)) return false;

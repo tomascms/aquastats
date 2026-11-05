@@ -12,6 +12,7 @@ import {
   isTimeComplete,
   scheduleTimeSave as enqueueTimeSave,
   timeQueueKey,
+  withDeleteConfirmed,
   type TimeSavePayload,
 } from "./time-save";
 import { sameMeters } from "./distances";
@@ -499,10 +500,7 @@ async function persistTimeDraft(draft: TimeSavePayload, nextStroke: string) {
       idempotencyKey: draft.idempotencyKey,
     });
     if ("deleted" in stored && stored.deleted) {
-      setState((current) => ({
-        ...current,
-        timeLogs: current.timeLogs.filter((log) => timeLogKey(log) !== key),
-      }));
+      setState((current) => ({ ...current, timeLogs: withDeleteConfirmed(current.timeLogs, key) }));
       return;
     }
     setState((current) => ({
@@ -976,6 +974,11 @@ export const actions = {
         ...current,
         timeLogs: [...current.timeLogs.filter((log) => timeLogKey(log) !== timeLogKey(snapshot)), snapshot],
       }));
+      return Promise.resolve();
+    }
+    // The cell got a different time since (typed again elsewhere): that newer time wins.
+    const now = state.timeLogs.find((log) => timeLogKey(log) === timeLogKey(snapshot));
+    if (now && hasClockTime(now.mm, now.ss, now.cc) && (now.mm !== snapshot.mm || now.ss !== snapshot.ss || now.cc !== snapshot.cc)) {
       return Promise.resolve();
     }
     // Already sent, or a partial clear (other splits kept): save the old time again under the same row id. A new
