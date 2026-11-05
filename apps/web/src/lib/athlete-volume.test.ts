@@ -20,5 +20,10 @@ describe("athleteVolumeM", () => {
     assert.equal(athleteVolumeM(workout, "a", []), 400);
     assert.equal(athleteVolumeM(workout, "b", sessionWith("absent", 0)), 400);
   });
+  it("marca num segundo grupo da mesma sessão é encontrada", () => {
+    const [first] = sessionWith("present", 0);
+    const second: AttendanceSession = { ...first, id: "s2", groupName: "h", marks: [{ athleteId: "b", status: "absent", volumeM: 0 }] };
+    assert.equal(athleteVolumeM(workout, "b", [first, second]), 0);
+  });
   it("atleta fora de athleteIds conta 0", () => assert.equal(athleteVolumeM(workout, "z", []), 0));
 });

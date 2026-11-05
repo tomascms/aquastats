@@ -1,5 +1,5 @@
 import { tx } from "@/i18n";
-import { athleteVolumeM as swamM } from "./athlete-volume";
+import { athleteVolumeM } from "./athlete-volume";
 import { addDays, weekStartMonday } from "./dates";
 import { analyzeRace, sessionForEntry } from "./race";
 import { betweenRoundsCount } from "./set";
@@ -246,7 +246,7 @@ export function weeklyVolume(workouts: Workout[], athleteId: string, weeks = 8, 
     const last = addDays(start, 6);
     const meters = workouts
       .filter((workout) => workout.athleteIds.includes(athleteId) && workout.date >= start && workout.date <= last)
-      .reduce((sum, workout) => sum + swamM(workout, athleteId, attendance), 0);
+      .reduce((sum, workout) => sum + athleteVolumeM(workout, athleteId, attendance), 0);
     return { start, end: last, meters };
   });
 }
@@ -277,7 +277,7 @@ export function workoutMeters(workout: Workout): number {
   }, 0);
 }
 
-export function athleteVolumeM(workouts: Workout[], athleteId: string, from?: string, to?: string, attendance: AttendanceSession[] = []): number {
+export function athleteTotalM(workouts: Workout[], athleteId: string, from?: string, to?: string, attendance: AttendanceSession[] = []): number {
   if (!athleteId) return 0;
   return workouts
     .filter(
@@ -286,7 +286,7 @@ export function athleteVolumeM(workouts: Workout[], athleteId: string, from?: st
         (!from || workout.date >= from) &&
         (!to || workout.date <= to),
     )
-    .reduce((sum, workout) => sum + swamM(workout, athleteId, attendance), 0);
+    .reduce((sum, workout) => sum + athleteVolumeM(workout, athleteId, attendance), 0);
 }
 
 export function formatMeters(meters: number): string {

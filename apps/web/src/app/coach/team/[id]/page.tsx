@@ -12,7 +12,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { COURSE_LABEL, GENDER_LABEL, ageFromDob, displayTitle, formatDatePt, formatEvent, initials, strokeLabel } from "@/lib/labels";
 import { formatRaceClock } from "@/lib/race";
-import { athleteVolumeM, formatMeters, weeklyVolume, workoutMeters } from "@/lib/rankings";
+import { athleteTotalM, formatMeters, weeklyVolume, workoutMeters } from "@/lib/rankings";
 import { formatSet } from "@/lib/set";
 import { actions, useAppState } from "@/lib/store";
 import { hasClockTime } from "@/lib/swim-time";
@@ -59,7 +59,7 @@ export default function AthletePage() {
 
   const weeks = weeklyVolume(workouts, athlete.id, 10, undefined, attendance);
   const thisWeek = weeks[weeks.length - 1]?.meters ?? 0;
-  const total = athleteVolumeM(workouts, athlete.id, undefined, undefined, attendance);
+  const total = athleteTotalM(workouts, athlete.id, undefined, undefined, attendance);
   const raceCount = raceSessions.filter((item) => item.athleteId === athlete.id).length + mineResults.filter((item) => item.result).length;
   const age = ageFromDob(athlete.dateOfBirth);
   const seconds = (mm: number, ss: number, cc: number) => mm * 60 + ss + cc / 100;

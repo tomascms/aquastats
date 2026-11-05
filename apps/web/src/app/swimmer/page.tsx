@@ -7,7 +7,7 @@ import { WellnessCalendar } from "@/components/wellness/wellness-calendar";
 import { BLOCK_LABEL, COURSE_LABEL, SHIFT_LABEL, displayTitle, formatDatePt, strokeLabel } from "@/lib/labels";
 import { flattenInner, formatSet, needsClockTime, splitRepNumber } from "@/lib/set";
 import { todayIso } from "@/lib/dates";
-import { athleteVolumeM, formatMeters } from "@/lib/rankings";
+import { athleteTotalM, formatMeters } from "@/lib/rankings";
 import { TeamJoinCode } from "@/components/team/team-join-code";
 import { periodComparison } from "@/lib/morning";
 import { useAppState } from "@/lib/store";
@@ -73,7 +73,7 @@ export default function SwimmerHomePage() {
         <div className="mt-5 grid grid-cols-2 gap-3">
           <div className="rounded-2xl bg-ink-2 px-3 py-3">
             <p className="text-xs tracking-[0.16em] text-mute">{t("Volume total")}</p>
-            <p className="font-mono text-xl text-aqua">{formatMeters(me ? athleteVolumeM(workouts, me.id, undefined, undefined, attendance) : 0)}</p>
+            <p className="font-mono text-xl text-aqua">{formatMeters(me ? athleteTotalM(workouts, me.id, undefined, undefined, attendance) : 0)}</p>
           </div>
           <div className="rounded-2xl bg-ink-2 px-3 py-3">
             <p className="text-xs tracking-[0.16em] text-mute">{t(isToday ? "Tempos hoje" : "Tempos neste treino")}</p>
