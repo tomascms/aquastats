@@ -38,7 +38,7 @@ jobs:
   ensaio:
     name: Ensaio (build + dry-run, nada é publicado)
     if: ${{ !inputs.publicar }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -64,7 +64,7 @@ jobs:
   alteracoes:
     name: O que publicar
     if: ${{ inputs.publicar }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       actions: read
@@ -114,7 +114,7 @@ jobs:
     name: Publicar API (Cloud Run)
     needs: alteracoes
     if: needs.alteracoes.outputs.api == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       id-token: write
@@ -161,7 +161,7 @@ jobs:
     name: Publicar site (Worker aquastats-web)
     needs: [alteracoes, api]
     if: ${{ !cancelled() && needs.alteracoes.outputs.web == 'true' && needs.api.result != 'failure' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
@@ -201,7 +201,7 @@ jobs:
     name: Publicar Worker de IA (aquastats-ai)
     needs: alteracoes
     if: needs.alteracoes.outputs.ai == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
