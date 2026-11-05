@@ -627,7 +627,7 @@ function Segmented<T extends string>({
   return (
     <div className="text-xs font-semibold text-mute">
       {label}
-      <div role="group" aria-label={label} aria-invalid={missing || undefined} aria-describedby={missing ? errorId : undefined} className={`mt-1 grid h-10 grid-cols-${options.length} gap-1 rounded-lg border p-0.5 ${missing ? "border-coral/50" : "border-line"}`} style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+      <div role="group" aria-label={label} aria-describedby={missing ? errorId : undefined} className={`mt-1 grid h-10 grid-cols-${options.length} gap-1 rounded-lg border p-0.5 ${missing ? "border-coral/50" : "border-line"}`} style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
         {options.map((option) => (
           <button
             key={option.value}
