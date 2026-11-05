@@ -14,13 +14,12 @@ import { personalRecords } from "@/lib/records";
 import { sessionReport, type Audience, type SessionReport } from "@/lib/session-report";
 import { useAppState } from "@/lib/store";
 import { annotateTrainingReps, isPlausibleRep } from "@/lib/training-context";
-import { predictTrainingTargets, type TrainingTarget } from "@/lib/training-prediction";
 import type { Athlete, Competition, MeetEntry, MeetResult, TimeLog, Workout } from "@/lib/types";
 
 type State = { workouts: Workout[]; timeLogs: TimeLog[]; competitions: Competition[]; meetEntries: MeetEntry[]; meetResults: MeetResult[] };
 
-/** One athlete's session read: report + per-rep model estimate. 90 days before is enough (targets look back 42). */
-export function readSession(athlete: Athlete, workout: Workout, state: State, audience: Audience, withPrediction: boolean, days = 90): { report: SessionReport; predicted: Map<string, TrainingTarget>; explain: SessionExplain | null } {
+/** One athlete's session read: report + coach explanation. 90 days before is enough (targets look back 42). */
+export function readSession(athlete: Athlete, workout: Workout, state: State, audience: Audience, withPrediction: boolean, days = 90): { report: SessionReport; explain: SessionExplain | null } {
   const wellness = athlete.wellness ?? [];
   const from = addDays(workout.date, -days);
   // Annotation only needs the same week before each rep, so a week of margin is enough.
@@ -32,7 +31,6 @@ export function readSession(athlete: Athlete, workout: Workout, state: State, au
   const report = sessionReport(mine, expected, { workouts: state.workouts, wellness, athleteId: athlete.id }, audience);
   return {
     report,
-    predicted: withPrediction ? predictTrainingTargets(rows) : new Map(),
     explain: withPrediction ? explainSession(rows, workout.id, report.sets, wellness, athlete.gender ?? "") : null,
   };
 }

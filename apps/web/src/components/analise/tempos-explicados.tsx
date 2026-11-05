@@ -196,7 +196,7 @@ export function TemposExplicados({ athlete }: { athlete: Athlete }) {
         />
         <ul className="mt-2 space-y-0.5 text-xs text-mute">
           <li>{t("Normal = diferença abaixo de 1 % face ao habitual (mediana ponderada das reps iguais anteriores).")}</li>
-          <li>{t("Só mostramos fatores vistos em 8 ou mais repetições e que se destacam da margem. Hora do dia, sono e outro contexto ainda não são mostrados: não se confirmaram nos dados.")}</li>
+          <li>{t("Só mostramos fatores vistos em 8 ou mais repetições e que se destacam da margem. O efeito combinado do contexto do dia ainda não se confirmou nos dados, por isso não entra na explicação.")}</li>
           {data.abnormal.length ? <li>{t("Dias fora do normal (todas as reps no mesmo sentido): {days}.", { days: data.abnormal.map((day) => formatDatePt(day).slice(0, 5)).join(", ") })}</li> : null}
         </ul>
       </details>
