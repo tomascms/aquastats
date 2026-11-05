@@ -37,8 +37,11 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
 
   const { path } = await context.params;
   // Bot check on sign-in/sign-up, here at the edge: the API only accepts traffic from this worker.
-  // Off until TURNSTILE_SECRET_KEY is set (wrangler secret).
+  // Local dev skips it without TURNSTILE_SECRET_KEY; in production a missing secret refuses sign-in (fail closed).
   const turnstileSecret = process.env.TURNSTILE_SECRET_KEY;
+  if (!turnstileSecret && process.env.NODE_ENV === "production" && request.method === "POST" && TURNSTILE_PATHS.has(path.join("/"))) {
+    return NextResponse.json({ detail: "Serviço indisponível." }, { status: 503 });
+  }
   if (turnstileSecret && request.method === "POST" && TURNSTILE_PATHS.has(path.join("/"))) {
     const appHost = new URL(process.env.APP_URL || request.nextUrl.origin).hostname;
     const human = await verifyTurnstile(
