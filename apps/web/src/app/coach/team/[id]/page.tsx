@@ -21,7 +21,7 @@ import { useT } from "@/i18n/provider";
 export default function AthletePage() {
   const t = useT();
   const params = useParams<{ id: string }>();
-  const { athletes, workouts, timeLogs, competitions, meetEntries, meetResults, raceSessions } = useAppState();
+  const { athletes, workouts, timeLogs, competitions, meetEntries, meetResults, raceSessions, attendance } = useAppState();
   const athlete = athletes.find((item) => item.id === params.id);
   const router = useRouter();
   const [openMeet, setOpenMeet] = useState<string | null>(null);
@@ -57,9 +57,9 @@ export default function AthletePage() {
     );
   }
 
-  const weeks = weeklyVolume(workouts, athlete.id, 10);
+  const weeks = weeklyVolume(workouts, athlete.id, 10, undefined, attendance);
   const thisWeek = weeks[weeks.length - 1]?.meters ?? 0;
-  const total = athleteVolumeM(workouts, athlete.id);
+  const total = athleteVolumeM(workouts, athlete.id, undefined, undefined, attendance);
   const raceCount = raceSessions.filter((item) => item.athleteId === athlete.id).length + mineResults.filter((item) => item.result).length;
   const age = ageFromDob(athlete.dateOfBirth);
   const seconds = (mm: number, ss: number, cc: number) => mm * 60 + ss + cc / 100;

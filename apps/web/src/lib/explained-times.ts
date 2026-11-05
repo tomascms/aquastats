@@ -3,10 +3,10 @@ import type { Msg } from "./coach-analysis";
 import { addDays, weekStartMonday } from "./dates";
 import { fadeIndex } from "./indicators";
 import { attribute } from "./ml/attribution";
-import { workoutMeters } from "./rankings";
+import { athleteVolumeM } from "./athlete-volume";
 import type { TrainingRep } from "./training-context";
 import { groupKey, type FactorShare, type LearnedEffect, type RepExplanation } from "./training-prediction";
-import type { Gender, WellnessEntry, Workout } from "./types";
+import type { AttendanceSession, Gender, WellnessEntry, Workout } from "./types";
 
 /*
  * "Tempos explicados" in a coach's words: the model's own split of each time (explainTrainingTargets)
@@ -336,12 +336,12 @@ export function abnormalDays(list: ExplainedRep[]): string[] {
 /* ---------- C and F. What usually goes with this athlete's times ---------- */
 
 /** Athlete's km per week (Monday), from the workouts they were in. */
-export function weeklyKm(workouts: Workout[], athleteId: string): Map<string, number> {
+export function weeklyKm(workouts: Workout[], athleteId: string, attendance: AttendanceSession[] = []): Map<string, number> {
   const out = new Map<string, number>();
   for (const workout of workouts) {
     if (!workout.athleteIds.includes(athleteId)) continue;
     const week = weekStartMonday(workout.date);
-    out.set(week, (out.get(week) ?? 0) + workoutMeters(workout) / 1000);
+    out.set(week, (out.get(week) ?? 0) + athleteVolumeM(workout, athleteId, attendance) / 1000);
   }
   return out;
 }

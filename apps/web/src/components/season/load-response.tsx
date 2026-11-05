@@ -23,7 +23,7 @@ const one = (x: number | null) =>
 export function LoadResponse({ athlete }: { athlete: Athlete }) {
   const t = useT();
   const say = useSay();
-  const { workouts, timeLogs, competitions, meetEntries, meetResults } =
+  const { workouts, timeLogs, competitions, meetEntries, meetResults, attendance } =
     useAppState();
   const today = todayIso();
 
@@ -57,6 +57,8 @@ export function LoadResponse({ athlete }: { athlete: Athlete }) {
       expectedTimes(rows, bests),
       athlete.id,
       today,
+      undefined,
+      attendance,
     );
     return { weeks, conclusion: loadConclusion(weeks) };
   }, [
@@ -66,6 +68,7 @@ export function LoadResponse({ athlete }: { athlete: Athlete }) {
     competitions,
     meetEntries,
     meetResults,
+    attendance,
     today,
   ]);
 

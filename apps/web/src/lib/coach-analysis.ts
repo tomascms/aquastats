@@ -1,10 +1,11 @@
 import type { MessageKey } from "@/i18n";
 import { compareRaces } from "./race-analysis";
+import { athleteVolumeM } from "./athlete-volume";
 import { workoutMeters } from "./rankings";
 import { workoutBands } from "./season";
 import { median, TE_PRIOR, typicalError } from "./coach-verdict";
 import type { TrainingRep } from "./training-context";
-import type { Intensity, RaceSession, Stroke, WellnessEntry, Workout } from "./types";
+import type { AttendanceSession, Intensity, RaceSession, Stroke, WellnessEntry, Workout } from "./types";
 
 /*
  * What a coach reads off a training sheet and a race, as plain rules (docs/natacao/logica-treinador.md §8).
@@ -103,14 +104,14 @@ const mondayOf = (date: string) => {
 const avgOrNull = (xs: number[]) => (xs.length ? mean(xs) : null);
 
 /** Weekly km, effort/sleep/recovery and how far reps were from what they should be (%; + = slower). */
-export function loadWeeks(workouts: Workout[], wellness: WellnessEntry[], rows: TrainingRep[], expected: Map<string, Expected>, athleteId: string, today: string, weeks = 12): LoadWeek[] {
+export function loadWeeks(workouts: Workout[], wellness: WellnessEntry[], rows: TrainingRep[], expected: Map<string, Expected>, athleteId: string, today: string, weeks = 12, attendance: AttendanceSession[] = []): LoadWeek[] {
   const first = mondayOf(new Date(Date.parse(today) - (weeks - 1) * 7 * DAY).toISOString().slice(0, 10));
   const out = new Map<string, LoadWeek & { diffs: number[]; rpes: number[]; sleeps: number[]; recs: number[] }>();
   for (let i = 0; i < weeks; i++) {
     const week = new Date(Date.parse(first) + i * 7 * DAY).toISOString().slice(0, 10);
     out.set(week, { week, km: 0, vsDuePct: null, rpe: null, sleep: null, recovery: null, diffs: [], rpes: [], sleeps: [], recs: [] });
   }
-  for (const w of workouts) if (w.athleteIds.includes(athleteId) && w.date <= today) { const b = out.get(mondayOf(w.date)); if (b) b.km += workoutMeters(w) / 1000; }
+  for (const w of workouts) if (w.athleteIds.includes(athleteId) && w.date <= today) { const b = out.get(mondayOf(w.date)); if (b) b.km += athleteVolumeM(w, athleteId, attendance) / 1000; }
   for (const row of rows) {
     const exp = expected.get(row.log.id);
     const b = out.get(mondayOf(row.date));

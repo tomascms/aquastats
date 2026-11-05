@@ -10,7 +10,7 @@ import { useT } from "@/i18n/provider";
 
 export default function TeamPage() {
   const t = useT();
-  const { athletes, teamName, joinCode, meetResults, meetEntries, workouts } = useAppState();
+  const { athletes, teamName, joinCode, meetResults, meetEntries, workouts, attendance } = useAppState();
   const activeAthletes = athletes.filter((athlete) => athlete.active !== false);
   const [copied, setCopied] = useState(false);
   const inviteUrl = useMemo(() => {
@@ -29,13 +29,13 @@ export default function TeamPage() {
         return {
           athlete,
           workouts: mine.length,
-          volume: athleteVolumeM(workouts, athlete.id),
+          volume: athleteVolumeM(workouts, athlete.id, undefined, undefined, attendance),
           results,
           last,
           age: ageFromDob(athlete.dateOfBirth),
         };
       }),
-    [activeAthletes, meetEntries, meetResults, workouts],
+    [activeAthletes, meetEntries, meetResults, workouts, attendance],
   );
 
   async function copyInvite() {

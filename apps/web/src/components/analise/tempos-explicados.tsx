@@ -49,7 +49,7 @@ const TAGS_NOTE: Record<Who, MessageKey> = {
 export function TemposExplicados({ athlete }: { athlete: Athlete }) {
   const t = useT();
   const say = useSay();
-  const { workouts, timeLogs, competitions, meetEntries, meetResults, raceSessions } = useAppState();
+  const { workouts, timeLogs, competitions, meetEntries, meetResults, raceSessions, attendance } = useAppState();
   const who: Who = athlete.gender ?? "";
 
   const data = useMemo(() => {
@@ -78,11 +78,11 @@ export function TemposExplicados({ athlete }: { athlete: Athlete }) {
       abnormal: abnormalDays(list),
       profile,
       name,
-      lines: profileLines(profile, loadPoints(list, weeklyKm(workouts, athlete.id)), paces[Math.floor(paces.length / 2)] ?? 0),
+      lines: profileLines(profile, loadPoints(list, weeklyKm(workouts, athlete.id, attendance)), paces[Math.floor(paces.length / 2)] ?? 0),
       races: allRaces.filter((race) => race.date >= from && race.date <= last),
       raceLines: raceProfileLines(allRaces.map((record) => ({ record, leadIn: leadIn(record.date, athlete.id, workouts, wellness) }))),
     };
-  }, [athlete, workouts, timeLogs, competitions, meetEntries, meetResults, raceSessions]);
+  }, [athlete, workouts, timeLogs, competitions, meetEntries, meetResults, raceSessions, attendance]);
 
   const [picked, setPicked] = useState<string | null>(null);
 
