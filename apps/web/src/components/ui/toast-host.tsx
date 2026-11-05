@@ -36,7 +36,7 @@ export function ToastHost() {
             {item.onAction ? (
               <button
                 type="button"
-                className="text-xs font-semibold text-aqua"
+                className="min-h-11 pr-3 text-sm font-semibold text-aqua"
                 onClick={() => {
                   item.onAction?.();
                   dismissToast(item.id);

@@ -290,7 +290,12 @@ function BlockEditor({
             ) : null}
           </span>
         ) : null}
-        <button type="button" onClick={onRemove} className="ml-auto text-mute hover:text-coral" aria-label={t("Remover")}>
+        <button
+          type="button"
+          onClick={onRemove}
+          className="ml-auto inline-flex min-h-11 min-w-11 items-center justify-center text-mute hover:text-coral"
+          aria-label={t("Remover {name}", { name: label || BLOCK_LABEL[block.type] })}
+        >
           ✕
         </button>
       </div>
@@ -303,6 +308,7 @@ function BlockEditor({
             hideSendOff={block.noSendOff}
             showStart={main}
             rounds={block.rounds}
+            number={segmentIndex + 1}
             canRemove={block.segments.length > 1}
             onChange={(patch) => updateSegment(segmentIndex, patch)}
             onRemove={() => onChange((current) => ({ ...current, segments: current.segments.filter((_, index) => index !== segmentIndex) }))}
@@ -326,6 +332,7 @@ function SetLine({
   hideSendOff,
   showStart,
   rounds,
+  number,
   canRemove,
   onChange,
   onRemove,
@@ -334,6 +341,7 @@ function SetLine({
   hideSendOff: boolean;
   showStart: boolean;
   rounds: number;
+  number: number;
   canRemove: boolean;
   onChange: (patch: Partial<SetSegment> | ((current: SetSegment) => SetSegment)) => void;
   onRemove: () => void;
@@ -386,7 +394,12 @@ function SetLine({
           <span className="text-xs text-mute">{t("escolhe os metros")}</span>
         )}
         {canRemove ? (
-          <button type="button" onClick={onRemove} className="ml-auto text-xs text-mute hover:text-coral" aria-label={t("Remover")}>
+          <button
+            type="button"
+            onClick={onRemove}
+            className="ml-auto inline-flex min-h-11 min-w-11 items-center justify-center text-xs text-mute hover:text-coral"
+            aria-label={t("Remover distância {n}", { n: number })}
+          >
             ✕
           </button>
         ) : null}
@@ -571,8 +584,8 @@ function PartsEditor({
             <button
               type="button"
               onClick={() => onChange((current) => setSegmentParts(current, (current.parts ?? []).filter((_, i) => i !== index)))}
-              className="text-mute hover:text-coral"
-              aria-label={t("Remover")}
+              className="inline-flex min-h-11 min-w-11 items-center justify-center text-mute hover:text-coral"
+              aria-label={t("Remover parte {n}", { n: index + 1 })}
             >
               ✕
             </button>
