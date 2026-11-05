@@ -37,7 +37,7 @@ export function TimingHints({ workout, athletes, workouts, timeLogs }: { workout
   return (
     <section className="rounded-2xl border border-line bg-panel p-5">
       <h2 className="font-display text-xl font-bold">{t("O que cronometrar")}</h2>
-      <p className="mt-1 text-xs text-mute">{t("Onde um tempo ensina mais ao modelo: o que ele sabe pior, ou séries que o atleta nunca fez cronometradas.")}</p>
+      <p className="mt-1 text-xs text-mute">{t("Cronometra estas séries: ajudam a afinar as estimativas (as menos conhecidas e as que o atleta nunca fez cronometradas).")}</p>
       <ul className="mt-3 space-y-2">
         {hints.map((hint) => (
           <li key={`${hint.athleteId}-${hint.blockId}`} className="text-sm">

@@ -173,7 +173,7 @@ export function TemposExplicados({ athlete }: { athlete: Athlete }) {
         <summary className="inline-flex min-h-11 cursor-pointer items-center text-mute">{t("Ver detalhes")}</summary>
         {b ? (
           <DetailsTable
-            caption={t("Semana de {date}: decomposição do modelo", { date: formatDatePt(week.week) })}
+            caption={t("O que explica a diferença da semana de {date}", { date: formatDatePt(week.week) })}
             head={[t("Parte"), t("s por rep"), "%", t("Aprendido em (reps)")]}
             rows={[
               [t("Nível habitual"), formatSeconds(b.levelS / b.reps), "—", "—"],
@@ -196,7 +196,7 @@ export function TemposExplicados({ athlete }: { athlete: Athlete }) {
         />
         <ul className="mt-2 space-y-0.5 text-xs text-mute">
           <li>{t("Normal = diferença abaixo de 1 % face ao habitual (mediana ponderada das reps iguais anteriores).")}</li>
-          <li>{t("Só aparecem fatores aprendidos em 8 ou mais reps e associações fora da margem. A parte de contexto do modelo não passou no backtest.")}</li>
+          <li>{t("Só mostramos fatores vistos em 8 ou mais repetições e que se destacam da margem. Hora do dia, sono e outro contexto ainda não são mostrados: não se confirmaram nos dados.")}</li>
           {data.abnormal.length ? <li>{t("Dias fora do normal (todas as reps no mesmo sentido): {days}.", { days: data.abnormal.map((day) => formatDatePt(day).slice(0, 5)).join(", ") })}</li> : null}
         </ul>
       </details>

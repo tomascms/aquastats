@@ -93,7 +93,7 @@ export function SessionAnalysis({ workout, athletes, audience = "coach" }: { wor
   }, [athleteIds, workout, workouts, windowLogs, competitions, meetEntries, meetResults, audience, t]);
 
   if (!athlete || !data) return null;
-  const { report, predicted, explain } = data;
+  const { report, explain } = data;
   const toneClass = report.tone === "good" ? "border-good" : report.tone === "improve" ? "border-slower" : "border-line-strong";
 
   return (
@@ -121,7 +121,7 @@ export function SessionAnalysis({ workout, athletes, audience = "coach" }: { wor
           </p>
           <div className="mt-2 space-y-2">
             {report.sets.map((set) => (
-              <SetCard key={set.key} set={set} predicted={predicted} showPredicted={audience === "coach"} explain={explain?.sets.get(set.key)} />
+              <SetCard key={set.key} set={set} explain={explain?.sets.get(set.key)} />
             ))}
           </div>
           {explain ? (

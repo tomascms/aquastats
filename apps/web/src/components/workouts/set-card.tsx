@@ -7,14 +7,13 @@ import { TE_PRIOR, repPosition } from "@/lib/coach-verdict";
 import type { SetSummary } from "@/lib/session-report";
 import { INTENSITY_LABEL } from "@/lib/set";
 import type { Intensity } from "@/lib/types";
-import type { TrainingTarget } from "@/lib/training-prediction";
 
 /**
  * One set as a coach reads it (docs/natacao/benchmark-visualizacao.md D5): title, the verdict against the
  * swimmer's normal, two simple numbers (regularity, end vs start), every rep as a dot against the normal band,
  * and the exact times behind "ver reps".
  */
-export function SetCard({ set, predicted, showPredicted = true, openReps = false, explain }: { set: SetSummary; predicted?: Map<string, TrainingTarget>; showPredicted?: boolean; openReps?: boolean; explain?: SetExplain }) {
+export function SetCard({ set, openReps = false, explain }: { set: SetSummary; openReps?: boolean; explain?: SetExplain }) {
   const t = useT();
   const easy = set.intensity === "SUAVE";
   const due = set.dueS;
@@ -55,20 +54,17 @@ export function SetCard({ set, predicted, showPredicted = true, openReps = false
             <tr className="text-left text-xs text-mute">
               <th scope="col" className="py-1 font-medium">{t("Rep")}</th>
               <th scope="col" className="py-1 text-right font-medium">{t("Fez")}</th>
-              {showPredicted ? <th scope="col" className="py-1 text-right font-medium">{t("Previsto")}</th> : null}
               <th scope="col" className="py-1 text-right font-medium">{t("Habitual")}</th>
               <th scope="col" className="py-1 pl-2 text-right font-medium">{t("Dif.")}</th>
             </tr>
           </thead>
           <tbody>
             {set.rows.map((row) => {
-              const pred = predicted?.get(row.log.id);
               const pos = due != null ? POSITION[repPosition(row.timeS, due, te)] : null;
               return (
                 <tr key={row.log.id} className="border-t border-line">
                   <td className="py-1.5">{row.repInSegment}</td>
                   <td className="text-right font-semibold">{swimClock(row.timeS)}</td>
-                  {showPredicted ? <td className="text-right text-mute">{pred ? swimClock(pred.targetS) : "—"}</td> : null}
                   <td className="text-right">{due != null ? swimClock(due) : "—"}</td>
                   <td className={`whitespace-nowrap pl-2 text-right font-semibold ${pos?.className ?? ""}`}>
                     {pos && due != null ? (

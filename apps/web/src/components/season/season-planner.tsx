@@ -12,6 +12,7 @@ import { formatMeters, meetEnd, workoutMeters } from "@/lib/rankings";
 import { actions, useAppState } from "@/lib/store";
 import { toast } from "@/lib/toast";
 import { ConfirmButton } from "@/components/ui/confirm-button";
+import { taperBar } from "@/components/season/taper-bar";
 import { dailyLoadPerAthlete, taperOptions } from "@/lib/ml/load-risk";
 import type { Competition, SeasonCycle, SeasonPlan, Workout } from "@/lib/types";
 
@@ -386,19 +387,20 @@ function TaperCard({ workouts, competitions }: { workouts: Workout[]; competitio
       </p>
       <ul className="mt-3 space-y-1">
         {ranked.slice(0, 6).map((option) => {
-          const gain = option.freshness - none;
+          const bar = taperBar(option.freshness, none, scale);
           return (
-            <li key={`${option.weeks}-${option.dropPct}`} className="grid grid-cols-[9rem_minmax(0,1fr)] items-center gap-3 text-xs">
+            <li key={`${option.weeks}-${option.dropPct}`} className="grid grid-cols-[9rem_minmax(0,1fr)_6rem] items-center gap-3 text-xs">
               <span className="text-mist">{t("{weeks} sem. a −{drop}%", { weeks: option.weeks, drop: Math.round(option.dropPct) })}</span>
               <span className="h-3 rounded bg-panel-2">
-                <span className={`block h-3 rounded ${option === best ? "bg-good" : "bg-pool/60"}`} style={{ width: `${Math.max(2, (Math.abs(gain) / scale) * 100)}%` }} />
+                <span className={`block h-3 rounded ${bar.loss ? "bg-slower" : option === best ? "bg-good" : "bg-pool/60"}`} style={{ width: `${bar.widthPct}%` }} />
               </span>
+              <span className={bar.loss ? "font-semibold text-slower" : "text-mute"}>{bar.loss ? t("pior que manter a carga") : ""}</span>
             </li>
           );
         })}
       </ul>
       <p className="mt-3 text-xs text-mute">
-        {t("Modelo fitness–fadiga com parâmetros típicos (não ajustados aos teus atletas: o ajuste individual não melhorou as previsões nos testes). Serve para comparar opções, não para prever tempos.")}
+        {t("Simulação simples com valores típicos, não ajustada a cada atleta. Serve para comparar opções, não para prever tempos.")}
       </p>
     </section>
   );
