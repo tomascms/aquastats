@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { analyzeRace, expectedTimes, loadConclusion, targetFromBest, taperVerdict, type LoadWeek } from "./coach-analysis";
+import { analyzeRace, bestsByEvent, expectedTimes, loadConclusion, targetFromBest, taperVerdict, type LoadWeek } from "./coach-analysis";
+import { SCM_TO_LCM } from "./indicators";
 import { raceReport } from "./race-report";
 import type { TrainingRep } from "./training-context";
-import type { RaceSession, Workout } from "./types";
+import type { PersonalRecord, RaceSession, Workout } from "./types";
 
 let n = 0;
 const rep = (date: string, workoutId: string, timeS: number, extra: Partial<TrainingRep> = {}): TrainingRep =>
@@ -47,10 +48,26 @@ describe("tempo que devia fazer", () => {
 
   it("sem histórico, vem do melhor tempo nessa distância, com correção de partida e % da zona", () => {
     const fifty = rep("2026-09-10", "today", 33, { distanceM: 50 });
-    const exp = expectedTimes([fifty], new Map([["free|50", 27.2]])).get(fifty.log.id)!;
+    const exp = expectedTimes([fifty], new Map([["free|50|lcm", 27.2]])).get(fifty.log.id)!;
     assert.equal(exp.basis, "prova");
     assert.ok(Math.abs(exp.targetS - targetFromBest(27.2, "A2")) < 1e-9);
     assert.ok(Math.abs(exp.targetS - 28 / 0.85) < 1e-9);
+  });
+
+  it("alvo em 50 m não usa melhor de 25 m", () => {
+    const rec = (course: "scm" | "lcm", ss: number) => ({ course, stroke: "free", distanceM: 100, mm: 0, ss, cc: 0 }) as PersonalRecord;
+    const bests = bestsByEvent([rec("scm", 58), rec("lcm", 60)]);
+    const lcm = rep("2026-09-10", "today", 70);
+    assert.ok(Math.abs(expectedTimes([lcm], bests).get(lcm.log.id)!.targetS - targetFromBest(60, "A2")) < 1e-9);
+    const scm = rep("2026-09-10", "today", 70, { course: "scm" });
+    assert.ok(Math.abs(expectedTimes([scm], bests).get(scm.log.id)!.targetS - targetFromBest(58, "A2")) < 1e-9);
+  });
+
+  it("sem melhor na piscina da rep, converte o da outra piscina", () => {
+    const rec = (course: "scm" | "lcm", ss: number) => ({ course, stroke: "free", distanceM: 100, mm: 0, ss, cc: 0 }) as PersonalRecord;
+    const lcm = rep("2026-09-10", "today", 70);
+    const got = expectedTimes([lcm], bestsByEvent([rec("scm", 58)])).get(lcm.log.id)!.targetS;
+    assert.ok(Math.abs(got - targetFromBest(58 * SCM_TO_LCM, "A2")) < 1e-9);
   });
 
   it("material diferente não se mistura", () => {

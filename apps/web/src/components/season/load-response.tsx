@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { useSay } from "@/components/analise/coach-text";
 import { useT } from "@/i18n/provider";
 import {
-  bestsKey,
+  bestsByEvent,
   expectedTimes,
   loadConclusion,
   loadWeeks,
@@ -38,18 +38,9 @@ export function LoadResponse({ athlete }: { athlete: Athlete }) {
       athlete.id,
       wellness,
     ).filter((r) => isPlausibleRep(r) && r.date >= from);
-    const bests = new Map<string, number>();
-    for (const r of personalRecords(
-      competitions,
-      meetEntries,
-      meetResults,
-      athlete.id,
-      athlete.seedRecords,
-    )) {
-      const s = r.mm * 60 + r.ss + r.cc / 100;
-      if (s > 0 && s < (bests.get(bestsKey(r.stroke, r.distanceM)) ?? Infinity))
-        bests.set(bestsKey(r.stroke, r.distanceM), s);
-    }
+    const bests = bestsByEvent(
+      personalRecords(competitions, meetEntries, meetResults, athlete.id, athlete.seedRecords),
+    );
     const weeks = loadWeeks(
       workouts,
       wellness,
