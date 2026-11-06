@@ -15,4 +15,4 @@ cryptography==50.0.2
 sentry-sdk[fastapi]==2.72.0
 defusedxml==0.7.1
 fitdecode==0.11.0
-pypdf==6.21.1
+pypdf==6.21.4

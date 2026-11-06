@@ -15,7 +15,8 @@ for (const path of ["/privacidade", "/termos"]) {
 
 test("/entrar sem violações label, duplicate-id e color-contrast", async ({ page }) => {
   await page.goto("/entrar");
-  await page.waitForLoadState("networkidle");
+  // O widget Turnstile mantém a rede ativa; "networkidle" nunca chega com a chave de site definida.
+  await page.locator("form input").first().waitFor();
   const { violations } = await new AxeBuilder({ page })
     .withRules(["label", "duplicate-id", "duplicate-id-aria", "color-contrast"])
     .exclude("iframe") // widget Turnstile (origem externa)
