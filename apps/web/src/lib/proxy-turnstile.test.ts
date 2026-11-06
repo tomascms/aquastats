@@ -38,7 +38,7 @@ test("proxy não expõe health/ready", async () => {
   assert.equal(res.status, 404);
 });
 
-for (const segments of [["health", ".", "ready"], ["health", "..", "health", "ready"], ["health", "ready", ""], ["health", "ready/"], ["health/ready"]]) {
+for (const segments of [["health", ".", "ready"], ["health", "..", "health", "ready"], ["health", "ready", ""], ["health", "ready/"], ["health/ready"], ["health%2Fready"], ["health%2fready"]]) {
   test(`proxy não expõe health/ready via ${JSON.stringify(segments)}`, async () => {
     process.env.API_URL = "https://api.test";
     const { GET } = await import("@/app/api/v1/[...path]/route");

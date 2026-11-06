@@ -36,8 +36,9 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
   }
 
   const { path } = await context.params;
-  // Dot segments would be collapsed by fetch and could slip past the checks below.
-  if (path.some((segment) => segment === "" || segment === "." || segment === "..")) {
+  // Dot segments would be collapsed by fetch and could slip past the checks below; "/" or "%" left in a decoded
+  // segment is a double-encoded path (health%252Fready) that the API would unquote into a blocked route.
+  if (path.some((segment) => segment === "" || segment === "." || segment === ".." || /[/%]/.test(segment))) {
     return NextResponse.json({ detail: "Não encontrado." }, { status: 404 });
   }
   // Bot check on sign-in/sign-up, here at the edge: the API only accepts traffic from this worker.
