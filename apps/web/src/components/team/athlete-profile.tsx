@@ -9,7 +9,8 @@ import { vsUsual, type Usual } from "@/lib/coach-verdict";
 import { addDays, todayIso } from "@/lib/dates";
 import { evolution } from "@/lib/evolution";
 import { formatDatePt, formatEvent } from "@/lib/labels";
-import { finaPoints, raceRecords, workoutMeters } from "@/lib/rankings";
+import { athleteVolumeM } from "@/lib/athlete-volume";
+import { finaPoints, raceRecords } from "@/lib/rankings";
 import { athleteSignals } from "@/lib/athlete-signals";
 import { SIGNAL_TEXT, UNCERTAINTY } from "@/components/team/signal-text";
 import { useAppState } from "@/lib/store";
@@ -35,7 +36,7 @@ const two = (x: number) => x.toFixed(2).replace(".", ",");
 export function AthleteProfile({ athlete }: { athlete: Athlete }) {
   const t = useT();
   const say = useSay();
-  const { workouts, timeLogs, competitions, meetEntries, meetResults, raceSessions, seasonPlans, historyLoaded } = useAppState();
+  const { workouts, attendance, timeLogs, competitions, meetEntries, meetResults, raceSessions, seasonPlans, historyLoaded } = useAppState();
   const today = todayIso();
 
   const data = useMemo(() => {
@@ -59,7 +60,7 @@ export function AthleteProfile({ athlete }: { athlete: Athlete }) {
 
     // Load and tiredness: the last 7 days against each of the 4 weeks before, for this swimmer.
     const km = (fromDay: number, toDay: number) =>
-      workouts.filter((w) => w.athleteIds.includes(athlete.id) && w.date > addDays(today, -fromDay) && w.date <= addDays(today, -toDay)).reduce((a, w) => a + workoutMeters(w), 0) / 1000;
+      workouts.filter((w) => w.date > addDays(today, -fromDay) && w.date <= addDays(today, -toDay)).reduce((a, w) => a + athleteVolumeM(w, athlete.id, attendance ?? []), 0) / 1000;
     const weekKm = km(7, 0);
     const pastWeeks = [1, 2, 3, 4].map((i) => km(7 * (i + 1), 7 * i)).filter((x) => x > 0);
     const well = athlete.wellness ?? [];
@@ -79,9 +80,9 @@ export function AthleteProfile({ athlete }: { athlete: Athlete }) {
       sleepUsual: sleep != null ? vsUsual(sleep, weekly("sleepHours")) : null,
     };
 
-    const { signals } = athleteSignals({ athleteId: athlete.id, reps: rows, workouts, competitions, seasonPlans: seasonPlans ?? [], today });
+    const { signals } = athleteSignals({ athleteId: athlete.id, reps: rows, workouts, attendance, competitions, seasonPlans: seasonPlans ?? [], today });
     return { best, last, refBest, evo, load, signals: signals.filter((s) => s.kind !== "sem-dados").slice(0, 3) };
-  }, [athlete, workouts, timeLogs, competitions, meetEntries, meetResults, raceSessions, seasonPlans, today]);
+  }, [athlete, workouts, timeLogs, competitions, meetEntries, meetResults, raceSessions, seasonPlans, attendance, today]);
 
   const { best, last, refBest, evo, load } = data;
   const judged = evo.kinds.filter((k) => k.verdict.dir !== "unclear");

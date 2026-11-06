@@ -8,36 +8,29 @@ import { explainSession, StateLegend, type SessionExplain } from "@/components/a
 import { SetCard } from "@/components/workouts/set-card";
 import type { MessageKey } from "@/i18n";
 import { useT } from "@/i18n/provider";
-import { bestsKey, expectedTimes } from "@/lib/coach-analysis";
+import { bestsByEvent, expectedTimes } from "@/lib/coach-analysis";
 import { addDays } from "@/lib/dates";
 import { personalRecords } from "@/lib/records";
 import { sessionReport, type Audience, type SessionReport } from "@/lib/session-report";
 import { useAppState } from "@/lib/store";
 import { annotateTrainingReps, isPlausibleRep } from "@/lib/training-context";
-import { predictTrainingTargets, type TrainingTarget } from "@/lib/training-prediction";
 import type { Athlete, Competition, MeetEntry, MeetResult, TimeLog, Workout } from "@/lib/types";
 
 type State = { workouts: Workout[]; timeLogs: TimeLog[]; competitions: Competition[]; meetEntries: MeetEntry[]; meetResults: MeetResult[] };
 
-/** One athlete's session read: report + per-rep model estimate. 90 days before is enough (targets look back 42). */
-export function readSession(athlete: Athlete, workout: Workout, state: State, audience: Audience, withPrediction: boolean, days = 90): { report: SessionReport; predicted: Map<string, TrainingTarget>; explain: SessionExplain | null } {
+/** One athlete's session read: report + coach explanation. 90 days before is enough (targets look back 42). */
+export function readSession(athlete: Athlete, workout: Workout, state: State, audience: Audience, withPrediction: boolean, days = 90): { report: SessionReport; explain: SessionExplain | null } {
   const wellness = athlete.wellness ?? [];
   const from = addDays(workout.date, -days);
   // Annotation only needs the same week before each rep, so a week of margin is enough.
   const windowed = state.workouts.filter((w) => w.date >= addDays(from, -7) && w.date <= workout.date);
   const rows = annotateTrainingReps(windowed, state.timeLogs, athlete.id, wellness).filter((r) => isPlausibleRep(r) && r.date >= from);
-  const bests = new Map<string, number>();
-  for (const r of personalRecords(state.competitions, state.meetEntries, state.meetResults, athlete.id, athlete.seedRecords)) {
-    const s = r.mm * 60 + r.ss + r.cc / 100;
-    const key = bestsKey(r.stroke, r.distanceM);
-    if (s > 0 && s < (bests.get(key) ?? Infinity)) bests.set(key, s);
-  }
+  const bests = bestsByEvent(personalRecords(state.competitions, state.meetEntries, state.meetResults, athlete.id, athlete.seedRecords));
   const expected = expectedTimes(rows, bests);
   const mine = rows.filter((r) => r.workoutId === workout.id);
   const report = sessionReport(mine, expected, { workouts: state.workouts, wellness, athleteId: athlete.id }, audience);
   return {
     report,
-    predicted: withPrediction ? predictTrainingTargets(rows) : new Map(),
     explain: withPrediction ? explainSession(rows, workout.id, report.sets, wellness, athlete.gender ?? "") : null,
   };
 }
@@ -98,7 +91,7 @@ export function SessionAnalysis({ workout, athletes, audience = "coach" }: { wor
   }, [athleteIds, workout, workouts, windowLogs, competitions, meetEntries, meetResults, audience, t]);
 
   if (!athlete || !data) return null;
-  const { report, predicted, explain } = data;
+  const { report, explain } = data;
   const toneClass = report.tone === "good" ? "border-good" : report.tone === "improve" ? "border-slower" : "border-line-strong";
 
   return (
@@ -126,7 +119,7 @@ export function SessionAnalysis({ workout, athletes, audience = "coach" }: { wor
           </p>
           <div className="mt-2 space-y-2">
             {report.sets.map((set) => (
-              <SetCard key={set.key} set={set} predicted={predicted} showPredicted={audience === "coach"} explain={explain?.sets.get(set.key)} />
+              <SetCard key={set.key} set={set} explain={explain?.sets.get(set.key)} />
             ))}
           </div>
           {explain ? (

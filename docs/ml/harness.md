@@ -9,7 +9,7 @@ npm install
 npm test                       # testes unitários, de propriedades, de fuga e o "golden" do v1.0
 ```
 
-## Gerador sintético (`src/lib/ml/synthetic.ts`, versão 3.0, congelada)
+## Gerador sintético (`src/lib/ml/synthetic.ts`, versão 4.0, congelada)
 
 ```ts
 import { generateDataset } from "./src/lib/ml/synthetic";

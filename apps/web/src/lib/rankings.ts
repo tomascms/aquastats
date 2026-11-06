@@ -1,9 +1,12 @@
-import { tx } from "@/i18n";
-import { addDays, weekStartMonday } from "./dates";
+import { intlLocale, tx } from "@/i18n";
+import { athleteVolumeM } from "./athlete-volume";
+import { addDays, todayIso, weekStartMonday } from "./dates";
 import { analyzeRace, sessionForEntry } from "./race";
+import { parallelVolume } from "./groups";
 import { betweenRoundsCount } from "./set";
 import { toCentiseconds } from "./swim-time";
 import type {
+  AttendanceSession,
   Competition,
   DayPart,
   MeetEntry,
@@ -236,15 +239,15 @@ export function eventRecords(
   );
 }
 
-export function weeklyVolume(workouts: Workout[], athleteId: string, weeks = 8, endDate?: string) {
-  const end = endDate || new Date().toISOString().slice(0, 10);
+export function weeklyVolume(workouts: Workout[], athleteId: string, weeks = 8, endDate?: string, attendance: AttendanceSession[] = []) {
+  const end = endDate || todayIso();
   const monday = weekStartMonday(end);
   return Array.from({ length: weeks }, (_, index) => {
     const start = addDays(monday, -7 * (weeks - 1 - index));
     const last = addDays(start, 6);
     const meters = workouts
       .filter((workout) => workout.athleteIds.includes(athleteId) && workout.date >= start && workout.date <= last)
-      .reduce((sum, workout) => sum + workoutMeters(workout), 0);
+      .reduce((sum, workout) => sum + athleteVolumeM(workout, athleteId, attendance), 0);
     return { start, end: last, meters };
   });
 }
@@ -275,7 +278,7 @@ export function workoutMeters(workout: Workout): number {
   }, 0);
 }
 
-export function athleteVolumeM(workouts: Workout[], athleteId: string, from?: string, to?: string): number {
+export function athleteTotalM(workouts: Workout[], athleteId: string, from?: string, to?: string, attendance: AttendanceSession[] = []): number {
   if (!athleteId) return 0;
   return workouts
     .filter(
@@ -284,16 +287,29 @@ export function athleteVolumeM(workouts: Workout[], athleteId: string, from?: st
         (!from || workout.date >= from) &&
         (!to || workout.date <= to),
     )
-    .reduce((sum, workout) => sum + workoutMeters(workout), 0);
+    .reduce((sum, workout) => sum + athleteVolumeM(workout, athleteId, attendance), 0);
 }
 
 export function formatMeters(meters: number): string {
   if (!meters) return "0 m";
   if (meters >= 1000) {
     const km = meters / 1000;
-    return `${km >= 10 ? km.toFixed(0) : km.toFixed(1)} km`;
+    return `${new Intl.NumberFormat(intlLocale(), { maximumFractionDigits: km >= 10 ? 0 : 1 }).format(km)} km`;
   }
   return `${Math.round(meters)} m`;
+}
+
+/** Meters of the days up to and including `today` (future days of the week are not "done"). */
+export function weekDoneM(days: { iso: string; sessions: Workout[] }[], today: string): number {
+  return parallelVolume(
+    days.filter((day) => day.iso <= today).flatMap((day) => day.sessions),
+    workoutMeters,
+  );
+}
+
+/** Bar width in %: a 0 km week stays empty, any other gets at least 4 %. */
+export function loadBarPct(km: number, maxKm: number): number {
+  return km ? Math.max(4, (km / maxKm) * 100) : 0;
 }
 
 export function trainingAround(

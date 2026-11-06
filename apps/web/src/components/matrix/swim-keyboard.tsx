@@ -95,7 +95,7 @@ export function SwimKeyboard({
       <div className="mb-1.5 flex items-center gap-2">
         <div className="min-w-0 flex-1 truncate text-[11px] font-semibold text-mist">{athleteName}</div>
         <div className="min-w-0 flex-1 truncate text-center text-[10px] text-mute">{repLabel}</div>
-        <button type="button" onClick={onToggleCollapse} className="shrink-0 rounded-md border border-line bg-panel px-2 py-1 text-[10px] font-semibold text-mute">
+        <button type="button" onClick={onToggleCollapse} className="min-h-11 shrink-0 rounded-md border border-line bg-panel px-3 text-[13px] font-semibold text-mute">
           {t("Esconder")}
         </button>
       </div>
@@ -194,16 +194,21 @@ export function SwimKeyboard({
                 )}
               </div>
             )}
-            {onClear ? (
-              <button type="button" onClick={onClear} className="text-[10px] font-semibold text-coral">
-                {t("Apagar tempo")}
-              </button>
-            ) : null}
-            {onNotDone ? (
-              <button type="button" onClick={onNotDone} className="text-[10px] font-semibold text-coral">
-                {t("Não fez esta repetição")}
-              </button>
-            ) : null}
+            {/* Opposite ends and finger-sized: a wet tap must not hit the wrong one. */}
+            {(onClear || onNotDone) && (
+              <div className="flex items-center justify-between gap-6">
+                {onClear ? (
+                  <button type="button" onClick={onClear} className="min-h-11 rounded-lg px-3 text-[13px] font-semibold text-coral">
+                    {t("Apagar tempo")}
+                  </button>
+                ) : null}
+                {onNotDone ? (
+                  <button type="button" onClick={onNotDone} className="ml-auto min-h-11 rounded-lg px-3 text-[13px] font-semibold text-coral">
+                    {t("Não fez esta repetição")}
+                  </button>
+                ) : null}
+              </div>
+            )}
           </div>
         </details>
       )}

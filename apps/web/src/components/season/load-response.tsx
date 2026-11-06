@@ -4,13 +4,14 @@ import { useMemo } from "react";
 import { useSay } from "@/components/analise/coach-text";
 import { useT } from "@/i18n/provider";
 import {
-  bestsKey,
+  bestsByEvent,
   expectedTimes,
   loadConclusion,
   loadWeeks,
 } from "@/lib/coach-analysis";
 import { addDays, todayIso } from "@/lib/dates";
 import { formatDatePt } from "@/lib/labels";
+import { loadBarPct } from "@/lib/rankings";
 import { personalRecords } from "@/lib/records";
 import { useAppState } from "@/lib/store";
 import { annotateTrainingReps, isPlausibleRep } from "@/lib/training-context";
@@ -23,7 +24,7 @@ const one = (x: number | null) =>
 export function LoadResponse({ athlete }: { athlete: Athlete }) {
   const t = useT();
   const say = useSay();
-  const { workouts, timeLogs, competitions, meetEntries, meetResults } =
+  const { workouts, timeLogs, competitions, meetEntries, meetResults, attendance } =
     useAppState();
   const today = todayIso();
 
@@ -38,18 +39,9 @@ export function LoadResponse({ athlete }: { athlete: Athlete }) {
       athlete.id,
       wellness,
     ).filter((r) => isPlausibleRep(r) && r.date >= from);
-    const bests = new Map<string, number>();
-    for (const r of personalRecords(
-      competitions,
-      meetEntries,
-      meetResults,
-      athlete.id,
-      athlete.seedRecords,
-    )) {
-      const s = r.mm * 60 + r.ss + r.cc / 100;
-      if (s > 0 && s < (bests.get(bestsKey(r.stroke, r.distanceM)) ?? Infinity))
-        bests.set(bestsKey(r.stroke, r.distanceM), s);
-    }
+    const bests = bestsByEvent(
+      personalRecords(competitions, meetEntries, meetResults, athlete.id, athlete.seedRecords),
+    );
     const weeks = loadWeeks(
       workouts,
       wellness,
@@ -57,6 +49,8 @@ export function LoadResponse({ athlete }: { athlete: Athlete }) {
       expectedTimes(rows, bests),
       athlete.id,
       today,
+      undefined,
+      attendance,
     );
     return { weeks, conclusion: loadConclusion(weeks) };
   }, [
@@ -66,6 +60,7 @@ export function LoadResponse({ athlete }: { athlete: Athlete }) {
     competitions,
     meetEntries,
     meetResults,
+    attendance,
     today,
   ]);
 
@@ -122,7 +117,7 @@ export function LoadResponse({ athlete }: { athlete: Athlete }) {
                       <span
                         className="block h-2.5 rounded-full bg-aqua"
                         style={{
-                          width: `${Math.max(4, (w.km / maxKm) * 100)}%`,
+                          width: `${loadBarPct(w.km, maxKm)}%`,
                         }}
                       />
                     </span>

@@ -1,10 +1,12 @@
 import type { MessageKey } from "@/i18n";
 import { compareRaces } from "./race-analysis";
+import { athleteVolumeM } from "./athlete-volume";
 import { workoutMeters } from "./rankings";
+import { SCM_TO_LCM } from "./indicators";
 import { workoutBands } from "./season";
 import { median, TE_PRIOR, typicalError } from "./coach-verdict";
 import type { TrainingRep } from "./training-context";
-import type { Intensity, RaceSession, Stroke, WellnessEntry, Workout } from "./types";
+import type { AttendanceSession, Intensity, PersonalRecord, PoolCourse, RaceSession, Stroke, WellnessEntry, Workout } from "./types";
 
 /*
  * What a coach reads off a training sheet and a race, as plain rules (docs/natacao/logica-treinador.md §8).
@@ -52,7 +54,7 @@ export function targetFromBest(bestS: number, intensity: Intensity): number {
 
 /**
  * The time each rep "should" take, from earlier reps only (never the rep itself or its own session).
- * `bests` maps `${stroke}|${distanceM}` to the athlete's best race time.
+ * `bests` (bestsByEvent) maps `${stroke}|${distanceM}|${course}` to the athlete's best race time.
  */
 // ponytail: O(n·k) scan per key group; fine for one athlete's season, index by date if it grows.
 export function expectedTimes(rows: TrainingRep[], bests: Map<string, number> = new Map()): Map<string, Expected> {
@@ -69,7 +71,7 @@ export function expectedTimes(rows: TrainingRep[], bests: Map<string, number> = 
       out.set(row.log.id, { targetS, noiseS: typicalError(times, targetS), n: pool.length, basis: "treino" });
       continue;
     }
-    const best = row.stroke ? bests.get(`${row.stroke}|${row.distanceM}`) : undefined;
+    const best = bestForRep(bests, row);
     if (best && !row.gear.length) {
       const targetS = targetFromBest(best, row.intensity);
       out.set(row.log.id, { targetS, noiseS: TE_PRIOR * targetS, n: 0, basis: "prova" });
@@ -103,14 +105,14 @@ const mondayOf = (date: string) => {
 const avgOrNull = (xs: number[]) => (xs.length ? mean(xs) : null);
 
 /** Weekly km, effort/sleep/recovery and how far reps were from what they should be (%; + = slower). */
-export function loadWeeks(workouts: Workout[], wellness: WellnessEntry[], rows: TrainingRep[], expected: Map<string, Expected>, athleteId: string, today: string, weeks = 12): LoadWeek[] {
+export function loadWeeks(workouts: Workout[], wellness: WellnessEntry[], rows: TrainingRep[], expected: Map<string, Expected>, athleteId: string, today: string, weeks = 12, attendance: AttendanceSession[] = []): LoadWeek[] {
   const first = mondayOf(new Date(Date.parse(today) - (weeks - 1) * 7 * DAY).toISOString().slice(0, 10));
   const out = new Map<string, LoadWeek & { diffs: number[]; rpes: number[]; sleeps: number[]; recs: number[] }>();
   for (let i = 0; i < weeks; i++) {
     const week = new Date(Date.parse(first) + i * 7 * DAY).toISOString().slice(0, 10);
     out.set(week, { week, km: 0, vsDuePct: null, rpe: null, sleep: null, recovery: null, diffs: [], rpes: [], sleeps: [], recs: [] });
   }
-  for (const w of workouts) if (w.athleteIds.includes(athleteId) && w.date <= today) { const b = out.get(mondayOf(w.date)); if (b) b.km += workoutMeters(w) / 1000; }
+  for (const w of workouts) if (w.athleteIds.includes(athleteId) && w.date <= today) { const b = out.get(mondayOf(w.date)); if (b) b.km += athleteVolumeM(w, athleteId, attendance) / 1000; }
   for (const row of rows) {
     const exp = expected.get(row.log.id);
     const b = out.get(mondayOf(row.date));
@@ -242,4 +244,25 @@ export function analyzeRace(
   return { vsBest, taper, trend, profile, context, vsDuePct };
 }
 
-export const bestsKey = (stroke: Stroke | "", distanceM: number) => `${stroke}|${distanceM}`;
+export const bestsKey = (stroke: Stroke | "", distanceM: number, course: PoolCourse) => `${stroke}|${distanceM}|${course}`;
+
+/** Best race time (s) per stroke, distance and pool. */
+export function bestsByEvent(records: PersonalRecord[]): Map<string, number> {
+  const bests = new Map<string, number>();
+  for (const r of records) {
+    const s = r.mm * 60 + r.ss + r.cc / 100;
+    const key = bestsKey(r.stroke, r.distanceM, r.course);
+    if (s > 0 && s < (bests.get(key) ?? Infinity)) bests.set(key, s);
+  }
+  return bests;
+}
+
+/** Best in the rep's pool; else the other pool's, converted. Unknown pool counts as 50 m. */
+function bestForRep(bests: Map<string, number>, row: TrainingRep): number | undefined {
+  if (!row.stroke) return undefined;
+  const lcm = row.course !== "scm";
+  const same = bests.get(bestsKey(row.stroke, row.distanceM, lcm ? "lcm" : "scm"));
+  if (same) return same;
+  const other = bests.get(bestsKey(row.stroke, row.distanceM, lcm ? "scm" : "lcm"));
+  return other && (lcm ? other * SCM_TO_LCM : other / SCM_TO_LCM);
+}

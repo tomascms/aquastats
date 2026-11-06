@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hmac
 import logging
 
 import truststore
@@ -106,7 +107,13 @@ def health():
 
 
 @app.get("/api/v1/health/ready")
-def ready():
+def ready(request: Request):
+    # Touches the DB (wakes Neon): refuse callers that did not come through the Worker. /health stays public.
+    current = get_settings()
+    token = current.edge_auth_token.strip()
+    sent = request.headers.get("x-edge-auth", "")
+    if not (hmac.compare_digest(sent, token) if token else not current.is_production):
+        return JSONResponse({"detail": "Origem não autorizada."}, status_code=403)
     if engine is None:
         return JSONResponse({"ok": False, "detail": "DATABASE_URL em falta"}, status_code=503)
     try:

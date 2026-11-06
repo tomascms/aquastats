@@ -3,7 +3,6 @@
 import Link from "next/link";
 import type { MessageKey } from "@/i18n";
 import { useT } from "@/i18n/provider";
-import { contactEmail } from "@/lib/site";
 
 const LINKS: { href: string; label: MessageKey }[] = [
   { href: "/privacidade", label: "Privacidade" },
@@ -11,9 +10,9 @@ const LINKS: { href: string; label: MessageKey }[] = [
   { href: "/seguranca", label: "Segurança" },
 ];
 
-export function SiteFooter() {
+/** `contact` vem do servidor: ler APP_URL aqui dava texto diferente no cliente (hidratação #418). */
+export function SiteFooter({ contact }: { contact: string }) {
   const t = useT();
-  const contact = contactEmail();
   return (
     <footer className="mt-auto border-t border-line px-5 py-5">
       <nav aria-label={t("Informação legal")} className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-mute">

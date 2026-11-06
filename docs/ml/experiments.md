@@ -144,6 +144,7 @@ como limite documentado.
 | Provas = esforço máximo da partida com fato e −1 % de "dia de prova" | E3/E13 aprendem o fator prova (não o fixam) | Moderado; provas reais têm táticas e eliminatórias |
 | Erros de digitação de 4 tipos | A deteção de suspeitos foi desenhada a olhar para estes tipos | Otimista |
 | Efeitos de contexto pequenos, com sinal individual | E8 | Bem-estar raro → difícil de aprender também na realidade |
+| Progressão suave por idade cronológica (gerador 4.0) | Sim: `DEVELOPMENT_BY_AGE` (`state-model.ts`) tem a mesma forma por idade; adulto sem progressão líquida | Ganho no arranque otimista (auditoria SY-8) |
 
 ### 2.7 Robustez (engenharia, não conta para o orçamento)
 

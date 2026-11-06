@@ -21,7 +21,7 @@ arrancado à mão.
    API vai primeiro; o site só avança se a API não falhar.
 5. Cada parte é verificada no fim: a revisão do Cloud Run com 100 % do tráfego tem a etiqueta `commit-sha` deste
    commit; a versão do Worker com 100 % do tráfego tem a *tag* com os 12 primeiros caracteres do commit;
-   `https://aquastats.net/api/v1/health` devolve `aquastats-api`; `/api/v1/health/ready` devolve `ok`; `/entrar`
+   `https://aquastats.net/api/v1/health` devolve `aquastats-api`; `/entrar`
    devolve 200. Se alguma verificação falhar, o job falha e o resumo da execução diz como reverter.
 6. No fim, confirmar no site: login, criar treino, cronometrar, competições.
 
@@ -96,15 +96,22 @@ comandos. O deploy pelo GitHub não tem este problema.
 
 Turnstile (login e registo): criar o widget no painel da Cloudflare (Turnstile → Add widget, domínio
 `aquastats.net`) e, a partir de `apps/web`, `npx wrangler secret put TURNSTILE_SECRET_KEY` e
-`npx wrangler secret put TURNSTILE_SITE_KEY`. Fica ativo no pedido seguinte, sem novo deploy. Desligar: `npx wrangler
-secret delete TURNSTILE_SECRET_KEY` (sem segredo a edge não verifica) e o mesmo para a chave do site.
+`npx wrangler secret put TURNSTILE_SITE_KEY`. Fica ativo no pedido seguinte, sem novo deploy. Em produção a falta do
+segredo recusa o login e o registo (503, falha fechada): apagá-lo **não** desliga a verificação; desligá-la exige
+uma alteração de código e novo deploy.
+
+Antes de cada deploy, confirmar:
+
+- Web: os segredos `TURNSTILE_SECRET_KEY` e `TURNSTILE_SITE_KEY` existem no Worker (`npx wrangler secret list`).
+- API: `COACH_REQUEST_EMAIL` está definida no Cloud Run (`gcloud run services describe`); sem ela os pedidos de conta
+  de treinador falham com 503.
 
 Custo 0 €: Cloud Run com `min-instances` 0 e no máximo 3 instâncias, CPU só durante pedidos; Neon suspende o compute
 quando parado (0,25–2 CU); orçamento GCP "aquastats 0 EUR" de 1 € com alertas por email a 1 %, 50 %, 100 % e
 previsão de 100 % (`gcloud billing budgets list --billing-account=01072B-666958-EE03A3`).
 
 Antes: CI verde, `npx tsc --noEmit`, `npm run lint`, `npm test`, `pytest` (com Postgres), build OpenNext.
-Depois: `https://aquastats.net/api/v1/health` → `aquastats-api`; `/api/v1/health/ready` → `ok`; login, criar
+Depois: `https://aquastats.net/api/v1/health` → `aquastats-api`; login, criar
 treino, cronometrar, competições.
 
 ## Reversão
@@ -175,7 +182,7 @@ Ensaio (09/10/2026, branch `staging-hardening`, dados sintéticos):
 |---|---|
 | 5xx nos logs `aquastats.request` (`status >= 500`) | Ver o `requestId` nos logs; se começou com um deploy, reverter |
 | Dados de outra equipa visíveis | Reverter já a revisão; rodar `SESSION_SECRET`; rever logs de acesso; avisar os afetados |
-| `/health/ready` em 503 | Neon em baixo ou sem compute: consola Neon → estado do endpoint |
+| Erros de BD em todos os pedidos | Neon em baixo ou sem compute: consola Neon → estado do endpoint (`/health/ready` só responde com `x-edge-auth`, não é público) |
 | Cronometragem lenta | Logs: `PUT /times` ms; muitos snapshots em paralelo → mais instâncias (`--max-instances`) |
 | Fuga de segredo | Rodar no fornecedor, atualizar o segredo, nova revisão, revogar o antigo; correr gitleaks |
 
@@ -202,12 +209,12 @@ car.), com emails e tokens mascarados. Origem: `window` `error`/`unhandledreject
 - Pela linha de comandos: `gcloud logging read 'jsonPayload.logger="aquastats.client_error"' --project
   gen-lang-client-0997549665 --freshness 1d --limit 20`.
 - Workers: painel Cloudflare → Workers → `aquastats-web` / `aquastats-ai` → Observability (logs persistentes).
-- Saúde: `https://aquastats.net/api/v1/health` → `aquastats-api`; `/api/v1/health/ready` → `ok` (acorda o Neon;
-  não automatizar, um pedido por minuto gastaria ~183 CU-h/mês, acima das 100 do plano grátis).
+- Saúde: `https://aquastats.net/api/v1/health` → `aquastats-api`. A prontidão da BD (`/health/ready`, acorda o Neon) só responde com
+  `x-edge-auth`: o site recusa-a (404), não é verificável publicamente; um pedido por minuto gastaria ~183 CU-h/mês.
 
 ### Depois de um deploy (5 min)
 
-1. `/entrar` abre; `/api/v1/health` e `/api/v1/health/ready` com 200.
+1. `/entrar` abre; `/api/v1/health` com 200.
 2. Logs da API dos últimos 15 min sem `status>=500`, sem `Container called exit` e sem `aquastats.client_error` novos.
 3. Workers Logs do `aquastats-web` sem exceções novas.
 
@@ -216,7 +223,7 @@ car.), com emails e tokens mascarados. Origem: `window` `error`/`unhandledreject
 | Sintoma | O que fazer |
 |---|---|
 | Site não abre | `npx wrangler deployments list` (a partir de `apps/web`); se começou com um deploy, `npx wrangler rollback`. Ver Workers Logs do `aquastats-web` |
-| API em baixo ou 5xx | Logs `aquastats.request` com `status>=500` → `requestId` → erro. 503 em todos: `/api/v1/health/ready` e consola Neon (compute, quota de CU-h). Se começou com um deploy, reverter (ver Reversão) |
+| API em baixo ou 5xx | Logs `aquastats.request` com `status>=500` → `requestId` → erro. 503 em todos: consola Neon (compute, quota de CU-h). Se começou com um deploy, reverter (ver Reversão) |
 | API lenta | Logs: `ms` por `path`; muitos snapshots em paralelo ou Neon a escalar. Ver instâncias no Cloud Run |
 | API não arranca | Logs da revisão nova: `validate_settings`/`verify_database_role` recusam arrancar com segredos ou roles errados. Corrigir o segredo ou reverter o tráfego |
 | Ecrã "Algo correu mal" | Logs `aquastats.client_error` pela `route`; com `digest`, procurar o mesmo valor nos Workers Logs do `aquastats-web` |

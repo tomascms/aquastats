@@ -177,7 +177,7 @@ and the production build of the site), plus `pip-audit`, `npm audit`, gitleaks a
 
 ## Deployment and operations
 
-Official CLIs only (`wrangler`, `gcloud`); rollback, restore and incident steps in [docs/runbooks.md](docs/runbooks.md).
+Official CLIs only (`wrangler`, `gcloud`); rollback, restore and incident runbooks are kept in the private repository.
 Changes per version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Licence

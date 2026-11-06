@@ -24,7 +24,7 @@ export default async function PrivacyPage() {
 
   if (locale === "en") {
     return (
-      <LegalPage title="Privacy policy" updated={updated}>
+      <LegalPage contact={contact} title="Privacy policy" updated={updated}>
         <p className={NOTE}>Draft: this text must be reviewed by a lawyer before it is final. The Portuguese version prevails.</p>
         <p>
           This policy explains which personal data Aquastats processes, why, on what legal basis, for how long and
@@ -129,7 +129,7 @@ export default async function PrivacyPage() {
   }
 
   return (
-    <LegalPage title="Política de privacidade" updated={updated}>
+    <LegalPage contact={contact} title="Política de privacidade" updated={updated}>
       <p className={NOTE}>Rascunho: este texto deve ser revisto por um jurista antes de ser considerado final.</p>
       <p>
         Esta política explica que dados pessoais a Aquastats trata, para quê, com que fundamento, durante quanto tempo e

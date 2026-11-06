@@ -4,7 +4,7 @@ Código: [`apps/web/src/lib/ml/synthetic.ts`](../../apps/web/src/lib/ml/syntheti
 Invariantes: [`synthetic.test.ts`](../../apps/web/src/lib/ml/synthetic.test.ts) (correm no CI com `npm test`).
 Fontes de todos os números: [`referencias.md`](referencias.md). Pré-registo: [`../ml/protocolo.md`](../ml/protocolo.md), adenda gerador 4.0.
 
-Só dados inventados: atletas "Sintético N", ids `syn-`, emails `.test`. Determinístico por semente
+Só dados inventados: atletas "Sintético N", ids `syn-` (na exportação para a base passam a UUID determinístico, `apps/web/scripts/export-synthetic.ts`), emails `.test`. Determinístico por semente
 (`createRng(seed)`); sementes ≥ 9001 são da demo, as restantes pertencem ao protocolo.
 
 ## O que mudou face ao 3.0 (críticas do treinador)

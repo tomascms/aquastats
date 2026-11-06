@@ -164,8 +164,8 @@ export function LoginForm({ turnstileSiteKey = "" }: { turnstileSiteKey?: string
             aria-describedby={banner ? "auth-error" : undefined}
           />
         </label>
-        <label className="block text-base font-medium text-mist" htmlFor="auth-password">
-          {t("Palavra-passe")}
+        <div className="block text-base font-medium text-mist">
+          <label htmlFor="auth-password">{t("Palavra-passe")}</label>
           <span className="relative mt-1.5 block">
             <input
               id="auth-password"
@@ -186,7 +186,7 @@ export function LoginForm({ turnstileSiteKey = "" }: { turnstileSiteKey?: string
             </button>
           </span>
           {mode === "register" ? <PasswordStrength password={password} /> : null}
-        </label>
+        </div>
         {mode === "register" ? <ConsentFields value={consent} onChange={setConsent} /> : null}
 
         {banner && (

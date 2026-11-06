@@ -39,7 +39,9 @@ function parse(output: unknown): Record<string, unknown> | null {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     if (request.method !== "POST") return new Response("Not found", { status: 404 });
-    if (!same((request.headers.get("x-aquastats-key") ?? "").trim(), (env.AI_KEY ?? "").trim())) return new Response("Forbidden", { status: 403 });
+    // Fail closed: without a configured AI_KEY nobody gets in.
+    const expected = (env.AI_KEY ?? "").trim();
+    if (!expected || !same((request.headers.get("x-aquastats-key") ?? "").trim(), expected)) return new Response("Forbidden", { status: 403 });
 
     let body: { pdf?: string; text?: string; system?: string; schema?: unknown; models?: string[] };
     try {

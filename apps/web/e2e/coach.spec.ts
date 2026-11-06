@@ -55,3 +55,46 @@ test("coach: times a rep in the timing grid", async ({ page }) => {
   await expect(page.getByText("01'23\"45").first()).toBeVisible();
   expect(csp).toEqual([]);
 });
+
+test("coach: apagar mostra Desfazer 5 s e Desfazer repõe o tempo sem duplicar a gravação", async ({ page, context }) => {
+  await signIn(page, COACH);
+  const snapshot = (await (await page.request.get("/api/v1/snapshot")).json()) as { workouts: { id: string; date: string; athleteIds: string[] }[] };
+  const latest = snapshot.workouts.filter((w) => w.athleteIds.length).sort((a, b) => b.date.localeCompare(a.date))[0];
+  await page.goto(`/coach/workouts/${latest.id}`);
+  await page.getByRole("link", { name: "Registar tempos" }).click();
+
+  const keys = page.getByRole("group", { name: "Teclas numéricas" });
+  const erase = page.getByRole("button", { name: "Apagar dígito" });
+  for (let i = 0; i < 6; i++) await erase.click();
+  for (const digit of "012233") await keys.getByRole("button", { name: `Dígito ${digit}`, exact: true }).click();
+  await page.getByRole("button", { name: "Guardar" }).click();
+  await expect(page.getByText("Guardado")).toBeVisible();
+
+  // Every PUT that would clear the final time (a delete, or a clear that keeps the splits).
+  const deletes: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "PUT" || !request.url().includes("/api/v1/times")) return;
+    const body = request.postDataJSON() as { mm: number; ss: number; cc: number; skipped: boolean };
+    if (!body.mm && !body.ss && !body.cc && !body.skipped) deletes.push(request.url());
+  });
+
+  await context.setOffline(true);
+  await page.getByText("Estilo · parciais · apagar").click();
+  const remove = page.getByRole("button", { name: "Apagar tempo" });
+  const box = await remove.boundingBox();
+  expect(box!.height).toBeGreaterThanOrEqual(44);
+  await remove.click();
+  await expect(page.getByLabel("Tempo 01 minutos 22 segundos 33 centésimos")).toHaveCount(0);
+  await expect(page.getByText("Tempo apagado")).toBeVisible();
+  await page.getByRole("button", { name: "Desfazer" }).click();
+  await expect(page.getByLabel("Tempo 01 minutos 22 segundos 33 centésimos")).toBeVisible();
+  await expect(page.getByText("01'22\"33").first()).toBeVisible();
+
+  await context.setOffline(false);
+  await page.waitForTimeout(6000); // past the undo window: a delete that was not cancelled would go out now
+  await page.getByRole("button", { name: "Guardar" }).click();
+  await expect(page.getByText("Guardado")).toBeVisible();
+  expect(deletes).toEqual([]);
+  await page.reload();
+  await expect(page.getByText("01'22\"33").first()).toBeVisible();
+});

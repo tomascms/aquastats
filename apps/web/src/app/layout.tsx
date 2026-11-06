@@ -98,7 +98,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           {translate(locale, "Saltar para o conteúdo")}
         </a>
         <LocaleProvider initialLocale={locale}>
-          <div id="conteudo" className="min-h-dvh w-full">
+          <div className="min-h-dvh w-full">
             {children}
             <ToastHost />
             <ConfirmHost />

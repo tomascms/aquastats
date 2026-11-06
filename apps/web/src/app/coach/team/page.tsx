@@ -4,13 +4,13 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { ageFromDob, formatDatePt, initials, strokeLabel } from "@/lib/labels";
-import { athleteVolumeM, formatMeters } from "@/lib/rankings";
+import { athleteTotalM, formatMeters } from "@/lib/rankings";
 import { useAppState } from "@/lib/store";
 import { useT } from "@/i18n/provider";
 
 export default function TeamPage() {
   const t = useT();
-  const { athletes, teamName, joinCode, meetResults, meetEntries, workouts } = useAppState();
+  const { athletes, teamName, joinCode, meetResults, meetEntries, workouts, attendance } = useAppState();
   const activeAthletes = athletes.filter((athlete) => athlete.active !== false);
   const [copied, setCopied] = useState(false);
   const inviteUrl = useMemo(() => {
@@ -29,13 +29,13 @@ export default function TeamPage() {
         return {
           athlete,
           workouts: mine.length,
-          volume: athleteVolumeM(workouts, athlete.id),
+          volume: athleteTotalM(workouts, athlete.id, undefined, undefined, attendance),
           results,
           last,
           age: ageFromDob(athlete.dateOfBirth),
         };
       }),
-    [activeAthletes, meetEntries, meetResults, workouts],
+    [activeAthletes, meetEntries, meetResults, workouts, attendance],
   );
 
   async function copyInvite() {

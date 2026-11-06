@@ -38,7 +38,7 @@ jobs:
   ensaio:
     name: Ensaio (build + dry-run, nada é publicado)
     if: ${{ !inputs.publicar }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -64,7 +64,7 @@ jobs:
   alteracoes:
     name: O que publicar
     if: ${{ inputs.publicar }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       actions: read
@@ -114,7 +114,7 @@ jobs:
     name: Publicar API (Cloud Run)
     needs: alteracoes
     if: needs.alteracoes.outputs.api == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       id-token: write
@@ -142,7 +142,6 @@ jobs:
           echo "Revisão com 100 % do tráfego: $rev (commit $label)"
           [ "$label" = "$SHA" ] || { echo "::error::A revisão servida ($rev) não é a deste commit."; exit 1; }
           curl -sf --retry 5 --retry-all-errors https://aquastats.net/api/v1/health | grep -q '"aquastats-api"'
-          curl -sf --retry 5 --retry-all-errors https://aquastats.net/api/v1/health/ready | grep -q '"ok":true'
           echo "API $rev no ar, commit $SHA." >> "$GITHUB_STEP_SUMMARY"
       - name: Como reverter
         if: failure()
@@ -161,9 +160,8 @@ jobs:
     name: Publicar site (Worker aquastats-web)
     needs: [alteracoes, api]
     if: ${{ !cancelled() && needs.alteracoes.outputs.web == 'true' && needs.api.result != 'failure' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
     defaults:
       run:
@@ -177,8 +175,13 @@ jobs:
           cache-dependency-path: apps/web/package-lock.json
       - run: npm ci
       - run: npx opennextjs-cloudflare build
-      - run: npx opennextjs-cloudflare deploy --tag "${SHA::12}" --message "github-actions-${{ github.run_id }}"
+      - name: Publicar
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx opennextjs-cloudflare deploy --tag "${SHA::12}" --message "github-actions-${{ github.run_id }}"
       - name: Verificar no site
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           v=$(npx wrangler deployments status --json | jq -r '.versions[] | select(.percentage == 100) | .version_id')
           tag=$(npx wrangler versions view "$v" --json | jq -r '.annotations["workers/tag"] // ""')
@@ -188,6 +191,8 @@ jobs:
           [ "$code" = 200 ] || { echo "::error::/entrar devolveu $code."; exit 1; }
           curl -sf --retry 5 --retry-all-errors https://aquastats.net/sitemap.xml | grep -q '<loc>https://aquastats.net/'
           curl -sf --retry 5 --retry-all-errors https://aquastats.net/api/v1/health | grep -q '"aquastats-api"'
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{}' https://aquastats.net/api/v1/auth/login)
+          [ "$code" != 503 ] || { echo "::error::Login devolveu 503: falta o segredo TURNSTILE_SECRET_KEY no Worker."; exit 1; }
           echo "Site $v no ar, commit $SHA." >> "$GITHUB_STEP_SUMMARY"
       - name: Como reverter
         if: failure()
@@ -201,9 +206,8 @@ jobs:
     name: Publicar Worker de IA (aquastats-ai)
     needs: alteracoes
     if: needs.alteracoes.outputs.ai == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
     defaults:
       run:
@@ -218,8 +222,13 @@ jobs:
       # The ai-worker has no package.json of its own; it uses the wrangler pinned in apps/web.
       - run: npm ci
         working-directory: apps/web
-      - run: ../web/node_modules/.bin/wrangler deploy --tag "${SHA::12}" --message "GitHub Actions ${{ github.run_id }}"
+      - name: Publicar
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: ../web/node_modules/.bin/wrangler deploy --tag "${SHA::12}" --message "GitHub Actions ${{ github.run_id }}"
       - name: Verificar
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           v=$(../web/node_modules/.bin/wrangler deployments status --json | jq -r '.versions[] | select(.percentage == 100) | .version_id')
           tag=$(../web/node_modules/.bin/wrangler versions view "$v" --json | jq -r '.annotations["workers/tag"] // ""')

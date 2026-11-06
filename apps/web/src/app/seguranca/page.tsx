@@ -22,7 +22,7 @@ export default async function SecurityPage() {
 
   if (locale === "en") {
     return (
-      <LegalPage title="Security" updated={updated}>
+      <LegalPage contact={contact} title="Security" updated={updated}>
         <p>Aquastats launches without payments. There is no card form and no billing in this version.</p>
         <h2 className={H2}>What’s already in place</h2>
         <ul className="list-disc space-y-1 pl-5 text-mute">
@@ -59,7 +59,7 @@ export default async function SecurityPage() {
   }
 
   return (
-    <LegalPage title="Segurança" updated={updated}>
+    <LegalPage contact={contact} title="Segurança" updated={updated}>
       <p>A Aquastats lança-se sem pagamentos. Não há formulário de cartão nem cobrança nesta versão.</p>
       <h2 className={H2}>O que já está feito</h2>
       <ul className="list-disc space-y-1 pl-5 text-mute">

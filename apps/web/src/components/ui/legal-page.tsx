@@ -10,10 +10,12 @@ import { useT } from "@/i18n/provider";
 export function LegalPage({
   title,
   updated,
+  contact,
   children,
 }: {
   title: string;
   updated: string;
+  contact: string;
   children: ReactNode;
 }) {
   const t = useT();
@@ -25,7 +27,7 @@ export function LegalPage({
         </Link>
         <LanguageSwitch />
       </header>
-      <main className="mt-10 flex-1">
+      <main id="conteudo" className="mt-10 flex-1">
       <article className="space-y-4 text-sm leading-relaxed text-mist">
         <p className="text-sm text-mute">{t("Informação")}</p>
         <h1 className="text-4xl font-semibold tracking-tight">{title}</h1>
@@ -33,7 +35,7 @@ export function LegalPage({
         {children}
       </article>
       </main>
-      <SiteFooter />
+      <SiteFooter contact={contact} />
     </div>
   );
 }

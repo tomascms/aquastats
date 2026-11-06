@@ -7,10 +7,12 @@ import { addDays, todayIso } from "./dates";
 import { toast } from "./toast";
 import {
   buildTimeDraft,
+  cancelDelayedTimeSave,
   flushAllTimeSaves as flushAllScheduledTimeSaves,
   isTimeComplete,
   scheduleTimeSave as enqueueTimeSave,
   timeQueueKey,
+  withDeleteConfirmed,
   type TimeSavePayload,
 } from "./time-save";
 import { sameMeters } from "./distances";
@@ -498,10 +500,7 @@ async function persistTimeDraft(draft: TimeSavePayload, nextStroke: string) {
       idempotencyKey: draft.idempotencyKey,
     });
     if ("deleted" in stored && stored.deleted) {
-      setState((current) => ({
-        ...current,
-        timeLogs: current.timeLogs.filter((log) => timeLogKey(log) !== key),
-      }));
+      setState((current) => ({ ...current, timeLogs: withDeleteConfirmed(current.timeLogs, key) }));
       return;
     }
     setState((current) => ({
@@ -944,7 +943,8 @@ export const actions = {
     parts: TimeParts,
     splitAt: number | null = null,
     stroke?: Stroke | "",
-    options: { immediate?: boolean; distanceM?: number | null } = {},
+    // undoMs: a delete waits this long before it is sent, so undoTimeClear can still take it back.
+    options: { immediate?: boolean; distanceM?: number | null; undoMs?: number } = {},
   ): Promise<void> {
     const existing = state.timeLogs.find(
       (log) =>
@@ -963,8 +963,36 @@ export const actions = {
       queueKey,
       draft,
       () => persistTimeDraft(draft, nextStroke),
-      { immediate: options.immediate || draft.deleting, complete },
+      { immediate: options.immediate || draft.deleting, complete, delayMs: options.undoMs },
     );
+  },
+  /** "Desfazer" on a cleared time: drop the delete while it still waits, otherwise save the time again. */
+  undoTimeClear(snapshot: TimeLog, splitAt: number | null): Promise<void> {
+    const cell: CellRef = { athleteId: snapshot.athleteId, blockId: snapshot.blockId, repNumber: snapshot.repNumber };
+    if (cancelDelayedTimeSave(timeQueueKey(snapshot.workoutId, cell, splitAt))) {
+      setState((current) => ({
+        ...current,
+        timeLogs: [...current.timeLogs.filter((log) => timeLogKey(log) !== timeLogKey(snapshot)), snapshot],
+      }));
+      return Promise.resolve();
+    }
+    // The cell got a different time since (typed again elsewhere): that newer time wins.
+    const now = state.timeLogs.find((log) => timeLogKey(log) === timeLogKey(snapshot));
+    if (now && hasClockTime(now.mm, now.ss, now.cc) && (now.mm !== snapshot.mm || now.ss !== snapshot.ss || now.cc !== snapshot.cc)) {
+      return Promise.resolve();
+    }
+    // Already sent, or a partial clear (other splits kept): save the old time again under the same row id. A new
+    // idempotency key (a reused one gets the old reply replayed, not the row back) and a newer edit time, so a
+    // clear still queued behind it arrives stale and the API keeps the restored time.
+    const stroke = snapshot.stroke || "free";
+    const parts = partsFromNumbers(snapshot.mm, snapshot.ss, snapshot.cc);
+    const draft = buildTimeDraft(snapshot.workoutId, cell, parts, null, stroke, snapshot, Boolean(snapshot.skipped));
+    if (!draft) return Promise.resolve();
+    applyTimeDraft(draft, stroke);
+    return enqueueTimeSave(timeQueueKey(snapshot.workoutId, cell, null), draft, () => persistTimeDraft(draft, stroke), {
+      immediate: true,
+      complete: true,
+    });
   },
   skipTime(workoutId: string, cell: CellRef, stroke?: Stroke | ""): Promise<void> {
     const existing = state.timeLogs.find((log) => timeLogKey(log) === timeLogKey({ workoutId, ...cell }));

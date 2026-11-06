@@ -34,6 +34,10 @@ type Scheduled = TimeSavePayload & { retry: () => Promise<void> };
 const debounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const inflight = new Map<string, Promise<void>>();
 const scheduled = new Map<string, Scheduled>();
+// Saves waiting on a timer (typing debounce, or a delete's undo window): how to send them now or settle the
+// caller's promise, so a replaced or flushed save never leaves "Guardar" waiting forever.
+type Waiting = { previous: Scheduled | undefined; undoable: boolean; resolve: () => void; run: () => void };
+const waiting = new Map<string, Waiting>();
 
 export function timeQueueKey(workoutId: string, cell: CellRef, splitAt: number | null) {
   return `${workoutId}:${cell.blockId}:${cell.athleteId}:${cell.repNumber}:${splitAt ?? "final"}`;
@@ -41,6 +45,14 @@ export function timeQueueKey(workoutId: string, cell: CellRef, splitAt: number |
 
 export function logKeyFromCell(workoutId: string, cell: CellRef) {
   return `${workoutId}:${cell.blockId}:${cell.athleteId}:${cell.repNumber}`;
+}
+
+/**
+ * Local logs once the API confirmed a delete. A pending log for that cell is a newer edit made after the delete
+ * (e.g. "Desfazer" after it was sent): it stays, and its own save puts the time back on the server.
+ */
+export function withDeleteConfirmed(logs: TimeLog[], logKey: string): TimeLog[] {
+  return logs.filter((log) => log.pending || logKeyFromCell(log.workoutId, log) !== logKey);
 }
 
 export function isTimeComplete(parts: TimeParts, distanceM?: number | null): boolean {
@@ -147,25 +159,32 @@ export function scheduleTimeSave(
   queueKey: string,
   draft: TimeSavePayload,
   execute: () => Promise<void>,
-  options: { immediate?: boolean; complete?: boolean },
+  options: { immediate?: boolean; complete?: boolean; delayMs?: number },
 ): Promise<void> {
+  // A newer edit of the same time replaces the one still waiting (it carries the value and its own errors).
+  const superseded = waiting.get(queueKey);
+  waiting.delete(queueKey);
+  superseded?.resolve();
+  const previous = superseded?.undoable ? superseded.previous : scheduled.get(queueKey);
   scheduled.set(queueKey, { ...draft, retry: execute });
   cancelScheduledTimeSave(queueKey);
 
-  if (options.immediate || draft.deleting) {
+  // A delete with delayMs sends nothing before its undo window ends; cancelDelayedTimeSave puts the queue back.
+  const undoMs = draft.deleting ? options.delayMs : undefined;
+  if (!undoMs && (options.immediate || draft.deleting)) {
     return runTimeSave(queueKey, execute);
   }
-  if (!options.complete) {
+  if (!undoMs && !options.complete) {
     return inflight.get(queueKey) ?? Promise.resolve();
   }
 
   return new Promise((resolve, reject) => {
-    debounceTimers.set(
-      queueKey,
-      setTimeout(() => {
-        runTimeSave(queueKey, execute).then(resolve).catch(reject);
-      }, DEBOUNCE_MS),
-    );
+    const run = () => {
+      waiting.delete(queueKey);
+      runTimeSave(queueKey, execute).then(resolve, reject);
+    };
+    waiting.set(queueKey, { previous, undoable: Boolean(undoMs), resolve, run });
+    debounceTimers.set(queueKey, setTimeout(run, undoMs ?? DEBOUNCE_MS));
   });
 }
 
@@ -182,7 +201,24 @@ async function runTimeSave(queueKey: string, execute: () => Promise<void>) {
   }
 }
 
+/** Undo a delete still in its window: nothing is sent and the queue is back as it was. False once it was sent. */
+export function cancelDelayedTimeSave(queueKey: string): boolean {
+  const item = waiting.get(queueKey);
+  if (!item?.undoable) return false;
+  waiting.delete(queueKey);
+  cancelScheduledTimeSave(queueKey);
+  if (item.previous) scheduled.set(queueKey, item.previous);
+  else scheduled.delete(queueKey);
+  item.resolve();
+  return true;
+}
+
 export async function flushTimeSave(queueKey: string): Promise<void> {
+  const timed = waiting.get(queueKey);
+  if (timed) {
+    timed.run();
+    return inflight.get(queueKey);
+  }
   const item = scheduled.get(queueKey);
   if (!item) return inflight.get(queueKey) ?? Promise.resolve();
   return runTimeSave(queueKey, item.retry);

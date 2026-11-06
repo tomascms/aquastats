@@ -26,6 +26,7 @@ import { useRecordPredictions } from "@/lib/ml/use-record-predictions";
 import { siteRaces } from "@/lib/ml/production";
 import { sessionFor } from "@/lib/heart-rate";
 import { isTimeComplete } from "@/lib/time-save";
+import { pushToast } from "@/lib/toast";
 import {
   canAcceptSecondsDigit,
   clockStartField,
@@ -46,6 +47,8 @@ import { SwimKeyboard } from "@/components/matrix/swim-keyboard";
 import { useT } from "@/i18n/provider";
 
 type Field = 0 | 1 | 2;
+// How long "Desfazer" stays offered after "Apagar tempo"; the delete is only sent after it.
+const UNDO_MS = 5000;
 const FIELDS: Array<keyof TimeParts> = ["mm", "ss", "cc"];
 
 function haptic(ms = 12) {
@@ -177,12 +180,13 @@ export function MatrixScreen() {
     split: number | null,
     currentStroke: Stroke | "",
     immediate = false,
+    undoMs?: number,
   ) {
     const distanceM = block
       ? flattenInner(block)[splitRepNumber(currentCell.repNumber, innerCount(block)).innerRep - 1]?.distanceM
       : undefined;
     const remote = actions
-      .scheduleTimeSave(workoutId, currentCell, currentParts, split, currentStroke, { immediate, distanceM })
+      .scheduleTimeSave(workoutId, currentCell, currentParts, split, currentStroke, { immediate, distanceM, undoMs })
       .catch(() => {
         saveErrors.current += 1;
       });
@@ -219,6 +223,8 @@ export function MatrixScreen() {
     setSaving(true);
     setSaved("");
     try {
+      // Flush first: a delete still in its undo window goes out now instead of holding "Guardar" for 5 s.
+      await actions.flushAllTimeSaves();
       await saveChain.current.catch(() => undefined);
       await actions.flushAllTimeSaves();
       if (saveErrors.current > 0) {
@@ -472,7 +478,7 @@ export function MatrixScreen() {
   );
 
   return (
-    <main className="flex h-dvh flex-col overflow-hidden bg-ink no-select">
+    <main id="conteudo" className="flex h-dvh flex-col overflow-hidden bg-ink no-select">
       <header className="safe-top flex items-center gap-3 px-3 pb-2 pt-1">
         <button
           type="button"
@@ -723,7 +729,34 @@ export function MatrixScreen() {
             setParts(blank);
             overwritePosRef.current = null;
             setInvalid(false);
-            queueSave(workout.id, cell, blank, splitAtRef.current, strokeRef.current);
+            const before = findLog(timeLogs, workout.id, cell);
+            const split = splitAtRef.current;
+            const shown = partsFromLog(before, split);
+            queueSave(workout.id, cell, blank, split, strokeRef.current, false, UNDO_MS);
+            if (!before || (isEmptyParts(shown) && !before.skipped)) return;
+            pushToast({
+              tone: "info",
+              message: t("Tempo apagado"),
+              actionLabel: t("Desfazer"),
+              ttlMs: UNDO_MS,
+              onAction: () => {
+                const now = cellRef.current;
+                const sameCell =
+                  now?.athleteId === cell.athleteId &&
+                  now.blockId === cell.blockId &&
+                  now.repNumber === cell.repNumber &&
+                  splitAtRef.current === split;
+                // Typed again since: the new time wins, Desfazer does nothing.
+                if (sameCell && !isEmptyParts(partsRef.current)) return;
+                void actions.undoTimeClear(before, split).catch(() => {
+                  saveErrors.current += 1;
+                });
+                if (!sameCell) return;
+                partsRef.current = shown;
+                setParts(shown);
+                overwritePosRef.current = fieldRef.current * 2;
+              },
+            });
           }}
           onNotDone={() => {
             if (!cell) return;

@@ -458,6 +458,8 @@ export function RaceResultSheet({
                     }
                   }}
                   readOnly={finalLocked}
+                  invalid={Boolean(error)}
+                  describedBy="race-result-error"
                 />
               )}
             </div>
@@ -660,7 +662,7 @@ export function RaceResultSheet({
 
       {readOnly ? null : (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          {error ? <p className="text-sm text-coral">{error}</p> : <span />}
+          {error ? <p id="race-result-error" role="alert" className="text-sm text-coral">{error}</p> : <span />}
           <div className="flex items-center gap-2">
             {saved ? <span className="text-xs text-aqua">{saved}</span> : null}
             {existing ? (

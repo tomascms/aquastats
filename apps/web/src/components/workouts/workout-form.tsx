@@ -129,6 +129,7 @@ export function WorkoutForm({
               value={course}
               onChange={setCourse}
               missing={!course}
+              errorId="treino-course-error"
             />
           </div>
 
@@ -223,7 +224,7 @@ export function WorkoutForm({
         <button type="submit" disabled={!ready} className="btn-primary h-12 w-full disabled:opacity-40">
           {submitLabel}
         </button>
-        {!course ? <p className="text-center text-xs text-coral">{t("Escolhe a piscina (25 m ou 50 m).")}</p> : null}
+        {!course ? <p id="treino-course-error" role="alert" className="text-center text-xs text-coral">{t("Escolhe a piscina (25 m ou 50 m).")}</p> : null}
       </aside>
     </form>
   );
@@ -290,7 +291,12 @@ function BlockEditor({
             ) : null}
           </span>
         ) : null}
-        <button type="button" onClick={onRemove} className="ml-auto text-mute hover:text-coral" aria-label={t("Remover")}>
+        <button
+          type="button"
+          onClick={onRemove}
+          className="ml-auto inline-flex min-h-11 min-w-11 items-center justify-center text-mute hover:text-coral"
+          aria-label={t("Remover {name}", { name: label || BLOCK_LABEL[block.type] })}
+        >
           ✕
         </button>
       </div>
@@ -303,6 +309,7 @@ function BlockEditor({
             hideSendOff={block.noSendOff}
             showStart={main}
             rounds={block.rounds}
+            number={segmentIndex + 1}
             canRemove={block.segments.length > 1}
             onChange={(patch) => updateSegment(segmentIndex, patch)}
             onRemove={() => onChange((current) => ({ ...current, segments: current.segments.filter((_, index) => index !== segmentIndex) }))}
@@ -326,6 +333,7 @@ function SetLine({
   hideSendOff,
   showStart,
   rounds,
+  number,
   canRemove,
   onChange,
   onRemove,
@@ -334,6 +342,7 @@ function SetLine({
   hideSendOff: boolean;
   showStart: boolean;
   rounds: number;
+  number: number;
   canRemove: boolean;
   onChange: (patch: Partial<SetSegment> | ((current: SetSegment) => SetSegment)) => void;
   onRemove: () => void;
@@ -386,7 +395,12 @@ function SetLine({
           <span className="text-xs text-mute">{t("escolhe os metros")}</span>
         )}
         {canRemove ? (
-          <button type="button" onClick={onRemove} className="ml-auto text-xs text-mute hover:text-coral" aria-label={t("Remover")}>
+          <button
+            type="button"
+            onClick={onRemove}
+            className="ml-auto inline-flex min-h-11 min-w-11 items-center justify-center text-xs text-mute hover:text-coral"
+            aria-label={t("Remover distância {n}", { n: number })}
+          >
             ✕
           </button>
         ) : null}
@@ -571,8 +585,8 @@ function PartsEditor({
             <button
               type="button"
               onClick={() => onChange((current) => setSegmentParts(current, (current.parts ?? []).filter((_, i) => i !== index)))}
-              className="text-mute hover:text-coral"
-              aria-label={t("Remover")}
+              className="inline-flex min-h-11 min-w-11 items-center justify-center text-mute hover:text-coral"
+              aria-label={t("Remover parte {n}", { n: index + 1 })}
             >
               ✕
             </button>
@@ -601,21 +615,24 @@ function Segmented<T extends string>({
   value,
   onChange,
   missing = false,
+  errorId,
 }: {
   label: string;
   options: { value: T; label: string }[];
   value: T | "";
   onChange: (value: T) => void;
   missing?: boolean;
+  errorId?: string;
 }) {
   return (
     <div className="text-xs font-semibold text-mute">
       {label}
-      <div className={`mt-1 grid h-10 grid-cols-${options.length} gap-1 rounded-lg border p-0.5 ${missing ? "border-coral/50" : "border-line"}`} style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+      <div role="group" aria-label={label} aria-describedby={missing ? errorId : undefined} className={`mt-1 grid h-10 grid-cols-${options.length} gap-1 rounded-lg border p-0.5 ${missing ? "border-coral/50" : "border-line"}`} style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
         {options.map((option) => (
           <button
             key={option.value}
             type="button"
+            aria-pressed={value === option.value}
             onClick={() => onChange(option.value)}
             className={`rounded-md text-sm font-semibold ${value === option.value ? "bg-aqua text-white" : "text-mute hover:text-mist"}`}
           >
