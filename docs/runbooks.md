@@ -96,8 +96,15 @@ comandos. O deploy pelo GitHub não tem este problema.
 
 Turnstile (login e registo): criar o widget no painel da Cloudflare (Turnstile → Add widget, domínio
 `aquastats.net`) e, a partir de `apps/web`, `npx wrangler secret put TURNSTILE_SECRET_KEY` e
-`npx wrangler secret put TURNSTILE_SITE_KEY`. Fica ativo no pedido seguinte, sem novo deploy. Desligar: `npx wrangler
-secret delete TURNSTILE_SECRET_KEY` (sem segredo a edge não verifica) e o mesmo para a chave do site.
+`npx wrangler secret put TURNSTILE_SITE_KEY`. Fica ativo no pedido seguinte, sem novo deploy. Em produção a falta do
+segredo recusa o login e o registo (503, falha fechada): apagá-lo **não** desliga a verificação; desligá-la exige
+uma alteração de código e novo deploy.
+
+Antes de cada deploy, confirmar:
+
+- Web: os segredos `TURNSTILE_SECRET_KEY` e `TURNSTILE_SITE_KEY` existem no Worker (`npx wrangler secret list`).
+- API: `COACH_REQUEST_EMAIL` está definida no Cloud Run (`gcloud run services describe`); sem ela os pedidos de conta
+  de treinador falham com 503.
 
 Custo 0 €: Cloud Run com `min-instances` 0 e no máximo 3 instâncias, CPU só durante pedidos; Neon suspende o compute
 quando parado (0,25–2 CU); orçamento GCP "aquastats 0 EUR" de 1 € com alertas por email a 1 %, 50 %, 100 % e
