@@ -158,6 +158,10 @@ jobs:
           for i in $(seq 60); do curl -sf http://127.0.0.1:8000/api/v1/health && break; sleep 1; done
       - name: Site (production build)
         working-directory: apps/web
+        env:
+          # Cloudflare's published always-pass test keys: production builds refuse sign-in without a Turnstile secret.
+          TURNSTILE_SITE_KEY: "1x00000000000000000000AA"
+          TURNSTILE_SECRET_KEY: "1x0000000000000000000000000000000AA"
         run: |
           npm run build
           nohup npx next start -H 127.0.0.1 -p 3000 > "$RUNNER_TEMP/web.log" 2>&1 &

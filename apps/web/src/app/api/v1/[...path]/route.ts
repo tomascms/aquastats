@@ -36,8 +36,10 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
   }
 
   const { path } = await context.params;
-  // Readiness touches the DB (wakes Neon): never reachable from outside; only the API's edge-auth-protected route answers it.
-  if (path.join("/") === "health/ready") return NextResponse.json({ detail: "Não encontrado." }, { status: 404 });
+  // Dot segments would be collapsed by fetch and could slip past the checks below.
+  if (path.some((segment) => segment === "" || segment === "." || segment === "..")) {
+    return NextResponse.json({ detail: "Não encontrado." }, { status: 404 });
+  }
   // Bot check on sign-in/sign-up, here at the edge: the API only accepts traffic from this worker.
   // Local dev skips it without TURNSTILE_SECRET_KEY; in production a missing secret refuses sign-in (fail closed).
   const turnstileSecret = process.env.TURNSTILE_SECRET_KEY;
@@ -56,6 +58,10 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
     if (!human) return NextResponse.json({ detail: "Confirma que não és um robô e tenta outra vez." }, { status: 403 });
   }
   const target = `${apiOrigin}/api/v1/${path.join("/")}${request.nextUrl.search}`;
+  // Readiness touches the DB (wakes Neon): never reachable from outside; only the API's edge-auth-protected route answers it.
+  if (new URL(target).pathname.replace(/\/+$/, "").toLowerCase() === "/api/v1/health/ready") {
+    return NextResponse.json({ detail: "Não encontrado." }, { status: 404 });
+  }
 
   const headers = new Headers();
   for (const name of REQUEST_HEADERS) {
