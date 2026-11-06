@@ -79,7 +79,7 @@ não existe nos ficheiros.
 ### Onde o modelo não ajuda
 
 Medição descritiva, **sementes de ajuste 1–5**, uma execução, gerador 4.0, sem teste emparelhado
-([`../auditoria/evidencia/ml-baselines-tune.txt`](../auditoria/evidencia/ml-baselines-tune.txt)). Serve para dizer onde
+(evidência guardada no repositório privado, fora do espelho público). Serve para dizer onde
 o modelo não ganha, não para o provar.
 
 - **Com 32 ou mais reps de histórico o v1.0.1 empata com o modelo atual no horizonte dia** (MAPE típico 1,28 % contra
