@@ -10,13 +10,13 @@ import type { MessageKey } from "@/i18n";
 import { useT } from "@/i18n/provider";
 import { bestsByEvent, expectedTimes } from "@/lib/coach-analysis";
 import { addDays } from "@/lib/dates";
-import { personalRecords } from "@/lib/records";
+import { personalBests, raceRecords } from "@/lib/rankings";
 import { sessionReport, type Audience, type SessionReport } from "@/lib/session-report";
 import { useAppState } from "@/lib/store";
 import { annotateTrainingReps, isPlausibleRep } from "@/lib/training-context";
-import type { Athlete, Competition, MeetEntry, MeetResult, TimeLog, Workout } from "@/lib/types";
+import type { AttendanceSession, Athlete, Competition, MeetEntry, MeetResult, RaceSession, TimeLog, Workout } from "@/lib/types";
 
-type State = { workouts: Workout[]; timeLogs: TimeLog[]; competitions: Competition[]; meetEntries: MeetEntry[]; meetResults: MeetResult[] };
+type State = { workouts: Workout[]; timeLogs: TimeLog[]; competitions: Competition[]; meetEntries: MeetEntry[]; meetResults: MeetResult[]; raceSessions: RaceSession[]; attendance?: AttendanceSession[] };
 
 /** One athlete's session read: report + coach explanation. 90 days before is enough (targets look back 42). */
 export function readSession(athlete: Athlete, workout: Workout, state: State, audience: Audience, withPrediction: boolean, days = 90): { report: SessionReport; explain: SessionExplain | null } {
@@ -25,10 +25,10 @@ export function readSession(athlete: Athlete, workout: Workout, state: State, au
   // Annotation only needs the same week before each rep, so a week of margin is enough.
   const windowed = state.workouts.filter((w) => w.date >= addDays(from, -7) && w.date <= workout.date);
   const rows = annotateTrainingReps(windowed, state.timeLogs, athlete.id, wellness).filter((r) => isPlausibleRep(r) && r.date >= from);
-  const bests = bestsByEvent(personalRecords(state.competitions, state.meetEntries, state.meetResults, athlete.id, athlete.seedRecords));
+  const bests = bestsByEvent(personalBests(raceRecords(state.competitions, state.meetEntries, state.meetResults, state.raceSessions, athlete.id, athlete.seedRecords)));
   const expected = expectedTimes(rows, bests);
   const mine = rows.filter((r) => r.workoutId === workout.id);
-  const report = sessionReport(mine, expected, { workouts: state.workouts, wellness, athleteId: athlete.id }, audience);
+  const report = sessionReport(mine, expected, { workouts: state.workouts, wellness, athleteId: athlete.id, attendance: state.attendance }, audience);
   return {
     report,
     explain: withPrediction ? explainSession(rows, workout.id, report.sets, wellness, athlete.gender ?? "") : null,
@@ -46,7 +46,7 @@ const TONE_MARK: Record<SessionReport["tone"], { icon: string; className: string
 export function SessionAnalysis({ workout, athletes, audience = "coach" }: { workout: Workout; athletes: Athlete[]; audience?: Audience }) {
   const t = useT();
   const say = useSay();
-  const { workouts, timeLogs, competitions, meetEntries, meetResults } = useAppState();
+  const { workouts, timeLogs, competitions, meetEntries, meetResults, raceSessions, attendance } = useAppState();
   const [picked, setPicked] = useState(athletes[0]?.id ?? "");
   const athlete = athletes.find((a) => a.id === picked) ?? athletes[0];
   const athleteIds = athletes.map((a) => a.id).join(",");
@@ -59,8 +59,8 @@ export function SessionAnalysis({ workout, athletes, audience = "coach" }: { wor
   }, [workout, workouts, timeLogs]);
 
   const data = useMemo(
-    () => (athlete ? readSession(athlete, workout, { workouts, timeLogs: windowLogs, competitions, meetEntries, meetResults }, audience, audience === "coach") : null),
-    [athlete, workout, workouts, windowLogs, competitions, meetEntries, meetResults, audience],
+    () => (athlete ? readSession(athlete, workout, { workouts, timeLogs: windowLogs, competitions, meetEntries, meetResults, raceSessions, attendance }, audience, audience === "coach") : null),
+    [athlete, workout, workouts, windowLogs, competitions, meetEntries, meetResults, raceSessions, attendance, audience],
   );
 
   // Each athlete's verdict on the chips, one athlete per tick after the page is shown (no long task).
@@ -69,7 +69,7 @@ export function SessionAnalysis({ workout, athletes, audience = "coach" }: { wor
     if (audience !== "coach" || athletes.length < 2) return;
     let alive = true;
     const out = new Map<string, ChipMark>();
-    const state = { workouts, timeLogs: windowLogs, competitions, meetEntries, meetResults };
+    const state = { workouts, timeLogs: windowLogs, competitions, meetEntries, meetResults, raceSessions, attendance };
     const queue = [...athletes];
     let id = 0;
     const step = () => {

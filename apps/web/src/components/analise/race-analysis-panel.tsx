@@ -7,6 +7,7 @@ import { useT } from "@/i18n/provider";
 import { expectedTimes } from "@/lib/coach-analysis";
 import { formatDatePt } from "@/lib/labels";
 import { raceReport, type RaceMark } from "@/lib/race-report";
+import { useAppState } from "@/lib/store";
 import type { Audience } from "@/lib/session-report";
 import type { TrainingRep } from "@/lib/training-context";
 import type { RaceSession, WellnessEntry, Workout } from "@/lib/types";
@@ -56,9 +57,10 @@ export function RaceAnalysisPanel({
 }) {
   const t = useT();
   const say = useSay();
+  const { attendance } = useAppState();
   const r = useMemo(
-    () => raceReport(mark, sameEvent, session, sessions, workouts, wellness, reps, expectedTimes(reps), audience),
-    [mark, sameEvent, session, sessions, workouts, wellness, reps, audience],
+    () => raceReport(mark, sameEvent, session, sessions, workouts, wellness, reps, expectedTimes(reps), audience, attendance),
+    [mark, sameEvent, session, sessions, workouts, wellness, reps, audience, attendance],
   );
   const toneClass = r.tone === "good" ? "border-good" : r.tone === "improve" ? "border-slower" : "border-line-strong";
   const prep = r.prep;

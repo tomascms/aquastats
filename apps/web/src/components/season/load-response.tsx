@@ -11,8 +11,7 @@ import {
 } from "@/lib/coach-analysis";
 import { addDays, todayIso } from "@/lib/dates";
 import { formatDatePt } from "@/lib/labels";
-import { loadBarPct } from "@/lib/rankings";
-import { personalRecords } from "@/lib/records";
+import { loadBarPct, personalBests, raceRecords } from "@/lib/rankings";
 import { useAppState } from "@/lib/store";
 import { annotateTrainingReps, isPlausibleRep } from "@/lib/training-context";
 import type { Athlete } from "@/lib/types";
@@ -24,7 +23,7 @@ const one = (x: number | null) =>
 export function LoadResponse({ athlete }: { athlete: Athlete }) {
   const t = useT();
   const say = useSay();
-  const { workouts, timeLogs, competitions, meetEntries, meetResults, attendance } =
+  const { workouts, timeLogs, competitions, meetEntries, meetResults, raceSessions, attendance } =
     useAppState();
   const today = todayIso();
 
@@ -40,7 +39,7 @@ export function LoadResponse({ athlete }: { athlete: Athlete }) {
       wellness,
     ).filter((r) => isPlausibleRep(r) && r.date >= from);
     const bests = bestsByEvent(
-      personalRecords(competitions, meetEntries, meetResults, athlete.id, athlete.seedRecords),
+      personalBests(raceRecords(competitions, meetEntries, meetResults, raceSessions, athlete.id, athlete.seedRecords)),
     );
     const weeks = loadWeeks(
       workouts,
@@ -55,6 +54,7 @@ export function LoadResponse({ athlete }: { athlete: Athlete }) {
     return { weeks, conclusion: loadConclusion(weeks) };
   }, [
     athlete,
+    raceSessions,
     workouts,
     timeLogs,
     competitions,
@@ -125,16 +125,16 @@ export function LoadResponse({ athlete }: { athlete: Athlete }) {
                   </span>
                 </td>
                 <td
-                  className={`whitespace-nowrap pl-2 text-right font-semibold ${w.vsDuePct == null ? "text-mute" : Math.abs(w.vsDuePct) <= 0.5 ? "text-good" : w.vsDuePct > 0 ? "text-slower" : "text-faster"}`}
+                  className={`whitespace-nowrap pl-2 text-right font-semibold ${w.vsDuePct == null || w.vsDue == null ? "text-mute" : w.vsDue === "same" ? "text-good" : w.vsDue === "slower" ? "text-slower" : "text-faster"}`}
                 >
-                  {w.vsDuePct == null ? (
+                  {w.vsDuePct == null || w.vsDue == null ? (
                     "—"
                   ) : (
                     <>
-                      <span aria-hidden>{Math.abs(w.vsDuePct) <= 0.5 ? "✓ " : w.vsDuePct > 0 ? "▼ " : "▲ "}</span>
-                      {Math.abs(w.vsDuePct) <= 0.5
+                      <span aria-hidden>{w.vsDue === "same" ? "✓ " : w.vsDue === "slower" ? "▼ " : "▲ "}</span>
+                      {w.vsDue === "same"
                         ? t("dentro do habitual")
-                        : w.vsDuePct > 0
+                        : w.vsDue === "slower"
                           ? t("{pct} % lento", { pct: one(w.vsDuePct) })
                           : t("{pct} % rápido", { pct: one(-w.vsDuePct) })}
                     </>

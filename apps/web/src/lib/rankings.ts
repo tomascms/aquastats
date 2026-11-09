@@ -1,5 +1,5 @@
 import { intlLocale, tx } from "@/i18n";
-import { athleteVolumeM } from "./athlete-volume";
+import { athleteMetersBetween, weeklyMeters } from "./load";
 import { addDays, todayIso, weekStartMonday } from "./dates";
 import { analyzeRace, sessionForEntry } from "./race";
 import { parallelVolume } from "./groups";
@@ -16,7 +16,6 @@ import type {
   SeedRecord,
   SplitTime,
   Stroke,
-  TimeLog,
   Workout,
 } from "./types";
 
@@ -240,16 +239,10 @@ export function eventRecords(
 }
 
 export function weeklyVolume(workouts: Workout[], athleteId: string, weeks = 8, endDate?: string, attendance: AttendanceSession[] = []) {
-  const end = endDate || todayIso();
-  const monday = weekStartMonday(end);
-  return Array.from({ length: weeks }, (_, index) => {
-    const start = addDays(monday, -7 * (weeks - 1 - index));
-    const last = addDays(start, 6);
-    const meters = workouts
-      .filter((workout) => workout.athleteIds.includes(athleteId) && workout.date >= start && workout.date <= last)
-      .reduce((sum, workout) => sum + athleteVolumeM(workout, athleteId, attendance), 0);
-    return { start, end: last, meters };
-  });
+  const monday = weekStartMonday(endDate || todayIso());
+  const starts = Array.from({ length: weeks }, (_, index) => addDays(monday, -7 * (weeks - 1 - index)));
+  const meters = weeklyMeters(workouts, athleteId, attendance, starts);
+  return starts.map((start, i) => ({ start, end: addDays(start, 6), meters: meters[i] }));
 }
 
 export function sliceRecords(records: RaceRecord[], mode: "last" | "best"): RaceRecord[] {
@@ -280,14 +273,7 @@ export function workoutMeters(workout: Workout): number {
 
 export function athleteTotalM(workouts: Workout[], athleteId: string, from?: string, to?: string, attendance: AttendanceSession[] = []): number {
   if (!athleteId) return 0;
-  return workouts
-    .filter(
-      (workout) =>
-        workout.athleteIds.includes(athleteId) &&
-        (!from || workout.date >= from) &&
-        (!to || workout.date <= to),
-    )
-    .reduce((sum, workout) => sum + athleteVolumeM(workout, athleteId, attendance), 0);
+  return athleteMetersBetween(workouts, athleteId, attendance, from ?? "", to ?? "9999-12-31");
 }
 
 export function formatMeters(meters: number): string {
@@ -310,36 +296,4 @@ export function weekDoneM(days: { iso: string; sessions: Workout[] }[], today: s
 /** Bar width in %: a 0 km week stays empty, any other gets at least 4 %. */
 export function loadBarPct(km: number, maxKm: number): number {
   return km ? Math.max(4, (km / maxKm) * 100) : 0;
-}
-
-export function trainingAround(
-  workouts: Workout[],
-  timeLogs: TimeLog[],
-  athleteId: string,
-  raceDate: string,
-): {
-  weekMeters: number;
-  prevMeters: number;
-  form: "descarga" | "estável" | "carga alta";
-  logs: TimeLog[];
-  weekWorkouts: Workout[];
-} {
-  const start = weekStartMonday(raceDate);
-  const end = addDays(start, 6);
-  const prevStart = addDays(start, -7);
-  const inWeek = (workout: Workout, from: string, to: string) =>
-    workout.date >= from && workout.date <= to && workout.athleteIds.includes(athleteId);
-  const weekWorkouts = workouts.filter((workout) => inWeek(workout, start, end));
-  const prevWorkouts = workouts.filter((workout) => inWeek(workout, prevStart, addDays(start, -1)));
-  const weekMeters = weekWorkouts.reduce((sum, workout) => sum + workoutMeters(workout), 0);
-  const prevMeters = prevWorkouts.reduce((sum, workout) => sum + workoutMeters(workout), 0);
-  const ratio = prevMeters > 0 ? weekMeters / prevMeters : 1;
-  const form = ratio > 1.15 ? "carga alta" : ratio < 0.7 ? "descarga" : "estável";
-  const windowStart = addDays(raceDate, -14);
-  const logs = timeLogs.filter((log) => {
-    if (log.athleteId !== athleteId) return false;
-    const workout = workouts.find((item) => item.id === log.workoutId);
-    return Boolean(workout && workout.date >= windowStart && workout.date <= raceDate);
-  });
-  return { weekMeters, prevMeters, form, logs, weekWorkouts };
 }

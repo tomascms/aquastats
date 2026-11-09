@@ -1,7 +1,7 @@
 import { analyzeRace, type Expected, type Msg, type RaceAnalysis } from "./coach-analysis";
 import type { Audience, Point } from "./session-report";
 import type { TrainingRep } from "./training-context";
-import type { RaceSession, SplitTime, WellnessEntry, Workout } from "./types";
+import type { AttendanceSession, RaceSession, SplitTime, WellnessEntry, Workout } from "./types";
 
 /*
  * A race read like a coach's report (docs/natacao/benchmark-visualizacao.md D9; pesquisa/produtos-prova.md):
@@ -59,10 +59,11 @@ export function raceReport(
   rows: TrainingRep[],
   expected: Map<string, Expected>,
   audience: Audience = "coach",
+  attendance: AttendanceSession[] = [],
 ): RaceReport {
   const athlete = audience === "athlete";
   const distanceM = session.distanceM;
-  const prep = analyzeRace(session, sessions, workouts, wellness, rows, expected);
+  const prep = analyzeRace(session, sessions, workouts, wellness, rows, expected, attendance);
   const before = sameEvent.filter((m) => m.id !== mark.id && m.date < mark.date && m.timeS > 0);
   const ref = [...before].sort((a, b) => a.timeS - b.timeS)[0] ?? null;
   const deltaS = ref ? r2(mark.timeS - ref.timeS) : null;

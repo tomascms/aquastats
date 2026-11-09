@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { analyzeRace, bestsByEvent, expectedTimes, loadConclusion, targetFromBest, taperVerdict, type LoadWeek } from "./coach-analysis";
+import { analyzeRace, bestsByEvent, expectedTimes, loadConclusion, loadWeeks, targetFromBest, taperVerdict, type LoadWeek } from "./coach-analysis";
 import { SCM_TO_LCM } from "./indicators";
 import { raceReport } from "./race-report";
 import type { TrainingRep } from "./training-context";
-import type { PersonalRecord, RaceSession, Workout } from "./types";
+import { raceRecords, type RaceRecord } from "./rankings";
+import type { Competition, MeetEntry, RaceSession, Workout } from "./types";
 
 let n = 0;
 const rep = (date: string, workoutId: string, timeS: number, extra: Partial<TrainingRep> = {}): TrainingRep =>
@@ -55,7 +56,7 @@ describe("tempo que devia fazer", () => {
   });
 
   it("alvo em 50 m não usa melhor de 25 m", () => {
-    const rec = (course: "scm" | "lcm", ss: number) => ({ course, stroke: "free", distanceM: 100, mm: 0, ss, cc: 0 }) as PersonalRecord;
+    const rec = (course: "scm" | "lcm", ss: number) => ({ course, stroke: "free", distanceM: 100, timeS: ss }) as RaceRecord;
     const bests = bestsByEvent([rec("scm", 58), rec("lcm", 60)]);
     const lcm = rep("2026-09-10", "today", 70);
     assert.ok(Math.abs(expectedTimes([lcm], bests).get(lcm.log.id)!.targetS - targetFromBest(60, "A2")) < 1e-9);
@@ -64,7 +65,7 @@ describe("tempo que devia fazer", () => {
   });
 
   it("sem melhor na piscina da rep, converte o da outra piscina", () => {
-    const rec = (course: "scm" | "lcm", ss: number) => ({ course, stroke: "free", distanceM: 100, mm: 0, ss, cc: 0 }) as PersonalRecord;
+    const rec = (course: "scm" | "lcm", ss: number) => ({ course, stroke: "free", distanceM: 100, timeS: ss }) as RaceRecord;
     const lcm = rep("2026-09-10", "today", 70);
     const got = expectedTimes([lcm], bestsByEvent([rec("scm", 58)])).get(lcm.log.id)!.targetS;
     assert.ok(Math.abs(got - targetFromBest(58 * SCM_TO_LCM, "A2")) < 1e-9);
@@ -78,7 +79,26 @@ describe("tempo que devia fazer", () => {
 });
 
 describe("carga e prova", () => {
-  const week = (km: number, vsDuePct: number | null): LoadWeek => ({ week: "", km, vsDuePct, rpe: null, sleep: null, recovery: null });
+  it("vsDue: dentro do erro típico = same; +3 % consistente = slower", () => {
+    const wk: Workout = { id: "w", title: "", date: "2026-11-03", shift: "morning", athleteIds: ["a"], blocks: [{ id: "x", type: "main", rounds: 1, segments: [{ reps: 1, distanceM: 1000, intensity: "A1", details: [] }] }] } as unknown as Workout;
+    const run = (pcts: number[]) => {
+      const rows = pcts.map((p, i) => rep("2026-11-03", "w", 100 * (1 + p / 100), { repInSegment: i + 1 }));
+      const expected = new Map(rows.map((r) => [r.log.id, { targetS: 100, noiseS: 1, n: 3, basis: "treino" as const }]));
+      return loadWeeks([wk], [], rows, expected, "a", "2026-11-05", 1)[0];
+    };
+    assert.equal(run([0.1, -0.1, 0.05]).vsDue, "same");
+    assert.equal(run([3, 3, 3]).vsDue, "slower");
+    assert.equal(run([3, 3]).vsDue, null);
+  });
+
+  it("bestsByEvent(raceRecords) inclui a prova analisada sem resultado oficial", () => {
+    const comp = { id: "c", date: "2026-10-12", course: "lcm", title: "", venue: "", athleteIds: ["a"] } as unknown as Competition;
+    const entry = { id: "e", athleteId: "a", competitionId: "c", stroke: "free", distanceM: 200 } as unknown as MeetEntry;
+    const session = { id: "r", athleteId: "a", competitionId: "c", entryId: "e", date: "2026-10-12", course: "lcm", distanceM: 200, stroke: "free", dayPart: "am", reactionS: 0, flightS: 0, officialTimeS: 125, laps: [] } as unknown as RaceSession;
+    assert.equal(bestsByEvent(raceRecords([comp], [entry], [], [session], "a")).get("free|200|lcm"), 125);
+  });
+
+  const week = (km: number, vsDuePct: number | null): LoadWeek => ({ week: "", km, vsDuePct, vsDue: null, rpe: null, sleep: null, recovery: null });
 
   it("lê como o atleta reage a subidas de carga", () => {
     const weeks = [week(30, 0), week(30, 0), week(30, 0), week(40, 0.2), week(30, 1.5), week(30, 0.3), week(30, 0), week(40, 0), week(30, 1.2), week(30, 0.2)];

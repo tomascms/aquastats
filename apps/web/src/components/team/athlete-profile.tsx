@@ -9,7 +9,7 @@ import { vsUsual, type Usual } from "@/lib/coach-verdict";
 import { addDays, todayIso } from "@/lib/dates";
 import { evolution } from "@/lib/evolution";
 import { formatDatePt, formatEvent } from "@/lib/labels";
-import { athleteVolumeM } from "@/lib/athlete-volume";
+import { athleteMetersBetween } from "@/lib/load";
 import { finaPoints, raceRecords } from "@/lib/rankings";
 import { athleteSignals } from "@/lib/athlete-signals";
 import { SIGNAL_TEXT, UNCERTAINTY } from "@/components/team/signal-text";
@@ -60,7 +60,7 @@ export function AthleteProfile({ athlete }: { athlete: Athlete }) {
 
     // Load and tiredness: the last 7 days against each of the 4 weeks before, for this swimmer.
     const km = (fromDay: number, toDay: number) =>
-      workouts.filter((w) => w.date > addDays(today, -fromDay) && w.date <= addDays(today, -toDay)).reduce((a, w) => a + athleteVolumeM(w, athlete.id, attendance ?? []), 0) / 1000;
+      athleteMetersBetween(workouts, athlete.id, attendance ?? [], addDays(today, 1 - fromDay), addDays(today, -toDay)) / 1000;
     const weekKm = km(7, 0);
     const pastWeeks = [1, 2, 3, 4].map((i) => km(7 * (i + 1), 7 * i)).filter((x) => x > 0);
     const well = athlete.wellness ?? [];

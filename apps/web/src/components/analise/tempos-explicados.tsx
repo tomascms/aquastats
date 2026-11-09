@@ -80,7 +80,7 @@ export function TemposExplicados({ athlete }: { athlete: Athlete }) {
       name,
       lines: profileLines(profile, loadPoints(list, weeklyKm(workouts, athlete.id, attendance)), paces[Math.floor(paces.length / 2)] ?? 0),
       races: allRaces.filter((race) => race.date >= from && race.date <= last),
-      raceLines: raceProfileLines(allRaces.map((record) => ({ record, leadIn: leadIn(record.date, athlete.id, workouts, wellness) }))),
+      raceLines: raceProfileLines(allRaces.map((record) => ({ record, leadIn: leadIn(record.date, athlete.id, workouts, wellness, attendance) }))),
     };
   }, [athlete, workouts, timeLogs, competitions, meetEntries, meetResults, raceSessions, attendance]);
 
