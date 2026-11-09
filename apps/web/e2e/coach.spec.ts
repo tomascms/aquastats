@@ -56,6 +56,35 @@ test("coach: times a rep in the timing grid", async ({ page }) => {
   expect(csp).toEqual([]);
 });
 
+test("coach: the model runs in the Web Worker, never inline", async ({ page }) => {
+  const inline: string[] = [];
+  page.on("console", (m) => m.text().includes("[ml] inline") && inline.push(m.text()));
+  await signIn(page, COACH);
+  // The model only runs for today's (or a future) session: copy the latest one to today, then open its timing grid.
+  type Session = { id: string; date: string; shift: string; course?: string; groups?: string[]; athleteIds: string[]; blocks: unknown[] };
+  const snapshot = (await (await page.request.get("/api/v1/snapshot")).json()) as { workouts: Session[] };
+  const latest = snapshot.workouts.filter((w) => w.athleteIds.length && w.course).sort((a, b) => b.date.localeCompare(a.date))[0];
+  const headers = { Origin: new URL(page.url()).origin, "Idempotency-Key": crypto.randomUUID() };
+  const { shift, course, groups, blocks } = latest;
+  const data = { title: "E2E worker", date: new Date().toLocaleDateString("sv-SE"), shift, course, groups, blocks };
+  const created = await page.request.post("/api/v1/workouts", { headers, data });
+  expect(created.status()).toBe(201);
+  const { id } = (await created.json()) as { id: string };
+  try {
+    // Its own timeout, so the session is still removed when the worker never loads.
+    const worker = page.waitForResponse((r) => r.url().endsWith("/ml.worker.js"), { timeout: 30_000 });
+    await page.goto(`/coach/workouts/${id}`);
+    await page.getByRole("link", { name: "Registar tempos" }).click();
+    const res = await worker;
+    expect(res.status()).toBe(200);
+    expect(res.headers()["content-type"]).toMatch(/javascript/);
+    await page.waitForTimeout(3000);
+    expect(inline).toEqual([]);
+  } finally {
+    await page.request.delete(`/api/v1/workouts/${id}`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() } });
+  }
+});
+
 test("coach: apagar mostra Desfazer 5 s e Desfazer repõe o tempo sem duplicar a gravação", async ({ page, context }) => {
   await signIn(page, COACH);
   const snapshot = (await (await page.request.get("/api/v1/snapshot")).json()) as { workouts: { id: string; date: string; athleteIds: string[] }[] };

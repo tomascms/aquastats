@@ -26,6 +26,8 @@ htmlcov/
 node_modules/
 .next/
 .open-next/
+# Built by `npm run build:worker` (apps/web/package.json) before dev and build
+apps/web/public/ml.worker.js
 .wrangler/
 out/
 *.tsbuildinfo
