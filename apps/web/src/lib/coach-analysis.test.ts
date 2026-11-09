@@ -5,7 +5,7 @@ import { SCM_TO_LCM } from "./indicators";
 import { raceReport } from "./race-report";
 import type { TrainingRep } from "./training-context";
 import { raceRecords, type RaceRecord } from "./rankings";
-import type { Competition, MeetEntry, RaceSession, Workout } from "./types";
+import type { AttendanceSession, Competition, MeetEntry, RaceSession, Workout } from "./types";
 
 let n = 0;
 const rep = (date: string, workoutId: string, timeS: number, extra: Partial<TrainingRep> = {}): TrainingRep =>
@@ -117,6 +117,21 @@ describe("carga e prova", () => {
     assert.equal(kept.taper?.lowSpeed, false);
     const dropped = analyzeRace(race, [race], [...block, w("2026-10-05", 2400, 100)], [], [], new Map());
     assert.equal(dropped.taper?.lowSpeed, true);
+  });
+
+  it("sessão a que o atleta faltou não infla a proporção de trabalho rápido", () => {
+    const w = (date: string, a1: number, pa: number): Workout =>
+      ({ id: date, title: "", date, shift: "afternoon", athleteIds: ["a"], blocks: [{ id: "x", type: "main", rounds: 1, segments: [{ reps: 1, distanceM: a1, intensity: "A1", details: [] }, { reps: 1, distanceM: pa, intensity: "PA", details: [] }] }] }) as unknown as Workout;
+    const race = { id: "r", athleteId: "a", date: "2026-10-12", course: "lcm", distanceM: 100, stroke: "free", reactionS: 0, flightS: 0, officialTimeS: 60, laps: [] } as unknown as RaceSession;
+    const block = [w("2026-09-01", 4800, 1200), w("2026-09-08", 4800, 1200), w("2026-09-15", 4800, 1200), w("2026-09-22", 4800, 1200)];
+    const present = w("2026-10-05", 2000, 500);
+    const missed = w("2026-10-07", 2000, 500);
+    const absent = [{ id: "s", workoutId: missed.id, date: missed.date, groupName: "g", createdAt: "", marks: [{ athleteId: "a", status: "absent", volumeM: 0 }] }] as unknown as AttendanceSession[];
+    const base = analyzeRace(race, [race], [...block, present], [], [], new Map());
+    const withAbsence = analyzeRace(race, [race], [...block, present, missed], [], [], new Map(), absent);
+    assert.equal(withAbsence.taper?.speedShareNow, base.taper?.speedShareNow);
+    assert.ok(withAbsence.taper!.speedShareNow <= 100);
+    assert.equal(withAbsence.taper?.lowSpeed, base.taper?.lowSpeed);
   });
 
   it("veredito do polimento", () => {

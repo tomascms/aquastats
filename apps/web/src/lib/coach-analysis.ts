@@ -1,7 +1,7 @@
 import type { MessageKey } from "@/i18n";
 import { compareRaces } from "./race-analysis";
 import { addDays } from "./dates";
-import { athleteMetersBetween, weeklyMeters } from "./load";
+import { athleteMetersBetween, daysBetween, swumShare, weeklyMeters } from "./load";
 import type { RaceRecord } from "./rankings";
 import { SCM_TO_LCM } from "./indicators";
 import { workoutBands } from "./season";
@@ -23,7 +23,6 @@ export type Msg = { key: MessageKey; vars?: Record<string, string | number | Msg
 export type Expected = { targetS: number; noiseS: number; n: number; basis: "treino" | "prova" };
 
 const DAY = 86_400_000;
-const daysBetween = (later: string, earlier: string) => Math.round((Date.parse(later) - Date.parse(earlier)) / DAY);
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 const r1 = (x: number) => Math.round(x * 10) / 10;
 
@@ -202,7 +201,7 @@ export function analyzeRace(
 
   const mine = workouts.filter((w) => w.athleteIds.includes(session.athleteId) && w.date < date);
   const within = (from: number, to: number) => mine.filter((w) => { const d = daysBetween(date, w.date); return d >= from && d <= to; });
-  const speed = (ws: Workout[]) => ws.reduce((a, w) => { const b = workoutBands(w).bands; return a + SPEED_BANDS.reduce((x, k) => x + b[k], 0); }, 0);
+  const speed = (ws: Workout[]) => ws.reduce((a, w) => { const b = workoutBands(w).bands; return a + swumShare(w, session.athleteId, attendance) * SPEED_BANDS.reduce((x, k) => x + b[k], 0); }, 0);
   const last = within(1, 14);
   const block = within(15, 42);
   let taper: RaceAnalysis["taper"] = null;

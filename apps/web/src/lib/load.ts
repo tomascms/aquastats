@@ -17,6 +17,12 @@ export function weeklyMeters(workouts: Workout[], athleteId: string, attendance:
   return weekStarts.map((start) => athleteMetersBetween(workouts, athleteId, attendance, start, addDays(start, 6)));
 }
 
+/** Share of the prescribed metres this athlete really swam in the workout (absent 0; no metres prescribed 1). */
+export function swumShare(workout: Workout, athleteId: string, attendance: AttendanceSession[]): number {
+  const planned = workoutMeters(workout);
+  return planned > 0 ? athleteVolumeM(workout, athleteId, attendance) / planned : 1;
+}
+
 /** Intensity-weighted load per week (scaled by the share of the prescribed metres really swum), up to `today`. Only for trainingSignals. */
 export function weightedWeeklyLoad(workouts: Workout[], athleteId: string, attendance: AttendanceSession[], weekStarts: string[], today: string): number[] {
   return weekStarts.map((start) => {
@@ -24,8 +30,7 @@ export function weightedWeeklyLoad(workouts: Workout[], athleteId: string, atten
     return workouts
       .filter((w) => w.athleteIds.includes(athleteId) && w.date >= start && w.date <= end && w.date <= today)
       .reduce((sum, w) => {
-        const planned = workoutMeters(w);
-        return sum + workoutBands(w).load * (planned > 0 ? athleteVolumeM(w, athleteId, attendance) / planned : 1);
+        return sum + workoutBands(w).load * swumShare(w, athleteId, attendance);
       }, 0);
   });
 }
@@ -36,7 +41,7 @@ export function loadVsUsual(weekly: number[]): Usual | null {
   return vsUsual(weekly[weekly.length - 1], weekly.slice(-5, -1));
 }
 
-const daysBetween = (later: string, earlier: string) => Math.round((Date.parse(later) - Date.parse(earlier)) / 86_400_000);
+export const daysBetween = (later: string, earlier: string) => Math.round((Date.parse(later) - Date.parse(earlier)) / 86_400_000);
 
 /** Metres in the 7 days up to `date` vs the weekly mean of the 21 days before (% change), or null. */
 export function loadChangePct(workouts: Workout[], athleteId: string, date: string, attendance: AttendanceSession[] = []): number | null {
