@@ -8,7 +8,9 @@
  *
  * Synthetic and real results are never pooled.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { execSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import {
   bootstrapMean,
@@ -34,6 +36,7 @@ import {
 } from "../src/lib/ml/backtest";
 import { PREDICTORS } from "../src/lib/ml/registry";
 import { createRng } from "../src/lib/ml/rng";
+import { assertSeedsAllowed, runRecord } from "../src/lib/ml/runs";
 import { BASE_SCENARIOS, CONTEXT_LEVELS, DATA_LEVELS, DEFAULT_VARIANT, GENERATOR_VERSION, generateDataset, METERS_LEVELS, SCENARIOS, type ScenarioName, type SyntheticDataset, type Variant } from "../src/lib/ml/synthetic";
 
 const args = process.argv.slice(2);
@@ -574,6 +577,15 @@ function pickPredictors(names: string[]): Predictor[] {
   });
 }
 
+/** One line per saved result in docs/ml/runs.jsonl: what is needed to reproduce it. */
+function appendRunRecord(seedSet: SeedSet, seeds: number[], save: string) {
+  const sh = (command: string) => execSync(command, { cwd: repoRoot(), encoding: "utf8" });
+  const generatorSha256 = createHash("sha256").update(readFileSync(join(repoRoot(), "apps", "web", "src", "lib", "ml", "synthetic.ts"))).digest("hex");
+  const record = runRecord({ commit: sh("git rev-parse HEAD").trim(), dirty: sh("git status --porcelain").trim() !== "", generator: GENERATOR_VERSION, generatorSha256, seedSet, seeds, node: process.version, args, save, ...(flag("spent-ok") ? { spentOk: flag("spent-ok") as string } : {}) });
+  appendFileSync(join(repoRoot(), "docs", "ml", "runs.jsonl"), `${JSON.stringify(record)}
+`);
+}
+
 function main() {
   const realPath = flag("real");
   if (realPath) {
@@ -590,6 +602,7 @@ function main() {
   }
 
   const seedSet: SeedSet = (["tune", "test", "dev", "confirm", "fatigue", "g4tune", "g4dev", "g4confirm"] as const).find((name) => name === flag("seeds")) ?? "test";
+  assertSeedsAllowed(seedSet, flag("spent-ok"));
   const compare = args.indexOf("--compare");
   if (compare >= 0) {
     const [championName, challengerName] = [args[compare + 1], args[compare + 2]];
@@ -746,6 +759,7 @@ function main() {
       mkdirSync(dir, { recursive: true });
       writeFileSync(join(dir, `${save}.md`), md);
       writeFileSync(join(dir, `${save}.json`), JSON.stringify({ kind: "synthetic", generator: GENERATOR_VERSION, seedSet, champion: champion.name, challenger: challenger.name, decision, verdicts, r9, parity, decideOn, decideCells, primary, secondary, breaks: breakRows, athleteEffects: effects, results: slim(results) }));
+      appendRunRecord(seedSet, cells[0].seeds, save);
       console.error(`Saved docs/ml/results/${save}.{json,md}`);
     }
     return;
@@ -775,6 +789,7 @@ function main() {
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, `${save}.json`), JSON.stringify({ generatedBy: "apps/web/scripts/ml-backtest.ts", generator: GENERATOR_VERSION, kind: "synthetic", seedSet, results: slim(results) }));
     writeFileSync(join(dir, `${save}.md`), md);
+    appendRunRecord(seedSet, cells[0].seeds, save);
     console.error(`Saved docs/ml/results/${save}.{json,md}`);
   }
 }
