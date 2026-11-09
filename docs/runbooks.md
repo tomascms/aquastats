@@ -4,6 +4,22 @@ Comandos oficiais apenas (sem scripts de deploy próprios). Projeto GCP `gen-lan
 `aquastats-api` (`europe-west3`), Worker `aquastats-web`, Neon `polished-fog-70080186` (branch `production`).
 Qualquer passo em produção só com autorização explícita do dono.
 
+## Objetivos
+
+| Objetivo | Valor | Como se cumpre |
+|---|---|---|
+| RPO (perda máxima de dados) | 24 h | branch Neon diária `backup-AAAAMMDD`, guardada 7 dias; entre backups, PITR de 6 h |
+| RTO (tempo até voltar) | 4 h em horário de treino | restauro por branch (secção Restauro) + nova revisão Cloud Run |
+| SLO de disponibilidade | 99 % mensal em `/entrar` e `/api/v1/health` | 2 monitores UptimeRobot de 5 min (secção Monitorização) |
+
+Severidade:
+
+| Nível | Critério | Resposta |
+|---|---|---|
+| S1 | Site ou API em baixo, dados de outra equipa visíveis, suspeita de violação de dados | Já, a qualquer hora; reverter e seguir "Violação de dados" |
+| S2 | Função principal avariada (cronometragem, login) para uma parte dos utilizadores | No próprio dia |
+| S3 | Defeito com alternativa, lentidão pontual | Na semana seguinte |
+
 ## Deploy pelo GitHub (caminho principal)
 
 O workflow [`deploy.yml`](../.github/workflows/deploy.yml) chama os comandos oficiais diretamente (`opennextjs-cloudflare`,
@@ -46,6 +62,12 @@ gcloud projects add-iam-policy-binding gen-lang-client-0997549665 --member servi
 gcloud iam service-accounts add-iam-policy-binding aquastats-api@gen-lang-client-0997549665.iam.gserviceaccount.com --member serviceAccount:github-deploy@gen-lang-client-0997549665.iam.gserviceaccount.com --role roles/iam.serviceAccountUser --project gen-lang-client-0997549665
 gcloud iam service-accounts add-iam-policy-binding github-deploy@gen-lang-client-0997549665.iam.gserviceaccount.com --role roles/iam.workloadIdentityUser --member "principalSet://iam.googleapis.com/projects/445938662978/locations/global/workloadIdentityPools/github/attribute.repository/tomascms/aquastats-privado" --project gen-lang-client-0997549665
 ```
+
+**PASSO DO DONO (não executado) — OP-11:** restringir o fornecedor também ao id numérico do repositório (impede
+que um repositório recriado com o mesmo nome herde o acesso). Obter o id com `gh api repos/tomascms/aquastats-privado --jq .id`
+e, com "autorizo", acrescentar `&& assertion.repository_id == '<id do repositório>'` ao `--attribute-condition`
+do comando `providers create-oidc` acima; num fornecedor já criado, o mesmo valor com `providers update-oidc`.
+Depois, correr o workflow de deploy uma vez para confirmar que a autenticação continua a passar.
 
 Papéis mínimos de deploy a partir do código: Cloud Run Source Developer e Service Usage Consumer no projeto, e
 Service Account User só na conta de serviço da API (`aquastats-api@…`). Também Service Account User na conta de build
@@ -191,6 +213,28 @@ gcloud scheduler jobs create http aquastats-retencao --location europe-west3 --p
 gcloud scheduler jobs run aquastats-retencao --location europe-west3 --project gen-lang-client-0997549665
 ```
 
+## Branch diária de backup — PASSO DO DONO (não executado)
+
+`POST /api/v1/auth/internal/backup-branch` (404 sem `x-cron-key` válido ou sem configuração) cria na Neon a branch
+`backup-AAAAMMDD` a partir da produção, **sem compute** (0 CU) e com expiração a 7 dias. Falha da Neon → 502 só com
+o código. Nada disto foi executado. Com "autorizo" do dono:
+
+1. Criar uma chave da API Neon com o **menor âmbito disponível** e guardá-la no Secret Manager como `NEON_API_KEY`
+   (nunca no repositório); na revisão Cloud Run, `NEON_API_KEY` (do Secret Manager), `NEON_PROJECT_ID=<id do projeto Neon>`
+   e `NEON_BACKUP_PARENT=br-broad-bread-b1xob6r8`.
+2. Confirmar na consola Neon o limite de branches do plano gratuito (produção + staging + 7 backups). Se não couber,
+   baixar `KEEP_DAYS` em `apps/api/src/app/domain/backup.py` para 5.
+3. Cloud Scheduler diário às 03:00 de Lisboa (igual ao job de retenção; o Origin passa o CSRF):
+
+```bash
+gcloud scheduler jobs create http aquastats-backup --location europe-west3 --project gen-lang-client-0997549665 \
+  --schedule "0 3 * * *" --time-zone "Europe/Lisbon" --http-method POST \
+  --uri "https://<URL do Cloud Run>/api/v1/auth/internal/backup-branch" \
+  --headers "x-cron-key=<CRON_SECRET>,x-edge-auth=<EDGE_AUTH_TOKEN>,Origin=https://aquastats.net"
+```
+
+4. No dia seguinte, confirmar na consola Neon que `backup-AAAAMMDD` existe e expira em 7 dias.
+
 ## Restauro (PITR)
 
 Consola Neon → *Branches* → *New branch* → *Branch data and schema from a past point in time* → parent
@@ -207,6 +251,10 @@ Ensaio (09/10/2026, branch `staging-hardening`, dados sintéticos):
 - O seletor da consola usa a hora local (Europe/Lisbon, UTC+1) e aceita segundos.
 - Limite: o PITR gratuito cobre 6 h. Uma reversão tem de ser decidida dentro dessa janela.
 
+Para além das 6 h (até 7 dias): consola Neon → *Branches* → `backup-AAAAMMDD` (sem compute; criar um endpoint de
+leitura/escrita nela) → verificar os dados → se estiverem certos, apontar a API para essa branch (nova revisão Cloud Run
+com o `DATABASE_URL` dela) ou copiar só as linhas necessárias. RPO e RTO em "Objetivos".
+
 ## Incidentes
 
 | Sinal | Primeiro passo |
@@ -216,6 +264,35 @@ Ensaio (09/10/2026, branch `staging-hardening`, dados sintéticos):
 | Erros de BD em todos os pedidos | Neon em baixo ou sem compute: consola Neon → estado do endpoint (`/health/ready` só responde com `x-edge-auth`, não é público) |
 | Cronometragem lenta | Logs: `PUT /times` ms; muitos snapshots em paralelo → mais instâncias (`--max-instances`) |
 | Fuga de segredo | Rodar no fornecedor, atualizar o segredo, nova revisão, revogar o antigo; correr gitleaks |
+
+### Violação de dados
+
+1. Conter: reverter a revisão, rodar o segredo envolvido (tabela "Rotação de segredos").
+2. Avaliar o risco para os titulares (que dados, quantos, menores?, saúde?) e anotar a hora em que se teve conhecimento.
+3. Se houver risco: notificar a CNPD **até 72 h** (art. 33.º do RGPD). Risco elevado: informar os titulares sem demora
+   injustificada (art. 34.º); se envolver menores, o responsável parental.
+4. Avisar os clubes (responsáveis pelo tratamento) **até 48 h**.
+5. Registar em `docs/legal/rascunhos/registo-violacoes.md` (mesmo sem notificação).
+
+## Rotação de segredos
+
+Ordem geral: gerar o novo, pô-lo onde é lido, nova revisão/deploy, verificar, revogar o antigo (assim o serviço não
+corta). Os valores nunca vão para o repositório. **PASSO DO DONO (não executado)**: todas estas rotações mexem em
+produção. Começar pelo Turnstile.
+
+| Segredo | Onde se gera | Onde se põe | Ordem sem cortar | Verificar |
+|---|---|---|---|---|
+| `TURNSTILE_SECRET_KEY` | Painel Cloudflare → Turnstile → *Rotate secret* (aceita a antiga por algumas horas) | `npx wrangler secret put TURNSTILE_SECRET_KEY` (`apps/web`) e, se a API o lê, `--update-env-vars` no Cloud Run | Pôr o novo, depois deixar caducar o antigo | Login e registo no site passam o desafio |
+| `SESSION_SECRET` | `openssl rand -base64 48` | Secret Manager / `--update-env-vars` na API; wrangler secret se o web também o usa | Invalida todas as sessões: fazer fora de horas de treino | Login novo funciona; sessões antigas pedem login |
+| `EDGE_AUTH_TOKEN` | `openssl rand -base64 32` | **Os dois lados**: `npx wrangler secret put EDGE_AUTH_TOKEN` (web) e API (`--update-env-vars`) | Pôr na API e no web em seguida; entre os dois há segundos de 403 | `/api/v1/health` 200 pelo site; headers dos jobs do Scheduler atualizados |
+| `CRON_SECRET` (≥ 32 car.) | `openssl rand -base64 48` | API (`--update-env-vars`) e `--headers` dos jobs `aquastats-retencao` e `aquastats-backup` (`gcloud scheduler jobs update http`) | API primeiro, depois os jobs | `gcloud scheduler jobs run ...`; sem chave certa o endpoint dá 404 |
+| `AI_KEY` | Gerar um valor novo | Worker `aquastats-ai` (`wrangler secret put`) e quem o chama (`AI_WORKER_KEY` na API) | Pôr nos dois, nova revisão | Leitor de PDF funciona (logs sem `own reader failed`) |
+| Gemini | Google AI Studio: nova chave, apagar a antiga | `GEMINI_API_KEY` na API | Nova revisão e só depois apagar a antiga | Leitura de provas com fallback |
+| Resend | Painel Resend → *API Keys* → nova | Secret Manager / env da API | Nova revisão, depois apagar a antiga | Pedir recuperação de password e receber o email |
+| Polar | Polar → definições de desenvolvedor → novo token/segredo de webhook | Env da API | Nova revisão, depois revogar o antigo | Ligação de um relógio de teste; webhook entregue |
+| Chave de cifra de tokens | Gerar uma chave nova | Env da API; manter a antiga como chave de leitura até recifrar os tokens guardados | Nunca trocar sem recifrar: tokens antigos ficam ilegíveis | Um token existente lê-se; os novos escrevem-se com a nova |
+| Passwords das roles (`aquastats_api`, `aquastats_auth`) | Consola Neon → *Roles* → reset password (ou `ALTER ROLE ... PASSWORD`) | `DATABASE_URL` / `AUTH_DATABASE_URL` da API | Atualizar o URL e a revisão logo a seguir ao reset (há segundos de erros de BD) | `/api/v1/health/ready` e um login |
+| `NEON_API_KEY` | Consola Neon → *API keys*, menor âmbito | Secret Manager (`NEON_API_KEY`) | Nova versão do segredo, nova revisão, revogar a antiga | Correr `aquastats-backup` e ver a branch nova |
 
 ## Monitorização e alertas
 
@@ -228,6 +305,28 @@ Erros no browser: `POST /api/v1/client-errors` (sem sessão; CSRF por Origin, se
 na edge e na API). Guarda só a rota (ids trocados por `:id`, sem query), a mensagem (300 car.) e o stack (2000
 car.), com emails e tokens mascarados. Origem: `window` `error`/`unhandledrejection` e os ecrãs `error.tsx` /
 `global-error.tsx` (a mensagem leva o `digest` do erro de servidor, que liga aos logs do Worker).
+
+### UptimeRobot — PASSO DO DONO (não executado)
+
+Com "autorizo": criar conta UptimeRobot (plano Free) e 2 monitores HTTP(S) de 5 min: `https://aquastats.net/entrar`
+e `<URL da API>/api/v1/health`. **Nunca** `/health/ready` (acorda o Neon e gasta CU-h). Alertas por email ao dono.
+O SLO está em "Objetivos".
+
+### Artifact Registry — PASSO DO DONO (não executado)
+
+O deploy a partir do código acumula imagens no repositório `cloud-run-source-deploy`. Com "autorizo", guardar o ficheiro
+`cleanup-policy.json` (fora do repositório) e aplicar:
+
+```json
+[{"name": "manter-5-recentes", "action": {"type": "Keep"}, "mostRecentVersions": {"keepCount": 5}}]
+```
+
+```bash
+gcloud artifacts repositories set-cleanup-policies cloud-run-source-deploy --location europe-west3 \
+  --project gen-lang-client-0997549665 --policy cleanup-policy.json
+```
+
+Verificar também o bucket de fontes `run-sources-*` (consola GCP → Cloud Storage) e apagar fontes antigas à mão se crescer.
 
 ### Onde ver
 

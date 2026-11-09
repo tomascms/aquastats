@@ -70,7 +70,7 @@ from ..domain.identity import (
     team_by_join_code,
 )
 from ..domain.models import Athlete, EmailVerificationToken, OAuthAccount, PasswordResetToken, Profile, RefreshToken, Team, User
-from ..domain import privacy
+from ..domain import backup, privacy
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
@@ -787,3 +787,15 @@ def retention_job(request: Request, dry: bool = False, session: Session = Depend
     if not privacy.cron_allowed(request.headers.get("x-cron-key")):
         raise HTTPException(status_code=404)
     return privacy.run_retention(session, dry_run=dry)
+
+
+@router.post("/internal/backup-branch", include_in_schema=False)
+def backup_branch_job(request: Request):
+    """Daily, from Cloud Scheduler (docs/runbooks.md): Neon branch of production, kept 7 days."""
+    if not privacy.cron_allowed(request.headers.get("x-cron-key")) or not backup.backup_configured():
+        raise HTTPException(status_code=404)
+    try:
+        out = backup.create_backup_branch(datetime.now(timezone.utc))
+    except backup.BackupError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+    return {"branch": out.get("branch", {}).get("name", "")}
