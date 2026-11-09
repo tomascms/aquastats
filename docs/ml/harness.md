@@ -11,6 +11,10 @@ npm test                       # testes unitários, de propriedades, de fuga e o
 
 ## Gerador sintético (`src/lib/ml/synthetic.ts`, versão 4.0, congelada)
 
+Gerador 5.0 (`src/lib/ml/synthetic5.ts`, congelado; `docs/ml/datasheet-gerador.md` §9): mesma API, usado pela demo
+(`scripts/export-synthetic.ts`, `--generator 4.0` para o antigo) e pela bateria (`scripts/ml-realism.ts --generator 5.0`).
+Nenhuma métrica de modelo foi calculada com o 5.0.
+
 ```ts
 import { generateDataset } from "./src/lib/ml/synthetic";
 const dataset = generateDataset("tipico", 3001);            // cenário, semente

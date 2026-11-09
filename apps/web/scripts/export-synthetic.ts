@@ -3,6 +3,7 @@
  * The API side loads it with apps/api/scripts/seed_synthetic.py.
  *
  *   npx tsx scripts/export-synthetic.ts --athletes 30 --seasons 4 --seed 9001 --out ../../.local/synthetic.json
+ *   (generator 5.0 by default; --generator 4.0 keeps the frozen v1 generator)
  *
  * Seeds 9001+ are for demos only: they never decide anything about the model (docs/ml/protocolo.md).
  * Ids become deterministic UUIDs, so the same seed always gives the same rows.
@@ -10,7 +11,8 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { generateDataset, SCENARIOS, seasonPlansOf } from "../src/lib/ml/synthetic";
+import * as v4 from "../src/lib/ml/synthetic";
+import * as v5 from "../src/lib/ml/synthetic5";
 import type { WellnessEntry } from "../src/lib/types";
 
 const args = process.argv.slice(2);
@@ -23,6 +25,9 @@ const seasons = Number(flag("seasons", "4"));
 const seed = Number(flag("seed", "9001"));
 const out = resolve(flag("out", "../../.local/synthetic.json"));
 if (seed < 9001) throw new Error("Demo seeds start at 9001 (lower seeds belong to the model's protocol).");
+const generatorVersion = flag("generator", v5.GENERATOR_VERSION);
+if (generatorVersion !== v4.GENERATOR_VERSION && generatorVersion !== v5.GENERATOR_VERSION) throw new Error(`Unknown generator ${generatorVersion} (4.0 or 5.0).`);
+const { generateDataset, SCENARIOS, seasonPlansOf } = generatorVersion === v4.GENERATOR_VERSION ? v4 : v5;
 
 /** UUID v5-style id from a synthetic id: stable across runs, never collides with real (v4) ids. */
 function uuidOf(value: string): string {

@@ -104,6 +104,22 @@ describe("realism battery", () => {
     assert.equal(check(build(23), "R9").pass, false);
   });
 
+  it("R9 reads each rep's distance from its own workout (block ids repeat across workouts)", () => {
+    const block = (distanceM: number) => [{ id: "b2", type: "main", rounds: 1, noSendOff: false, betweenRounds: null, segments: [{ reps: 4, distanceM, intensity: "A2", sendOffSeconds: 180, fromBlock: false, gear: [], details: [], splitMarks: [] }] }];
+    const workouts = [
+      { id: "w1", title: "t", date: "2025-01-10", shift: "afternoon", athleteIds: ["a"], blocks: block(200) },
+      { id: "w2", title: "t", date: "2025-01-11", shift: "afternoon", athleteIds: ["a"], blocks: block(50) },
+    ] as Workout[];
+    const timeLogs: TimeLog[] = [];
+    const truth = new Map<string, RepTruth>();
+    for (let rep = 1; rep <= 4; rep += 1) {
+      timeLogs.push({ id: `l${rep}`, workoutId: "w1", blockId: "b2", athleteId: "a", repNumber: rep, mm: 2, ss: 30, cc: 20, splits: [], stroke: "free", pending: false, recordedAt: "" });
+      truth.set(`l${rep}`, { athleteId: "a", expectedS: 150.3, loggedS: 150.2, error: null } as RepTruth);
+    }
+    const result = check(dataset({ athletes: [athlete("a", "2010-01-01")], workouts, timeLogs, truth }), "R9");
+    assert.match(result.measured, /100\.00 % \(n=4\)/);
+  });
+
   it("R1/R2 pass on weeks inside the source bands and fail outside them", () => {
     // Age on Monday 2025-01-06 = a for a birth on 1 June of 2025 − a − 1.
     const dob = (age: number) => `${2025 - age - 1}-06-01`;

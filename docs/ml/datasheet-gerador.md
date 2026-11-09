@@ -1,4 +1,4 @@
-# Datasheet do gerador sintético (4.0)
+# Datasheet do gerador sintético (4.0 e 5.0)
 
 Formato de Gebru et al. (2021), *Datasheets for Datasets*. Gerador: `apps/web/src/lib/ml/synthetic.ts`
 (`GENERATOR_VERSION = "4.0"`). Especificação: `docs/natacao/gerador.md`. Cada corrida do harness com `--save` acrescenta
@@ -89,7 +89,43 @@ ajuste 1–5, cenário `multiano` com 30 atletas × 4 épocas, como a demo). Fon
 Tentativas: as 2 primeiras corridas de `ml-realism.ts` (2026-11-09, heap por omissão ~4,5 GB, as 5 sementes em memória)
 abortaram por falta de memória antes de escrever; sem resultados; registadas a posteriori em `runs.jsonl` com
 `status: "aborted"`. O script passou a amostrar uma semente de cada vez (`realismSamples` + `mergeSamples`).
+Nota: a `date` dessas 2 linhas abortadas é a hora em que foram registadas, não a hora em que as corridas aconteceram.
 Na tabela de resultados, "parcial" = alvo com fonte mas com partes marcadas PRESSUPOSTO no texto de aceitação.
 
 PASSO DO DONO: confirmar idades FPN no PDF oficial (e as datas do calendário 2025/26) e retirar o pressuposto de R4/R10 se
 coincidirem. O gerador 4.0 é a linha de base: resultado em `docs/ml/results/realismo-gerador-4.0.md`.
+
+## 9. Gerador 5.0 (`apps/web/src/lib/ml/synthetic5.ts`, congelado)
+
+SHA-256 synthetic5.ts: `5e7a51b7a83456370852e29bac1352238475906d736734d582cc5e6ae4ee44a5`
+
+O 4.0 (`synthetic.ts`) fica congelado e é o gerador do modelo v1.0. O 5.0 é outro ficheiro, com a mesma forma de saída e
+três campos opcionais novos: `athlete.category` (escalão FPN no fim dos dados), `race.suit` e `truth.manualBiasS`. A
+fisiologia de uma rep é a do 4.0 (lei de potência, W′ e colapso, resposta-impulso, contexto). Especificação:
+`docs/auditoria/ml-dados-mlops.md` §6. Os alvos de cada mecanismo são os R de §8.
+
+| # | Mecanismo | O que o 5.0 faz | Fonte / pressuposto |
+|---|---|---|---|
+| 1 | Escalões FPN | Idades no fim dos dados por nível (iniciação/regional 13–15/13–18, nacional jovem 14–18, absoluto 17–26, internacional 18–28, elite 20–30). O atleta só treina com a equipa a partir de infantis (13 anos no ano em que a época acaba). A época anterior à entrada só traz provas (histórico). | `fpnCategory` (R10); idades por nível: **PRESSUPOSTO** |
+| 2 | Sessões e km por faixa etária | Pistas por idade (11–15) e, a partir dos 16, por nível (absoluto 8 × 40 km, internacional 9 × 50 km, elite 10 × 57 km). Iniciação/regional nadam −3 % dentro da faixa. Tardes de segunda a sexta e depois manhãs; sem fim de semana. | Swimming WA 2023; Swimming Canada LTAD 2008 (R1/R2); 11 anos = 12: **PRESSUPOSTO** |
+| 3 | Zonas por fase | Metros planeados por zona da tabela única de R3; a fase vai num campo `phase` do treino (e no título). Regresso e transição 85/15/0. | González-Ravé et al. 2021 (R3); regresso/transição: **PRESSUPOSTO** |
+| 4 | Calendário FPN | Regresso na 1.ª segunda-feira a partir de 30 ago; PC out–fev, PL mar–ago; provas A ao sábado (dez em PC, mar e jul em PL), 13 provas B; Natal 23 dez–1 jan; Páscoa de quinta a quarta (`easterSunday`); verão de 3–4 semanas inteiras que contém 15 ago. | R4 (**PRESSUPOSTO**, FPN por verificar). As datas são fixas por época, **não** sorteadas por semente: R4 mede o calendário, não a sua variação |
+| 5 | Taper | Semanas de taper por pista (1 aos 11–13, 2 aos 14–15 e absoluto, 3 internacional/elite); volume −45 %, frequência mantida. Ganho por atleta nas provas A: jovens 1,0–1,5 %, adultos 1,0–2,0 %, elite 1,5–1,8 %. A perda parcial nas pausas é o decaimento de forma do 4.0. | Mujika & Padilla, Med Sci Sports Exerc 2003;35(7):1182–1187 (volume −41–60 %, frequência mantida); Toubekis et al. 2013; Mujika et al. 2002 (R5). O teto elite 1,8 % (e não 2,5 %) mantém o DP entre competições de R7 ≤ 1,0 %: **PRESSUPOSTO** |
+| 6 | Idade biológica | Idade biológica = cronológica + U(−1; 1). Taxa de melhoria por ano e sexo (F 12,5 %/ano até aos 11 → 0,8 % dos 18 aos 22; M 9 % até aos 13 → 0,7 % dos 19,5 aos 24), com salto (×1,7) ou patamar (×0,3) em 15 % dos anos cada; pico 22 F / 24 M. | Ferreira, Costa & Santos 2026; Dormehl et al. 2016; Pyne et al. 2004; Ruiz-Navarro & Born 2025 (R6); forma dos saltos: **PRESSUPOSTO** |
+| 7 | Ruído por idade e nível | Prova: elite adulta 0,55 %, outros adultos 0,8 %, < 17 anos 1,1 %. Rep: por nível, +8 % por ano abaixo dos 17. | Pyne et al. 2004 (R7); jovens e reps: **PRESSUPOSTO** |
+| 8 | Cronometristas | 3 por conjunto de dados, um por pista: viés U(−0,25; −0,03) s, DP U(0,06; 0,12) s, escreve à décima U(35; 70) % das reps ≥ 100 m, falha 2 % dos tempos. `swumS` = tempo nadado; `loggedS` = leitura; `manualBiasS` = leitura − nadado. | Godolphin & Faux 2020 (R9); valores: **PRESSUPOSTO** |
+| 9 | Fato | Só a partir de juvenis; efeito 1–3 % por atleta. | R10 (**PRESSUPOSTO**) |
+| 10 | Intensidade não cumprida | Desvio por série N(0; DP), DP U(1; 3) %, e séries PROG descendentes (±1,5 %). Entra no tempo esperado. | **PRESSUPOSTO** |
+| 11 | Densidade e faltas | Dois níveis declarados (`variant.data`): `completos` = série principal de cada sessão cronometrada a todos, presença 98–99,8 %; `em-falta` = lacunas informativas do 4.0 por cima, presença 85–95 %. | R11 (**PRESSUPOSTO**) |
+| — | Fora do modelo | Eficiência técnica: AR(1) semanal (ρ 0,8, DP 0,4 %) nos tempos de treino. O modelo não a tem (Goodhart, §6). M4/M5 não entram. | `ml-modelacao.md` §5 |
+
+Pressupostos e leituras da bateria:
+- R9 continua a medir o cronometrista. O ruído da rep tem média zero à volta de `expectedS`, por isso
+  média(registado − `expectedS`) ≈ média(registado − nadado) = viés do cronometrista. Um teste verifica as duas igualdades
+  (`synthetic5.test.ts`).
+- R4: as datas não variam por semente; passar R4 confirma o calendário, não a robustez a outro calendário.
+- R5 jovens: a banda é média ± 1 DP de Toubekis 2013 aplicada a uma mediana. É larga, por isso passar não confirma muito.
+- R2 aos 15 anos: a banda é estreita (35–40 km); uma falta numa semana de 8 sessões fica perto do limite inferior.
+- Bateria (sementes 1–5): `docs/ml/results/realismo-gerador-5.0.md`. Passa R1–R11 na 2.ª corrida. A 1.ª reprovou R9 por um
+  erro da bateria: a distância de cada rep era procurada só pelo id do bloco (`b2`), que se repete entre treinos. A
+  correção (chave treino + bloco, com teste) está em `realism.ts`. Os intervalos não mudaram.

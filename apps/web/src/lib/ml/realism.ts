@@ -369,9 +369,10 @@ function raceSamples(data: SyntheticDataset, athletes: Map<string, SyntheticAthl
 
 function timeSamples(data: SyntheticDataset, s: RealismSamples) {
   // Rep → distance: repNumber counts across a block's segments, round after round (synthetic.ts, repNumber).
+  // Block ids repeat across workouts (b1, b2, …): key by workout and block.
   const distances = new Map<string, number[]>();
   for (const workout of data.workouts) {
-    for (const block of workout.blocks) distances.set(block.id, block.segments.flatMap((segment) => Array<number>(segment.reps).fill(segment.distanceM)));
+    for (const block of workout.blocks) distances.set(`${workout.id}|${block.id}`, block.segments.flatMap((segment) => Array<number>(segment.reps).fill(segment.distanceM)));
   }
   const sets = new Map<string, { rep: number; s: number }[]>();
   const sessions = new Map<string, number>();
@@ -381,7 +382,7 @@ function timeSamples(data: SyntheticDataset, s: RealismSamples) {
     if (!truth || truth.error) continue;
     s.biasSum += truth.loggedS - truth.expectedS;
     s.biasN += 1;
-    const inner = distances.get(log.blockId);
+    const inner = distances.get(`${log.workoutId}|${log.blockId}`);
     const distance = inner?.length ? inner[(log.repNumber - 1) % inner.length] : 0;
     if (distance >= 200) {
       s.long += 1;

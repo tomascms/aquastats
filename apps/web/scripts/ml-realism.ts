@@ -2,7 +2,7 @@
  * Realism battery R1–R11 (docs/ml/datasheet-gerador.md §8) on the tuning seeds, as the demo is built (multiano,
  * 30 athletes × 4 seasons). Writes docs/ml/results/realismo-gerador-<v>.{md,json} and one line in docs/ml/runs.jsonl.
  *
- *   npx tsx scripts/ml-realism.ts --generator 4.0 --seeds 1-5
+ *   npx tsx scripts/ml-realism.ts --generator 5.0 --seeds 1-5   (4.0: synthetic.ts, frozen; 5.0: synthetic5.ts)
  */
 import { execSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -10,7 +10,8 @@ import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs
 import { dirname, join } from "node:path";
 import { mergeSamples, realismReportFromSamples, realismSamples, REALISM_TARGETS } from "../src/lib/ml/realism";
 import { runRecord } from "../src/lib/ml/runs";
-import { GENERATOR_VERSION, generateDataset, SCENARIOS } from "../src/lib/ml/synthetic";
+import * as v4 from "../src/lib/ml/synthetic";
+import * as v5 from "../src/lib/ml/synthetic5";
 
 const args = process.argv.slice(2);
 const flag = (name: string) => {
@@ -28,8 +29,16 @@ function repoRoot(): string {
   return dir;
 }
 
-const generator = flag("generator") ?? GENERATOR_VERSION;
-if (generator !== GENERATOR_VERSION) throw new Error(`Gerador ${generator} não existe neste commit (há ${GENERATOR_VERSION}).`);
+type Generator = { generateDataset: (config: v4.ScenarioConfig, seed: number) => v4.SyntheticDataset; file: string };
+const generators: Record<string, Generator | undefined> = {
+  [v4.GENERATOR_VERSION]: { generateDataset: v4.generateDataset, file: "synthetic.ts" },
+  [v5.GENERATOR_VERSION]: { generateDataset: v5.generateDataset, file: "synthetic5.ts" },
+};
+const generator = flag("generator") ?? v5.GENERATOR_VERSION;
+const chosen = generators[generator];
+if (!chosen) throw new Error(`Gerador ${generator} não existe neste commit (há ${Object.keys(generators).join(", ")}).`);
+const { generateDataset } = chosen;
+const { SCENARIOS } = v5;
 const [from, to] = (flag("seeds") ?? "1-5").split("-").map(Number);
 const seeds = Array.from({ length: (to ?? from) - from + 1 }, (_, i) => from + i);
 if (seeds.some((seed) => seed < 1 || seed > 5)) throw new Error("A bateria de realismo só corre nas sementes de ajuste 1–5.");
@@ -64,7 +73,7 @@ writeFileSync(
   ].join("\n"),
 );
 
-const generatorSha256 = createHash("sha256").update(readFileSync(join(root, "apps", "web", "src", "lib", "ml", "synthetic.ts"))).digest("hex");
+const generatorSha256 = createHash("sha256").update(readFileSync(join(root, "apps", "web", "src", "lib", "ml", chosen.file))).digest("hex");
 const realismSha256 = createHash("sha256").update(readFileSync(join(root, "apps", "web", "src", "lib", "ml", "realism.ts"))).digest("hex");
 const record = runRecord({ ...git, generator, generatorSha256, realismSha256, seedSet: "realism", seeds, node: process.version, args, save: `realismo-gerador-${generator}` });
 appendFileSync(join(root, "docs", "ml", "runs.jsonl"), `${JSON.stringify(record)}\n`);
