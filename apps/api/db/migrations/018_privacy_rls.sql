@@ -30,6 +30,16 @@ DROP POLICY IF EXISTS team_members_team ON team_members;
 CREATE POLICY team_members_team ON team_members
   USING (app_bypass_rls() OR team_id = app_team_id() OR user_id = app_user_id())
   WITH CHECK (app_bypass_rls() OR (team_id = app_team_id() AND (app_role() = 'coach' OR status = 'swimmer')));
+-- The permissive policy lets a swimmer UPDATE/DELETE any row of their team (USING team_id = app_team_id()), the
+-- coach's included. Restrictive policies are ANDed on top: through the API only a coach changes or removes a
+-- membership (DELETE /athletes/{id}, require_coach). Leaving a team runs on aquastats_auth, hence the bypass.
+DROP POLICY IF EXISTS team_members_coach_update ON team_members;
+CREATE POLICY team_members_coach_update ON team_members AS RESTRICTIVE FOR UPDATE
+  USING (app_bypass_rls() OR app_role() = 'coach')
+  WITH CHECK (app_bypass_rls() OR app_role() = 'coach');
+DROP POLICY IF EXISTS team_members_coach_delete ON team_members;
+CREATE POLICY team_members_coach_delete ON team_members AS RESTRICTIVE FOR DELETE
+  USING (app_bypass_rls() OR app_role() = 'coach');
 
 DROP POLICY IF EXISTS prediction_ledger_team ON prediction_ledger;
 CREATE POLICY prediction_ledger_team ON prediction_ledger
@@ -46,4 +56,17 @@ CREATE INDEX IF NOT EXISTS athletes_user_idx ON athletes (user_id);
 CREATE INDEX IF NOT EXISTS audit_logs_user_idx ON audit_logs (user_id);
 CREATE INDEX IF NOT EXISTS meet_entries_athlete_idx ON meet_entries (athlete_id);
 CREATE INDEX IF NOT EXISTS goals_athlete_idx ON goals (athlete_id);
-DROP INDEX IF EXISTS time_logs_workout_idx;
+-- Dropped only while a unique index on exactly (workout_id, block_id, athlete_id, rep_number) exists.
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_index i
+    WHERE i.indrelid = 'time_logs'::regclass AND i.indisunique
+      AND (SELECT array_agg(a.attname::text ORDER BY k.ord)
+             FROM unnest(i.indkey::int2[]) WITH ORDINALITY AS k(attnum, ord)
+             JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.attnum)
+          = ARRAY['workout_id', 'block_id', 'athlete_id', 'rep_number']
+  ) THEN
+    DROP INDEX IF EXISTS time_logs_workout_idx;
+  END IF;
+END$$;
