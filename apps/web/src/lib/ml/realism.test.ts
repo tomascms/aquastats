@@ -104,6 +104,83 @@ describe("realism battery", () => {
     assert.equal(check(build(23), "R9").pass, false);
   });
 
+  it("R1/R2 pass on weeks inside the source bands and fail outside them", () => {
+    // Age on Monday 2025-01-06 = a for a birth on 1 June of 2025 − a − 1.
+    const dob = (age: number) => `${2025 - age - 1}-06-01`;
+    const weeks: Record<string, [number, number][]> = {
+      11: [[5, 22], [6, 24]], 12: [[5, 22], [6, 24]], 13: [[6, 27], [7, 29]], 14: [[7, 32], [8, 34]], 15: [[7, 37], [8, 39]], elite: [[9, 45], [10, 55]],
+    };
+    const build = (band13: [number, number][] = weeks[13]) => {
+      const athletes: SyntheticAthlete[] = [];
+      const workouts: Workout[] = [];
+      for (const [band, list] of Object.entries({ ...weeks, 13: band13 })) {
+        const id = `a${band}`;
+        athletes.push(band === "elite" ? athlete(id, dob(20), "elite") : athlete(id, dob(Number(band))));
+        list.forEach(([n, km], week) => {
+          for (let i = 0; i < n; i += 1) {
+            workouts.push({
+              id: `${id}-${week}-${i}`, title: "t", date: `2025-01-${String(6 + week * 7 + (i % 7)).padStart(2, "0")}`, shift: "afternoon", athleteIds: [id],
+              blocks: [{ id: `${id}-${week}-${i}-b`, type: "main", rounds: 1, noSendOff: false, betweenRounds: null, segments: [{ reps: 1, distanceM: (km * 1000) / n, intensity: "A2", sendOffSeconds: 0, fromBlock: false, gear: [], details: [], splitMarks: [] }] }],
+            } as Workout);
+          }
+        });
+      }
+      return dataset({ athletes, workouts });
+    };
+    const good = build();
+    assert.equal(check(good, "R1").pass, true, check(good, "R1").measured);
+    assert.equal(check(good, "R2").pass, true, check(good, "R2").measured);
+    assert.equal(check(build([[5, 27], [5, 29]]), "R1").pass, false); // 13-year-olds at 5 sessions
+    assert.equal(check(build([[6, 20], [7, 22]]), "R2").pass, false); // 13-year-olds at 21 km
+    assert.equal(check(build([[6, 30], [6, 30]]), "R2").pass, false); // p10 = p90: degenerate
+  });
+
+  it("R3 reads the phase from a data field before the title", () => {
+    const segment = (intensity: "A1" | "A3", distanceM: number) => ({ reps: 1, distanceM, intensity, sendOffSeconds: 0, fromBlock: false, gear: [], details: [], splitMarks: [] });
+    const workout = {
+      id: "w", title: "Treino", phase: "general", date: "2025-01-10", shift: "afternoon", athleteIds: [],
+      blocks: [{ id: "b", type: "main", rounds: 1, noSendOff: false, betweenRounds: null, segments: [segment("A1", 800), segment("A3", 200)] }],
+    } as unknown as Workout;
+    const result = check(dataset({ workouts: [workout] }), "R3");
+    assert.match(result.measured, /general: 80\/0\/20;/);
+    assert.equal(result.pass, false); // the other phases have no data
+  });
+
+  it("R6 passes on source-like progression and fails when F 14 drops below 2 %", () => {
+    // Age on 1 Jan 2024 (mid 2023/24) = a for a birth on 1 June of 2024 − a − 1; season-best LCM 2023/24 vs 2024/25.
+    const build = (f14: number) => {
+      const rows: [string, "M" | "F", number, number, string][] = [
+        ["f11", "F", 11, 10, "regional"], ["f12", "F", 12, 8, "regional"], ["f13", "F", 13, 6, "regional"], ["f14", "F", 14, f14, "regional"],
+        ["f16", "F", 16, 1, "regional"], ["f20", "F", 20, 0.8, "elite"], ["m14", "M", 14, 5, "regional"], ["m17", "M", 17, 3, "regional"], ["m18", "M", 18, 0.5, "regional"],
+      ];
+      return dataset({
+        athletes: rows.map(([id, sex, age, , level]) => athlete(id, `${2024 - age - 1}-06-01`, level, sex)),
+        races: rows.flatMap(([id, , , pct]) => [race(id, "2024-05-01", "B", 60 * (1 + pct / 100)), race(id, "2025-05-01", "B", 60)]),
+      });
+    };
+    const good = check(build(4), "R6");
+    assert.equal(good.pass, true, good.measured);
+    assert.match(good.measured, /M patamar 19 anos/);
+    assert.equal(check(build(1), "R6").pass, false);
+  });
+
+  it("R7 passes on Pyne-like variability and fails when elite vary too much between meets", () => {
+    // Four equally spaced meets: ln-residuals ±d around a flat trend give a pooled SD of √2·d.
+    const meets = ["2024-10-01", "2024-10-31", "2024-11-30", "2024-12-30"];
+    const signs = [1, -1, -1, 1];
+    const build = (eliteD: number) => {
+      const races = (id: string, d: number) =>
+        meets.map((date, i) => {
+          const timeS = 60 * Math.exp(signs[i] * d);
+          return { ...race(id, date, "B", timeS), expectedS: timeS / (1 + (i % 2 ? -0.0055 : 0.0055)) };
+        });
+      return dataset({ athletes: [athlete("e", "2000-01-01", "elite"), athlete("y", "2010-06-01")], races: [...races("e", eliteD), ...races("y", 0.012)] });
+    };
+    const good = check(build(0.006), "R7");
+    assert.equal(good.pass, true, good.measured);
+    assert.equal(check(build(0.012), "R7").pass, false);
+  });
+
   it("rejects generator 4.0 where the audit measured it unrealistic", () => {
     const report = realismReport([generateDataset({ ...SCENARIOS.multiano, athletes: 30, seasons: 4 }, 1)]);
     assert.equal(report.length, 11);

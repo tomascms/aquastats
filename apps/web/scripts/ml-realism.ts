@@ -4,19 +4,13 @@
  *
  *   npx tsx scripts/ml-realism.ts --generator 4.0 --seeds 1-5
  */
-import { execSync, spawnSync } from "node:child_process";
+import { execSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { realismReport, REALISM_TARGETS } from "../src/lib/ml/realism";
+import { mergeSamples, realismReportFromSamples, realismSamples, REALISM_TARGETS } from "../src/lib/ml/realism";
 import { runRecord } from "../src/lib/ml/runs";
 import { GENERATOR_VERSION, generateDataset, SCENARIOS } from "../src/lib/ml/synthetic";
-
-// 5 seeds × ~1.3 M rep times need more than the default heap: re-run this script with a larger one.
-if (!process.execArgv.some((arg) => arg.startsWith("--max-old-space-size"))) {
-  const child = spawnSync(process.execPath, ["--max-old-space-size=16384", ...process.execArgv, ...process.argv.slice(1)], { stdio: "inherit" });
-  process.exit(child.status ?? 1);
-}
 
 const args = process.argv.slice(2);
 const flag = (name: string) => {
@@ -45,13 +39,15 @@ const sh = (command: string) => execSync(command, { cwd: root, encoding: "utf8" 
 const git = { commit: sh("git rev-parse HEAD").trim(), dirty: sh("git status --porcelain").trim() !== "" };
 
 const config = { ...SCENARIOS.multiano, athletes: 30, seasons: 4 };
-const report = realismReport(seeds.map((seed) => generateDataset(config, seed)));
+// One dataset in memory at a time: sample it, drop it, merge the samples.
+const report = realismReportFromSamples(mergeSamples(seeds.map((seed) => realismSamples(generateDataset(config, seed)))));
+console.log(`heap usado no fim: ${(process.memoryUsage().heapUsed / 1e9).toFixed(2)} GB`);
 
 const base = join(root, "docs", "ml", "results", `realismo-gerador-${generator}`);
 writeFileSync(`${base}.json`, `${JSON.stringify({ generator, seedSet: "realism", seeds, scenario: "multiano", athletes: 30, seasons: 4, checks: report }, null, 2)}\n`);
 const rows = report.map((check) => {
   const target = REALISM_TARGETS.find((item) => item.id === check.id)!;
-  return `| ${check.id} | ${check.pass ? "✅" : "❌"} | ${check.measured}${check.reason ? ` (${check.reason})` : ""} | ${target.accept} | ${target.assumption ? "sim" : "não"} |`;
+  return `| ${check.id} | ${check.pass ? "✅" : "❌"} | ${check.measured}${check.reason ? ` (${check.reason})` : ""} | ${target.accept} | ${target.assumption ? "sim" : target.accept.includes("PRESSUPOSTO") ? "parcial" : "não"} |`;
 });
 writeFileSync(
   `${base}.md`,
@@ -69,6 +65,7 @@ writeFileSync(
 );
 
 const generatorSha256 = createHash("sha256").update(readFileSync(join(root, "apps", "web", "src", "lib", "ml", "synthetic.ts"))).digest("hex");
-const record = runRecord({ ...git, generator, generatorSha256, seedSet: "realism", seeds, node: process.version, args, save: `realismo-gerador-${generator}` });
+const realismSha256 = createHash("sha256").update(readFileSync(join(root, "apps", "web", "src", "lib", "ml", "realism.ts"))).digest("hex");
+const record = runRecord({ ...git, generator, generatorSha256, realismSha256, seedSet: "realism", seeds, node: process.version, args, save: `realismo-gerador-${generator}` });
 appendFileSync(join(root, "docs", "ml", "runs.jsonl"), `${JSON.stringify(record)}\n`);
 for (const check of report) console.log(`${check.id} ${check.pass ? "PASS" : "FAIL"} ${check.measured}`);

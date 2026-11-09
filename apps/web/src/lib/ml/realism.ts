@@ -4,7 +4,7 @@
  * Pure: no I/O. An "assumption" is a target with no source that supports it; it stays declared as such.
  */
 import { workoutMeters } from "../rankings";
-import type { Intensity } from "../types";
+import type { Intensity, Workout } from "../types";
 import { dayOf, isoOf, type SyntheticAthlete, type SyntheticDataset, type SyntheticRace } from "./synthetic";
 
 export type RealismTarget = {
@@ -167,53 +167,276 @@ const isElite = (athlete: SyntheticAthlete) => athlete.profile.level === "intern
 const seasonOf = (iso: string) => (Number(iso.slice(5, 7)) >= 9 ? Number(iso.slice(0, 4)) : Number(iso.slice(0, 4)) - 1);
 const monthOf = (iso: string) => Number(iso.slice(5, 7));
 
-type Ctx = { data: SyntheticDataset[]; athletes: Map<string, SyntheticAthlete>; races: SyntheticRace[] };
+/* ---------- samples: one pass per dataset, small enough to keep for every seed ---------- */
 
-/* ---------- R1, R2: sessions and km per week ---------- */
+/** What the battery needs from one dataset. Numbers add up and lists concatenate when seeds are merged. */
+export type RealismSamples = {
+  sessions: Record<string, number[]>;
+  km: Record<string, number[]>;
+  /** Planned meters by `${phase}|${zone}`; `phases` counts workouts whose phase was known. */
+  zoneMeters: Record<string, number>;
+  phases: number;
+  aMarch: number;
+  aMarchLcm: number;
+  aJuly: number;
+  aJulyLcm: number;
+  winterRaces: number;
+  winterScm: number;
+  christmas: number[];
+  easter: number[];
+  summer: number[];
+  missingBreaks: number;
+  taperYoung: number[];
+  taperElite: number[];
+  progression: Record<string, number[]>;
+  adults: number[];
+  withinElite: number[];
+  betweenSs: Record<string, number>;
+  betweenDof: Record<string, number>;
+  setCvs: number[];
+  biasSum: number;
+  biasN: number;
+  long: number;
+  longRounded: number;
+  perSession: number[];
+  suitEarly: number;
+  races: number;
+  suitEffect: number[];
+};
 
 const AGE_BANDS = [11, 12, 13, 14, 15] as const;
 const R1_BOUNDS: Record<string, [number, number]> = { 11: [5, 6], 12: [5, 6], 13: [6, 7], 14: [7, 8], 15: [7, 8], elite: [8, 15] };
 const R2_BOUNDS: Record<string, [number, number]> = { 11: [20, 25], 12: [20, 25], 13: [25, 30], 14: [30, 35], 15: [35, 40], elite: [40, 60] };
+const PROFILE: Record<string, [number, number, number]> = { general: [80, 0, 20], specific: [60, 0, 40], competitive: [40, 30, 30], taper: [50, 20, 30] };
+const zoneOf = (intensity: Intensity) => (intensity === "SUAVE" || intensity === "A1" ? 0 : intensity === "A2" || intensity === "PROG" ? 1 : 2);
+const raceKey = (race: SyntheticRace) => `${race.athleteId}|${race.distanceM}|${race.stroke}|${race.course}`;
+const add = (record: Record<string, number>, key: string, value: number) => {
+  record[key] = (record[key] ?? 0) + value;
+};
+const append = (record: Record<string, number[]>, key: string, value: number) => {
+  (record[key] ??= []).push(value);
+};
 
-function weeklyLoad(ctx: Ctx) {
-  const sessions = new Map<string, number[]>();
-  const km = new Map<string, number[]>();
-  for (const data of ctx.data) {
-    const weeks = new Map<string, { athlete: SyntheticAthlete; day: number; n: number; m: number }>();
-    for (const workout of data.workouts) {
-      const day = dayOf(workout.date);
-      const week = day - ((((day + 3) % 7) + 7) % 7);
-      const meters = workoutMeters(workout);
-      for (const id of workout.athleteIds) {
-        const athlete = ctx.athletes.get(id);
-        if (!athlete) continue;
-        const key = `${id}|${week}`;
-        const entry = weeks.get(key) ?? { athlete, day: week, n: 0, m: 0 };
-        entry.n += 1;
-        entry.m += meters;
-        weeks.set(key, entry);
-      }
-    }
-    for (const { athlete, day, n, m } of weeks.values()) {
-      if (n < 2) continue;
-      const age = Math.floor(ageOn(athlete, day));
-      const bands: string[] = [];
-      if ((AGE_BANDS as readonly number[]).includes(age)) bands.push(String(age));
-      if (isElite(athlete) && age >= 16) bands.push("elite");
-      for (const band of bands) {
-        push(sessions, band, n);
-        push(km, band, m / 1000);
-      }
+function weeklySamples(data: SyntheticDataset, athletes: Map<string, SyntheticAthlete>, s: RealismSamples) {
+  const weeks = new Map<string, { athlete: SyntheticAthlete; day: number; n: number; m: number }>();
+  for (const workout of data.workouts) {
+    const day = dayOf(workout.date);
+    const week = day - ((((day + 3) % 7) + 7) % 7);
+    const meters = workoutMeters(workout);
+    for (const id of workout.athleteIds) {
+      const athlete = athletes.get(id);
+      if (!athlete) continue;
+      const key = `${id}|${week}`;
+      const entry = weeks.get(key) ?? { athlete, day: week, n: 0, m: 0 };
+      entry.n += 1;
+      entry.m += meters;
+      weeks.set(key, entry);
     }
   }
-  return { sessions, km };
+  for (const { athlete, day, n, m } of weeks.values()) {
+    if (n < 2) continue;
+    const age = Math.floor(ageOn(athlete, day));
+    const bands: string[] = [];
+    if ((AGE_BANDS as readonly number[]).includes(age)) bands.push(String(age));
+    if (isElite(athlete) && age >= 16) bands.push("elite");
+    for (const band of bands) {
+      append(s.sessions, band, n);
+      append(s.km, band, m / 1000);
+    }
+  }
 }
 
-function bandCheck(id: string, values: Map<string, number[]>, bounds: Record<string, [number, number]>, spread: boolean): RealismCheck {
+function zoneSamples(data: SyntheticDataset, s: RealismSamples) {
+  for (const workout of data.workouts) {
+    // A generator that stores the phase as data wins; 4.0 only has it in the title ("Sintético <phase>").
+    const phase = (workout as Workout & { phase?: string }).phase ?? /^Sintético (\w+)$/.exec(workout.title)?.[1];
+    if (!phase || !PROFILE[phase]) continue;
+    s.phases += 1;
+    for (const block of workout.blocks) {
+      for (const segment of block.segments) add(s.zoneMeters, `${phase}|${zoneOf(segment.intensity)}`, Math.max(1, block.rounds) * segment.reps * segment.distanceM);
+    }
+  }
+}
+
+function calendarSamples(data: SyntheticDataset, s: RealismSamples) {
+  for (const meet of data.meets) {
+    const month = monthOf(meet.date);
+    if (meet.priority !== "A" || (month !== 3 && month !== 7)) continue;
+    const races = data.races.filter((race) => race.date === meet.date);
+    const lcm = races.length > 0 && races.every((race) => race.course === "lcm") ? 1 : 0;
+    if (month === 3) {
+      s.aMarch += 1;
+      s.aMarchLcm += lcm;
+    } else {
+      s.aJuly += 1;
+      s.aJulyLcm += lcm;
+    }
+  }
+  for (const race of data.races) {
+    if (![10, 11, 12, 1, 2].includes(monthOf(race.date))) continue;
+    s.winterRaces += 1;
+    if (race.course === "scm") s.winterScm += 1;
+  }
+  const days = [...new Set(data.workouts.map((workout) => dayOf(workout.date)))].sort((a, b) => a - b);
+  if (days.length < 2) return;
+  const gaps: [number, number][] = [];
+  for (let i = 1; i < days.length; i += 1) if (days[i] - days[i - 1] - 1 >= 4) gaps.push([days[i - 1] + 1, days[i] - 1]);
+  const first = days[0];
+  const last = days[days.length - 1];
+  const record = (list: number[], from: number, to: number) => {
+    if (from <= first || to >= last) return;
+    const gap = gaps.find(([start, end]) => start <= from && end >= to);
+    if (gap) list.push(gap[1] - gap[0] + 1);
+    else s.missingBreaks += 1;
+  };
+  for (let year = Number(isoOf(first).slice(0, 4)); year <= Number(isoOf(last).slice(0, 4)); year += 1) {
+    record(s.christmas, dayOf(`${year}-12-24`), dayOf(`${year + 1}-01-01`));
+    const sunday = dayOf(easterSunday(year));
+    record(s.easter, sunday, sunday);
+    const august = dayOf(`${year}-08-15`);
+    record(s.summer, august, august);
+  }
+}
+
+function raceSamples(data: SyntheticDataset, athletes: Map<string, SyntheticAthlete>, s: RealismSamples) {
+  // R5: A race vs the median of the B races of the 8 weeks before (same athlete, event and pool).
+  const bByKey = new Map<string, SyntheticRace[]>();
+  for (const race of data.races) if (race.priority === "B") push(bByKey, raceKey(race), race);
+  for (const race of data.races) {
+    if (race.priority !== "A") continue;
+    const day = dayOf(race.date);
+    const earlier = (bByKey.get(raceKey(race)) ?? []).filter((b) => dayOf(b.date) < day && day - dayOf(b.date) <= 56).map((b) => b.timeS);
+    const athlete = athletes.get(race.athleteId);
+    if (!earlier.length || !athlete) continue;
+    const gain = (median(earlier) / race.timeS - 1) * 100;
+    if (ageOn(athlete, day) < 17) s.taperYoung.push(gain);
+    else if (isElite(athlete)) s.taperElite.push(gain);
+  }
+
+  // R6: season-best LCM progression, labelled by sex and age on 1 January of the earlier season.
+  const best = new Map<string, number>();
+  for (const race of data.races) {
+    if (race.course !== "lcm") continue;
+    const key = `${race.athleteId}#${race.distanceM}#${race.stroke}#${seasonOf(race.date)}`;
+    best.set(key, Math.min(best.get(key) ?? Infinity, race.timeS));
+  }
+  for (const [key, time] of best) {
+    const [athleteId, distance, stroke, season] = key.split("#");
+    const next = best.get(`${athleteId}#${distance}#${stroke}#${Number(season) + 1}`);
+    const athlete = athletes.get(athleteId);
+    if (next == null || !athlete) continue;
+    const value = (time / next - 1) * 100;
+    const age = Math.floor(ageOn(athlete, dayOf(`${Number(season) + 1}-01-01`)));
+    append(s.progression, `${athlete.gender}|${age}`, value);
+    if (age >= 19 && age < (athlete.gender === "F" ? 22 : 24) && isElite(athlete)) s.adults.push(value);
+  }
+
+  // R7: race-day noise (time ÷ the day's expected) and pooled residual SD of ln(time) around a linear trend
+  // per athlete/event/pool/season (≥ 3 races).
+  const groups = new Map<string, SyntheticRace[]>();
+  for (const race of data.races) {
+    const athlete = athletes.get(race.athleteId);
+    if (!athlete) continue;
+    if (isElite(athlete) && ageOn(athlete, dayOf(race.date)) >= 17) s.withinElite.push(race.timeS / race.expectedS - 1);
+    push(groups, `${raceKey(race)}|${seasonOf(race.date)}`, race);
+  }
+  for (const list of groups.values()) {
+    if (list.length < 3) continue;
+    const athlete = athletes.get(list[0].athleteId)!;
+    const kind = ageOn(athlete, dayOf(list[0].date)) < 17 ? "young" : isElite(athlete) ? "elite" : null;
+    if (!kind) continue;
+    const xs = list.map((race) => dayOf(race.date));
+    const ys = list.map((race) => Math.log(race.timeS));
+    const mx = xs.reduce((a, b) => a + b, 0) / xs.length;
+    const my = ys.reduce((a, b) => a + b, 0) / ys.length;
+    const sxx = xs.reduce((a, x) => a + (x - mx) ** 2, 0);
+    const slope = sxx ? xs.reduce((a, x, i) => a + (x - mx) * (ys[i] - my), 0) / sxx : 0;
+    add(s.betweenSs, kind, ys.reduce((a, y, i) => a + (y - my - slope * (xs[i] - mx)) ** 2, 0));
+    add(s.betweenDof, kind, list.length - 2);
+  }
+
+  // R10: 4.0 has no suit flag per race and applies the suit to every race (synthetic.ts, gearMult.suit).
+  for (const race of data.races) {
+    const athlete = athletes.get(race.athleteId);
+    const suit = (race as SyntheticRace & { suit?: boolean }).suit ?? true;
+    s.races += 1;
+    if (!athlete || !suit) continue;
+    const category = fpnCategory(Number(athlete.dateOfBirth.slice(0, 4)), athlete.gender, seasonOf(race.date) + 1);
+    if (["cadetes_c", "cadetes_b", "cadetes_a", "infantis_b", "infantis_a"].includes(category)) s.suitEarly += 1;
+  }
+  for (const athlete of athletes.values()) s.suitEffect.push((1 - athlete.profile.gearMult.suit) * 100);
+}
+
+function timeSamples(data: SyntheticDataset, s: RealismSamples) {
+  // Rep → distance: repNumber counts across a block's segments, round after round (synthetic.ts, repNumber).
+  const distances = new Map<string, number[]>();
+  for (const workout of data.workouts) {
+    for (const block of workout.blocks) distances.set(block.id, block.segments.flatMap((segment) => Array<number>(segment.reps).fill(segment.distanceM)));
+  }
+  const sets = new Map<string, { rep: number; s: number }[]>();
+  const sessions = new Map<string, number>();
+  for (const log of data.timeLogs) {
+    sessions.set(`${log.workoutId}|${log.athleteId}`, (sessions.get(`${log.workoutId}|${log.athleteId}`) ?? 0) + 1);
+    const truth = data.truth.get(log.id);
+    if (!truth || truth.error) continue;
+    s.biasSum += truth.loggedS - truth.expectedS;
+    s.biasN += 1;
+    const inner = distances.get(log.blockId);
+    const distance = inner?.length ? inner[(log.repNumber - 1) % inner.length] : 0;
+    if (distance >= 200) {
+      s.long += 1;
+      if (log.cc % 10 === 0) s.longRounded += 1;
+    }
+    if (truth.setKey && !truth.cliff) push(sets, `${truth.setKey}|${distance}`, { rep: log.repNumber, s: truth.loggedS });
+  }
+  for (const list of sets.values()) {
+    if (list.length < 4) continue;
+    const times = list.sort((a, b) => a.rep - b.rep).slice(1).map((item) => item.s);
+    s.setCvs.push((100 * sd(times)) / (times.reduce((a, b) => a + b, 0) / times.length));
+  }
+  for (const count of sessions.values()) s.perSession.push(count);
+}
+
+const emptySamples = (): RealismSamples => ({
+  sessions: {}, km: {}, zoneMeters: {}, phases: 0, aMarch: 0, aMarchLcm: 0, aJuly: 0, aJulyLcm: 0, winterRaces: 0, winterScm: 0,
+  christmas: [], easter: [], summer: [], missingBreaks: 0, taperYoung: [], taperElite: [], progression: {}, adults: [], withinElite: [],
+  betweenSs: {}, betweenDof: {}, setCvs: [], biasSum: 0, biasN: 0, long: 0, longRounded: 0, perSession: [], suitEarly: 0, races: 0, suitEffect: [],
+});
+
+/** One pass over a dataset; the dataset can be dropped afterwards (seeds are merged with `mergeSamples`). */
+export function realismSamples(data: SyntheticDataset): RealismSamples {
+  const athletes = new Map(data.athletes.map((athlete) => [athlete.id, athlete]));
+  const s = emptySamples();
+  weeklySamples(data, athletes, s);
+  zoneSamples(data, s);
+  calendarSamples(data, s);
+  raceSamples(data, athletes, s);
+  timeSamples(data, s);
+  return s;
+}
+
+const mergeValue = (a: unknown, b: unknown): unknown => {
+  if (typeof a === "number" && typeof b === "number") return a + b;
+  if (Array.isArray(a) && Array.isArray(b)) return a.concat(b);
+  if (a && b && typeof a === "object" && typeof b === "object") {
+    const out: Record<string, unknown> = { ...(a as Record<string, unknown>) };
+    for (const [key, value] of Object.entries(b)) out[key] = key in out ? mergeValue(out[key], value) : value;
+    return out;
+  }
+  return b ?? a;
+};
+
+export function mergeSamples(list: RealismSamples[]): RealismSamples {
+  return list.reduce((acc, item) => mergeValue(acc, item) as RealismSamples, emptySamples());
+}
+
+/* ---------- checks ---------- */
+
+function bandCheck(id: string, values: Record<string, number[]>, bounds: Record<string, [number, number]>, spread: boolean): RealismCheck {
   const parts: string[] = [];
   let pass = true;
   for (const [band, [lo, hi]] of Object.entries(bounds)) {
-    const list = values.get(band) ?? [];
+    const list = values[band] ?? [];
     const med = median(list);
     const p10 = quantile(list, 0.1);
     const p90 = quantile(list, 0.9);
@@ -224,33 +447,16 @@ function bandCheck(id: string, values: Map<string, number[]>, bounds: Record<str
   return { id, pass, measured: parts.join("; ") };
 }
 
-/* ---------- R3: zones by phase ---------- */
-
-const PROFILE: Record<string, [number, number, number]> = { general: [80, 0, 20], specific: [60, 0, 40], competitive: [40, 30, 30], taper: [50, 20, 30] };
-const zoneOf = (intensity: Intensity) => (intensity === "SUAVE" || intensity === "A1" ? 0 : intensity === "A2" || intensity === "PROG" ? 1 : 2);
-
-function r3(ctx: Ctx): RealismCheck {
-  const meters = new Map<string, [number, number, number]>();
-  for (const data of ctx.data) {
-    for (const workout of data.workouts) {
-      const phase = /^Sintético (\w+)$/.exec(workout.title)?.[1];
-      if (!phase || !PROFILE[phase]) continue;
-      const zones = meters.get(phase) ?? [0, 0, 0];
-      for (const block of workout.blocks) {
-        for (const segment of block.segments) zones[zoneOf(segment.intensity)] += Math.max(1, block.rounds) * segment.reps * segment.distanceM;
-      }
-      meters.set(phase, zones);
-    }
-  }
-  if (!meters.size) return { id: "R3", pass: false, measured: "—", reason: "campo ausente (fase do treino)" };
+function r3(s: RealismSamples): RealismCheck {
+  if (!s.phases) return { id: "R3", pass: false, measured: "—", reason: "campo ausente (fase do treino)" };
   let pass = true;
   const parts = Object.entries(PROFILE).map(([phase, target]) => {
-    const zones = meters.get(phase);
-    if (!zones) {
+    const zones = [0, 1, 2].map((zone) => s.zoneMeters[`${phase}|${zone}`] ?? 0);
+    const total = zones[0] + zones[1] + zones[2];
+    if (!total) {
       pass = false;
       return `${phase}: sem dados ✗`;
     }
-    const total = zones[0] + zones[1] + zones[2];
     const pct = zones.map((z) => (100 * z) / total);
     const ok = pct.every((value, i) => Math.abs(value - target[i]) <= 10);
     pass &&= ok;
@@ -259,161 +465,38 @@ function r3(ctx: Ctx): RealismCheck {
   return { id: "R3", pass, measured: parts.join("; ") };
 }
 
-/* ---------- R4: calendar ---------- */
-
-function r4(ctx: Ctx): RealismCheck {
-  const parts: string[] = [];
-  let pass = true;
-  const aMeets = ctx.data.flatMap((data) => data.meets.filter((meet) => meet.priority === "A").map((meet) => meet.date));
-  for (const [month, name] of [[3, "março"], [7, "julho"]] as const) {
-    const dates = new Set(aMeets.filter((date) => monthOf(date) === month));
-    const lcm = [...dates].filter((date) => {
-      const races = ctx.races.filter((race) => race.date === date);
-      return races.length > 0 && races.every((race) => race.course === "lcm");
-    }).length;
-    const ok = dates.size > 0 && lcm === dates.size;
-    pass &&= ok;
-    parts.push(`A ${name} em PL ${lcm}/${dates.size}`);
-  }
-  const winter = ctx.races.filter((race) => [10, 11, 12, 1, 2].includes(monthOf(race.date)));
-  const scmShare = winter.length ? winter.filter((race) => race.course === "scm").length / winter.length : NaN;
-  pass &&= within(scmShare, 0.9, 1);
-  parts.push(`out–fev em PC ${fmt(100 * scmShare)} %`);
-
-  const christmas: number[] = [];
-  const easter: number[] = [];
-  const summer: number[] = [];
-  let missing = 0;
-  for (const data of ctx.data) {
-    const days = [...new Set(data.workouts.map((workout) => dayOf(workout.date)))].sort((a, b) => a - b);
-    if (days.length < 2) continue;
-    const gaps: [number, number][] = [];
-    for (let i = 1; i < days.length; i += 1) if (days[i] - days[i - 1] - 1 >= 4) gaps.push([days[i - 1] + 1, days[i] - 1]);
-    const gapAround = (from: number, to: number) => gaps.find(([start, end]) => start <= from && end >= to);
-    const first = days[0];
-    const last = days[days.length - 1];
-    for (let year = Number(isoOf(first).slice(0, 4)); year <= Number(isoOf(last).slice(0, 4)); year += 1) {
-      const xmas = [dayOf(`${year}-12-24`), dayOf(`${year + 1}-01-01`)];
-      if (xmas[0] > first && xmas[1] < last) {
-        const gap = gapAround(xmas[0], xmas[1]);
-        if (gap) christmas.push(gap[1] - gap[0] + 1);
-        else missing += 1;
-      }
-      const sunday = dayOf(easterSunday(year));
-      if (sunday > first && sunday < last) {
-        const gap = gapAround(sunday, sunday);
-        if (gap) easter.push(gap[1] - gap[0] + 1);
-        else missing += 1;
-      }
-      const august = dayOf(`${year}-08-15`);
-      if (august > first && august < last) {
-        const gap = gapAround(august, august);
-        if (gap) summer.push(gap[1] - gap[0] + 1);
-        else missing += 1;
-      }
-    }
-  }
-  const breaksOk = missing === 0 && christmas.every((d) => within(d, 7, 14)) && easter.every((d) => within(d, 5, 9)) && summer.every((d) => within(d, 21, 35));
-  pass &&= breaksOk && christmas.length > 0 && easter.length > 0;
-  parts.push(`Natal ${christmas.join(",") || "—"} d; Páscoa ${easter.join(",") || "—"} d; verão ${summer.join(",") || "—"} d; pausas em falta ${missing}`);
-  return { id: "R4", pass, measured: parts.join("; ") };
-}
-
-/* ---------- R5: taper ---------- */
-
-const raceKey = (race: SyntheticRace) => `${race.athleteId}|${race.distanceM}|${race.stroke}|${race.course}`;
-
-function r5(ctx: Ctx): RealismCheck {
-  const byKey = new Map<string, SyntheticRace[]>();
-  for (const race of ctx.races) if (race.priority === "B") push(byKey, raceKey(race), race);
-  const young: number[] = [];
-  const elite: number[] = [];
-  for (const race of ctx.races) {
-    if (race.priority !== "A") continue;
-    const day = dayOf(race.date);
-    const earlier = (byKey.get(raceKey(race)) ?? []).filter((b) => dayOf(b.date) < day && day - dayOf(b.date) <= 56).map((b) => b.timeS);
-    const athlete = ctx.athletes.get(race.athleteId);
-    if (!earlier.length || !athlete) continue;
-    const gain = (median(earlier) / race.timeS - 1) * 100;
-    const age = ageOn(athlete, day);
-    if (age < 17) young.push(gain);
-    else if (isElite(athlete)) elite.push(gain);
-  }
-  const y = median(young);
-  const e = median(elite);
+function r4(s: RealismSamples): RealismCheck {
+  const scmShare = s.winterRaces ? s.winterScm / s.winterRaces : NaN;
+  const breaksOk =
+    s.missingBreaks === 0 && s.christmas.length > 0 && s.easter.length > 0 &&
+    s.christmas.every((d) => within(d, 7, 14)) && s.easter.every((d) => within(d, 5, 9)) && s.summer.every((d) => within(d, 21, 35));
+  const pass = s.aMarch > 0 && s.aMarchLcm === s.aMarch && s.aJuly > 0 && s.aJulyLcm === s.aJuly && within(scmShare, 0.9, 1) && breaksOk;
   return {
-    id: "R5",
-    pass: within(y, -0.8, 2.6) && within(e, 1.5, 3.0),
-    measured: `jovens ${fmt(y)} % (n=${young.length}); elite ${fmt(e)} % (n=${elite.length})`,
+    id: "R4",
+    pass,
+    measured: `A março em PL ${s.aMarchLcm}/${s.aMarch}; A julho em PL ${s.aJulyLcm}/${s.aJuly}; out–fev em PC ${fmt(100 * scmShare)} %; Natal ${s.christmas.join(",") || "—"} d; Páscoa ${s.easter.join(",") || "—"} d; verão ${s.summer.join(",") || "—"} d; pausas em falta ${s.missingBreaks}`,
   };
 }
 
-/* ---------- R6: annual progression ---------- */
-
-function r6(ctx: Ctx): RealismCheck {
-  const best = new Map<string, number>();
-  for (const race of ctx.races) {
-    if (race.course !== "lcm") continue;
-    const key = `${race.athleteId}#${race.distanceM}#${race.stroke}#${seasonOf(race.date)}`;
-    best.set(key, Math.min(best.get(key) ?? Infinity, race.timeS));
-  }
-  const progression = new Map<string, number[]>();
-  const adults: number[] = [];
-  for (const [key, time] of best) {
-    const [athleteId, distance, stroke, season] = key.split("#");
-    const next = best.get(`${athleteId}#${distance}#${stroke}#${Number(season) + 1}`);
-    const athlete = ctx.athletes.get(athleteId);
-    if (next == null || !athlete) continue;
-    const value = (time / next - 1) * 100;
-    const age = Math.floor(ageOn(athlete, dayOf(`${Number(season) + 1}-01-01`)));
-    push(progression, `${athlete.gender}|${age}`, value);
-    if (age >= 19 && age < (athlete.gender === "F" ? 22 : 24) && isElite(athlete)) adults.push(value);
-  }
-  const med = (sex: string, age: number) => median(progression.get(`${sex}|${age}`) ?? []);
-  const female = [11, 12, 13, 14].map((age) => med("F", age));
+function r6(s: RealismSamples): RealismCheck {
+  const med = (key: string) => median(s.progression[key] ?? []);
+  const female = [11, 12, 13, 14].map((age) => med(`F|${age}`));
   const femaleOk = female.every((v) => within(v, 2, 13)) && female.every((v, i) => i === 0 || v <= female[i - 1]);
-  const olderF = median([...progression].filter(([key]) => key.startsWith("F|") && Number(key.slice(2)) >= 16).flatMap(([, list]) => list));
-  const maleAges = [...progression.keys()].filter((key) => key.startsWith("M|")).map((key) => Number(key.slice(2))).filter((age) => age >= 14).sort((a, b) => a - b);
-  const plateauAge = maleAges.find((age) => med("M", age) <= 1);
+  const olderF = median(Object.entries(s.progression).filter(([key]) => key.startsWith("F|") && Number(key.slice(2)) >= 16).flatMap(([, list]) => list));
+  const maleAges = Object.keys(s.progression).filter((key) => key.startsWith("M|")).map((key) => Number(key.slice(2))).filter((age) => age >= 14).sort((a, b) => a - b);
+  const plateauAge = maleAges.find((age) => med(`M|${age}`) <= 1);
   const plateau = plateauAge == null ? NaN : plateauAge + 1;
-  const adult = median(adults);
+  const adult = median(s.adults);
   return {
     id: "R6",
     pass: femaleOk && olderF <= 1.5 && within(plateau, 18.5, 20) && within(adult, 0.3, 1.2),
-    measured: `F 11–14 ${female.map(fmt).join("/")} %; F ≥ 16 ${fmt(olderF)} %; M patamar ${Number.isFinite(plateau) ? plateau : "sem dados"} anos; adultos elite ${fmt(adult)} % (n=${adults.length})`,
+    measured: `F 11–14 ${female.map(fmt).join("/")} %; F ≥ 16 ${fmt(olderF)} %; M patamar ${Number.isFinite(plateau) ? plateau : "sem dados"} anos; adultos elite ${fmt(adult)} % (n=${s.adults.length})`,
   };
 }
 
-/* ---------- R7: race variability ---------- */
-
-function r7(ctx: Ctx): RealismCheck {
-  const withinElite: number[] = [];
-  const groups = new Map<string, SyntheticRace[]>();
-  for (const race of ctx.races) {
-    const athlete = ctx.athletes.get(race.athleteId);
-    if (!athlete) continue;
-    if (isElite(athlete) && ageOn(athlete, dayOf(race.date)) >= 17) withinElite.push(race.timeS / race.expectedS - 1);
-    push(groups, `${raceKey(race)}|${seasonOf(race.date)}`, race);
-  }
-  // Pooled residual SD of ln(time) around a linear trend per athlete/event/pool/season (≥ 3 races).
-  const pooled = { young: [0, 0], elite: [0, 0] };
-  for (const list of groups.values()) {
-    if (list.length < 3) continue;
-    const athlete = ctx.athletes.get(list[0].athleteId)!;
-    const age = ageOn(athlete, dayOf(list[0].date));
-    const kind = age < 17 ? "young" : isElite(athlete) ? "elite" : null;
-    if (!kind) continue;
-    const xs = list.map((race) => dayOf(race.date));
-    const ys = list.map((race) => Math.log(race.timeS));
-    const mx = xs.reduce((a, b) => a + b, 0) / xs.length;
-    const my = ys.reduce((a, b) => a + b, 0) / ys.length;
-    const sxx = xs.reduce((a, x) => a + (x - mx) ** 2, 0);
-    const slope = sxx ? xs.reduce((a, x, i) => a + (x - mx) * (ys[i] - my), 0) / sxx : 0;
-    pooled[kind][0] += ys.reduce((a, y, i) => a + (y - my - slope * (xs[i] - mx)) ** 2, 0);
-    pooled[kind][1] += list.length - 2;
-  }
-  const between = (kind: "young" | "elite") => (pooled[kind][1] ? 100 * Math.sqrt(pooled[kind][0] / pooled[kind][1]) : NaN);
-  const inside = withinElite.length > 1 ? 100 * sd(withinElite) : NaN;
+function r7(s: RealismSamples): RealismCheck {
+  const between = (kind: string) => (s.betweenDof[kind] ? 100 * Math.sqrt(s.betweenSs[kind] / s.betweenDof[kind]) : NaN);
+  const inside = s.withinElite.length > 1 ? 100 * sd(s.withinElite) : NaN;
   const elite = between("elite");
   const young = between("young");
   return {
@@ -423,95 +506,31 @@ function r7(ctx: Ctx): RealismCheck {
   };
 }
 
-/* ---------- R8, R9, R11: training times ---------- */
-
-function trainingTimes(ctx: Ctx): RealismCheck[] {
-  const setCvs: number[] = [];
-  let biasSum = 0;
-  let biasN = 0;
-  let long = 0;
-  let longRounded = 0;
-  const perSession: number[] = [];
-  for (const data of ctx.data) {
-    const distances = new Map<string, number[]>();
-    for (const workout of data.workouts) {
-      for (const block of workout.blocks) distances.set(block.id, block.segments.flatMap((segment) => Array<number>(segment.reps).fill(segment.distanceM)));
-    }
-    const sets = new Map<string, { rep: number; s: number }[]>();
-    const sessions = new Map<string, number>();
-    for (const log of data.timeLogs) {
-      sessions.set(`${log.workoutId}|${log.athleteId}`, (sessions.get(`${log.workoutId}|${log.athleteId}`) ?? 0) + 1);
-      const truth = data.truth.get(log.id);
-      if (!truth || truth.error) continue;
-      biasSum += truth.loggedS - truth.expectedS;
-      biasN += 1;
-      const inner = distances.get(log.blockId);
-      const distance = inner?.length ? inner[(log.repNumber - 1) % inner.length] : 0;
-      if (distance >= 200) {
-        long += 1;
-        if (log.cc % 10 === 0) longRounded += 1;
-      }
-      if (truth.setKey && !truth.cliff) push(sets, `${truth.setKey}|${distance}`, { rep: log.repNumber, s: truth.loggedS });
-    }
-    for (const list of sets.values()) {
-      if (list.length < 4) continue;
-      const times = list.sort((a, b) => a.rep - b.rep).slice(1).map((item) => item.s);
-      setCvs.push((100 * sd(times)) / (times.reduce((a, b) => a + b, 0) / times.length));
-    }
-    perSession.push(...sessions.values());
-  }
-  const cv = median(setCvs);
-  const bias = biasN ? biasSum / biasN : NaN;
-  const rounded = long ? (100 * longRounded) / long : NaN;
-  const density = median(perSession);
+/** One check per target from merged samples (e.g. seeds 1–5, one dataset in memory at a time). */
+export function realismReportFromSamples(s: RealismSamples): RealismCheck[] {
+  const young = median(s.taperYoung);
+  const elite = median(s.taperElite);
+  const cv = median(s.setCvs);
+  const bias = s.biasN ? s.biasSum / s.biasN : NaN;
+  const rounded = s.long ? (100 * s.longRounded) / s.long : NaN;
+  const density = median(s.perSession);
+  const effect = median(s.suitEffect);
   return [
-    { id: "R8", pass: within(cv, 1, 3), measured: `CV ${fmt(cv)} % (n=${setCvs.length} séries)` },
-    { id: "R9", pass: within(bias, -0.3, 0) && rounded >= 30, measured: `viés ${fmt(bias)} s (n=${biasN}); ≥ 200 m múltiplos de 0,1 s ${fmt(rounded)} % (n=${long})` },
-    { id: "R11", pass: within(density, 5, 15), measured: `${fmt(density)} reps/atleta-sessão (n=${perSession.length})` },
+    bandCheck("R1", s.sessions, R1_BOUNDS, false),
+    bandCheck("R2", s.km, R2_BOUNDS, true),
+    r3(s),
+    r4(s),
+    { id: "R5", pass: within(young, -0.8, 2.6) && within(elite, 1.5, 3.0), measured: `jovens ${fmt(young)} % (n=${s.taperYoung.length}); elite ${fmt(elite)} % (n=${s.taperElite.length})` },
+    r6(s),
+    r7(s),
+    { id: "R8", pass: within(cv, 1, 3), measured: `CV ${fmt(cv)} % (n=${s.setCvs.length} séries)` },
+    { id: "R9", pass: within(bias, -0.3, 0) && rounded >= 30, measured: `viés ${fmt(bias)} s (n=${s.biasN}); ≥ 200 m múltiplos de 0,1 s ${fmt(rounded)} % (n=${s.long})` },
+    { id: "R10", pass: s.suitEarly === 0 && within(effect, 1, 3), measured: `provas com fato antes de juvenis ${s.suitEarly}/${s.races}; efeito ${fmt(effect)} %` },
+    { id: "R11", pass: within(density, 5, 15), measured: `${fmt(density)} reps/atleta-sessão (n=${s.perSession.length})` },
   ];
-}
-
-/* ---------- R10: racing suit ---------- */
-
-function r10(ctx: Ctx): RealismCheck {
-  // 4.0 has no suit flag per race: it applies the suit to every race (synthetic.ts, gearMult.suit).
-  let early = 0;
-  for (const race of ctx.races) {
-    const athlete = ctx.athletes.get(race.athleteId);
-    const suit = (race as SyntheticRace & { suit?: boolean }).suit ?? true;
-    if (!athlete || !suit) continue;
-    const category = fpnCategory(Number(athlete.dateOfBirth.slice(0, 4)), athlete.gender, seasonOf(race.date) + 1);
-    if (["cadetes_c", "cadetes_b", "cadetes_a", "infantis_b", "infantis_a"].includes(category)) early += 1;
-  }
-  const effect = median([...ctx.athletes.values()].map((athlete) => (1 - athlete.profile.gearMult.suit) * 100));
-  return { id: "R10", pass: early === 0 && within(effect, 1, 3), measured: `provas com fato antes de juvenis ${early}/${ctx.races.length}; efeito ${fmt(effect)} %` };
 }
 
 /** One check per target, pooled over the datasets (e.g. seeds 1–5). */
 export function realismReport(datasets: SyntheticDataset[]): RealismCheck[] {
-  const athletes = new Map<string, SyntheticAthlete>();
-  for (const data of datasets) for (const athlete of data.athletes) athletes.set(`${data.seed}|${athlete.id}`, athlete);
-  // Ids repeat across seeds: key everything by seed.
-  const scoped = datasets.map((data) => ({
-    ...data,
-    athletes: data.athletes.map((athlete) => ({ ...athlete, id: `${data.seed}|${athlete.id}` })),
-    workouts: data.workouts.map((workout) => ({ ...workout, athleteIds: workout.athleteIds.map((id) => `${data.seed}|${id}`) })),
-    races: data.races.map((race) => ({ ...race, athleteId: `${data.seed}|${race.athleteId}` })),
-  }));
-  const ctx: Ctx = { data: scoped, athletes, races: scoped.flatMap((data) => data.races) };
-  const { sessions, km } = weeklyLoad(ctx);
-  const [c8, c9, c11] = trainingTimes(ctx);
-  return [
-    bandCheck("R1", sessions, R1_BOUNDS, false),
-    bandCheck("R2", km, R2_BOUNDS, true),
-    r3(ctx),
-    r4(ctx),
-    r5(ctx),
-    r6(ctx),
-    r7(ctx),
-    c8,
-    c9,
-    r10(ctx),
-    c11,
-  ];
+  return realismReportFromSamples(mergeSamples(datasets.map(realismSamples)));
 }

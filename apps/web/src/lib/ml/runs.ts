@@ -25,6 +25,11 @@ export type RunRecord = {
   args: string[];
   save: string;
   spentOk?: string;
+  /** SHA-256 of the realism battery code (src/lib/ml/realism.ts), for realism runs. */
+  realismSha256?: string;
+  /** Set only for an attempt that wrote no result (e.g. out of memory), with why. */
+  status?: "aborted";
+  reason?: string;
 };
 
 export function runRecord(input: Omit<RunRecord, "date">, now: Date = new Date()): RunRecord {
