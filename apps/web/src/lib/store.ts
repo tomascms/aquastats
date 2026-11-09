@@ -131,6 +131,7 @@ function emptyState(): AppState {
     online: typeof navigator === "undefined" ? true : navigator.onLine,
     syncing: false,
     historyLoaded: false,
+    historyError: false,
     teamName: "",
     joinCode: "",
     athletes: [],
@@ -163,7 +164,7 @@ function requiresAuthBootstrap() {
   );
 }
 
-function getSnapshot() {
+export function getSnapshot() {
   return state;
 }
 
@@ -372,9 +373,12 @@ async function refreshSnapshot() {
 }
 
 /** Workouts and competitions before `before` (with times and results), merged once the page is usable. */
-async function loadOlderHistory(before: string) {
+export async function loadOlderHistory(
+  before: string,
+  fetchOlder: (before: string) => Promise<Snapshot> = (day) => api<Snapshot>(`/api/v1/snapshot?before=${day}`),
+): Promise<void> {
   try {
-    const older = await api<Snapshot>(`/api/v1/snapshot?before=${before}`);
+    const older = await fetchOlder(before);
     setState((current) => {
       const knownWorkouts = new Set(current.workouts.map((workout) => workout.id));
       const knownLogs = new Set(current.timeLogs.map((log) => timeLogKey(log)));
@@ -384,6 +388,7 @@ async function loadOlderHistory(before: string) {
       return {
         ...current,
         historyLoaded: true,
+        historyError: false,
         workouts: [...current.workouts, ...older.workouts.filter((workout) => !knownWorkouts.has(workout.id))],
         timeLogs: [
           ...current.timeLogs,
@@ -402,7 +407,8 @@ async function loadOlderHistory(before: string) {
       };
     });
   } catch {
-    // Older history is a bonus for analysis; the recent weeks already loaded keep the app usable.
+    // The recent weeks already loaded keep the app usable; the history screens show the error with a retry.
+    setState({ historyError: true });
   }
 }
 
@@ -549,6 +555,10 @@ async function retryPendingTimeLogs() {
 }
 
 export const actions = {
+  retryHistory() {
+    setState({ historyError: false });
+    void loadOlderHistory(recentSince());
+  },
   async updateAthlete(id: string, input: AthleteInput) {
     const athlete = await api<Athlete>(`/api/v1/athletes/${id}`, {
       method: "PATCH",

@@ -14,6 +14,7 @@ import { finaPoints, raceRecords } from "@/lib/rankings";
 import { athleteSignals } from "@/lib/athlete-signals";
 import { SIGNAL_TEXT, UNCERTAINTY } from "@/components/team/signal-text";
 import { useAppState } from "@/lib/store";
+import { HistoryStatus } from "@/components/ui/history-status";
 import { annotateTrainingReps, isPlausibleRep } from "@/lib/training-context";
 import type { Athlete } from "@/lib/types";
 
@@ -36,7 +37,7 @@ const two = (x: number) => x.toFixed(2).replace(".", ",");
 export function AthleteProfile({ athlete }: { athlete: Athlete }) {
   const t = useT();
   const say = useSay();
-  const { workouts, attendance, timeLogs, competitions, meetEntries, meetResults, raceSessions, seasonPlans, historyLoaded } = useAppState();
+  const { workouts, attendance, timeLogs, competitions, meetEntries, meetResults, raceSessions, seasonPlans } = useAppState();
   const today = todayIso();
 
   const data = useMemo(() => {
@@ -99,7 +100,7 @@ export function AthleteProfile({ athlete }: { athlete: Athlete }) {
       <p className="mt-1 text-sm text-mute">
         {t("Nível (melhor prova)")}:{" "}
         <span className="font-semibold text-mist">
-          {best ? `${formatEvent(best.distanceM, best.stroke)} ${best.course === "lcm" ? "PL" : "PC"} · ${raceClock(best.timeS)} · ${best.points} ${t("pontos World Aquatics")}` : historyLoaded ? "—" : t("A carregar…")}
+          {best ? `${formatEvent(best.distanceM, best.stroke)} ${best.course === "lcm" ? "PL" : "PC"} · ${raceClock(best.timeS)} · ${best.points} ${t("pontos World Aquatics")}` : <HistoryStatus empty="—" />}
         </span>
       </p>
 
@@ -170,7 +171,7 @@ export function AthleteProfile({ athlete }: { athlete: Athlete }) {
               </Link>
             </>
           ) : (
-            <p className="mt-1 text-sm text-mute" role="status">{historyLoaded ? t("Ainda sem provas registadas.") : t("A carregar…")}</p>
+            <p className="mt-1 text-sm text-mute" role="status"><HistoryStatus empty={t("Ainda sem provas registadas.")} /></p>
           )}
         </article>
       </div>

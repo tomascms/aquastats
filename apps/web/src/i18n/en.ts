@@ -38,6 +38,8 @@ export const en = {
   "Não mostramos detalhes técnicos no ecrã. Tenta outra vez. Se persistir, volta mais tarde.":
     "We don't show technical details on screen. Try again — if it keeps happening, come back later.",
   "Tentar outra vez": "Try again",
+  "Tentar de novo": "Try again",
+  "Não foi possível carregar o histórico.": "Couldn't load the history.",
   "Ir para a página inicial": "Go to the home page",
   "Esta página não existe": "This page doesn't exist",
   "O endereço está errado ou o conteúdo foi movido. Volta ao início e entra na tua área.":
