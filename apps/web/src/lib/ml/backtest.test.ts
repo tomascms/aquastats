@@ -21,6 +21,7 @@ import {
 } from "./backtest";
 import { legacyPredict } from "./legacy-baseline";
 import { REFERENCE_PREDICTORS } from "./predictors";
+import { V1 } from "./registry";
 import { DEFAULT_VARIANT, generateDataset, SYNTHETIC_PREFIX } from "./synthetic";
 
 const dataset = generateDataset("arranque", 5);
@@ -244,5 +245,29 @@ describe("causality check", () => {
       },
     };
     assert.ok(checkCausality(future, team).length > 0);
+  });
+
+  it("catches a predictor that peeks at later races", () => {
+    const racePeek: Predictor = {
+      name: "race-peek",
+      description: "uses the next race",
+      predict(input: TeamData) {
+        const out = new Map();
+        for (const [id, rows] of input.rows) {
+          const races = input.races?.get(id) ?? [];
+          for (const row of rows) {
+            const next = races.find((r) => r.date > row.date);
+            out.set(row.log.id, { mean: row.distanceM + (next?.timeS ?? 0) / 100 });
+          }
+        }
+        return out;
+      },
+    };
+    assert.ok(checkCausality(racePeek, team, HORIZONS.day).length > 0);
+  });
+
+  it("v1.0 has no leak in any horizon", () => {
+    assert.ok((team.races?.size ?? 0) > 0);
+    for (const h of [HORIZONS.rep, HORIZONS.day, HORIZONS.semana, HORIZONS.mes]) assert.deepEqual(checkCausality(V1, team, h), [], h.name);
   });
 });

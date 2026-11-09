@@ -742,6 +742,7 @@ const samePrediction = (a: Prediction | undefined, b: Prediction | undefined) =>
  *   the cutoff rep (inclusive) are checked;
  * - lead: times after a cutoff origin change; if the plan is not known, so do the plan-derived
  *   fields of those reps and the entered load. Forecasts from origins up to the cutoff must not move.
+ * In every horizon, races after the cutoff date change time and some disappear.
  */
 export function checkCausality(predictor: Predictor, team: TeamData, horizon: Horizon = HORIZONS.day, cutoffs = 3, seed = 7): CausalityViolation[] {
   const dates = [...new Set([...team.rows.values()].flatMap((rows) => rows.map((row) => row.date)))].sort();
@@ -814,7 +815,18 @@ export function checkCausality(predictor: Predictor, team: TeamData, horizon: Ho
         ),
       });
     }
-    const after = predictor.predict({ ...team, rows, load, athletes }, horizon);
+    // Races after the cutoff change time, and some disappear.
+    const races =
+      team.races &&
+      new Map(
+        [...team.races].map(([athleteId, list]) => [
+          athleteId,
+          list
+            .filter((race) => dayNumber(race.date) <= cutoffDay || rng.chance(0.8))
+            .map((race) => (dayNumber(race.date) > cutoffDay ? { ...race, timeS: race.timeS * rng.uniform(0.93, 1.07) } : race)),
+        ]),
+      );
+    const after = predictor.predict({ ...team, rows, load, athletes, races }, horizon);
     for (const [athleteId, list] of team.rows) {
       const checked = keep.get(athleteId)!;
       for (const row of list) {
