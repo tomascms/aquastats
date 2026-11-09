@@ -266,6 +266,43 @@ describe("causality check", () => {
     assert.ok(checkCausality(racePeek, team, HORIZONS.day).length > 0);
   });
 
+  // Same cutoffs as checkCausality; each athlete gets a copy of their first race on each cutoff day.
+  const withRaceOnCutoffs = (input: TeamData): TeamData => {
+    const dates = [...new Set([...input.rows.values()].flatMap((rows) => rows.map((row) => row.date)))].sort();
+    const cutoffs = [1, 2, 3].map((k) => dates[Math.floor((dates.length * k) / 4)]);
+    const races = new Map(
+      [...(input.races ?? new Map())].map(([id, list]) => [id, list.length ? [...list, ...cutoffs.map((date) => ({ ...list[0], date }))].sort((a, b) => a.date.localeCompare(b.date)) : list]),
+    );
+    return { ...input, races };
+  };
+  const fixture = withRaceOnCutoffs(team);
+
+  it("catches a predictor that reads a race on the cutoff day (rep and day horizons)", () => {
+    const sameDayRace: Predictor = {
+      name: "same-day-race",
+      description: "uses a race on the same day",
+      predict(input: TeamData) {
+        const out = new Map();
+        for (const [id, rows] of input.rows) {
+          const races = input.races?.get(id) ?? [];
+          for (const row of rows) out.set(row.log.id, { mean: row.distanceM + (races.find((r) => r.date === row.date)?.timeS ?? 0) / 100 });
+        }
+        return out;
+      },
+    };
+    assert.ok(checkCausality(sameDayRace, fixture, HORIZONS.day).length > 0);
+    assert.ok(checkCausality(sameDayRace, fixture, HORIZONS.rep).length > 0);
+  });
+
+  it("lead horizons still treat the cutoff day as known", () => {
+    assert.deepEqual(checkCausality(V1, fixture, HORIZONS.semana), []);
+    assert.deepEqual(checkCausality(V1, fixture, HORIZONS.mes), []);
+  });
+
+  it("v1.0 has no same-day race leak", () => {
+    for (const h of [HORIZONS.rep, HORIZONS.day]) assert.deepEqual(checkCausality(V1, fixture, h), [], h.name);
+  });
+
   it("v1.0 has no leak in any horizon", () => {
     assert.ok((team.races?.size ?? 0) > 0);
     for (const h of [HORIZONS.rep, HORIZONS.day, HORIZONS.semana, HORIZONS.mes]) assert.deepEqual(checkCausality(V1, team, h), [], h.name);
