@@ -230,6 +230,11 @@ Escrito em 2026-11-09, **antes de qualquer corrida do v2**: nenhuma métrica de 
 5.0 e nenhum resultado aparece nesta secção. **Vinculativo:** tarefas seguintes não editam esta secção; qualquer
 mudança entra só como subsecção "Emenda AAAA-MM-DD" acrescentada no fim, com o motivo.
 
+*2026-11-09, ronda de revisão 1 (antes de qualquer corrida; não existe nenhum dado do v2):* §4.3 e §4.4 corrigidas
+no lugar e §4.5 acrescentada para fechar graus de liberdade apontados na revisão (pacote, estatística de decisão,
+DM-HLN, CRPS, escolha do candidato, confirmação, bootstrap, horizontes, fallback vazio). A partir daqui vale a
+regra de emendas acima.
+
 ### 4.1 Âmbito
 
 - Gerador: **5.0**, congelado no commit `852d61a` (tag local `gerador-5.0`), `apps/web/src/lib/ml/synthetic5.ts`
@@ -275,7 +280,7 @@ parar; o produto fica com a heurística + modelo atual, e isso documenta-se. Má
 |---|---|---|
 | ajuste | 7001–7005 | afinação; pode repetir-se |
 | desenvolvimento | 7101–7115 | decide H1–H4; **uma corrida por experiência**, sem segunda tentativa |
-| confirmação | 8001–8015 | **uso único**; recusada por código depois da primeira corrida |
+| confirmação | 8001–8015 | **uso único**; recusada por código depois da primeira corrida (guarda implementada nas T30/T40; não existe neste commit) |
 
 Fonte única em código: `V2_SEED_SETS` (`apps/web/src/lib/ml/runs.ts`); o harness Python repete os mesmos números e
 um teste compara-os (T30). Gastas, **nunca decidem nada**: 2001–2015, **4001–4015** (confirmação v1), 6201–6215;
@@ -300,3 +305,55 @@ já vistas: 1001–1015, 3001–3015, 6001–6200. Demo: 9001+.
 - **Se H1 falhar:** paragem, sem confirmação; 8001–8015 ficam por gastar.
 - **Confirmação:** candidato v2 congelado vs v1.0.1, mais a afirmação H1, **uma única vez** em 8001–8015, relatada
   passe ou não. Sem candidato → confirma-se só H1.
+
+### 4.5 Regras de decisão fixadas (2026-11-09, ronda de revisão 1, sem dados)
+
+Cada regra leva a justificação numa linha. ΔMAPE = MAPE(modelo em teste) − MAPE(referência), em pp, no horizonte
+**dia**, por célula; negativo = o modelo em teste erra menos.
+
+- **Pacote** = uma experiência (uma corrida em desenvolvimento): H1, H2 (LightGBM + CQR), H3a (MixedLM), H3b
+  (bambi), H4-E2, H4-E3, H4-E6, H4-E12, por esta ordem; orçamento = 8 pacotes. *Porquê:* a unidade do orçamento e
+  a da paragem passam a ser a mesma, sem agrupamentos escolhidos depois.
+- **Paragem:** H1 falha → parar logo. Senão, a partir de H2, parar depois de **2 pacotes seguidos sem ganho** (ex.:
+  H2 e H3a sem ganho → H3b e H4 não correm) ou com os 8 gastos. *Porquê:* é a regra do plano-mestre aplicada à
+  unidade acima; H1 é uma porta, não um ganho.
+- **Superioridade** (H1, e "ganho" em H2/H3), em **≥ 3 das 4 células, com (a) e (b) nas mesmas células**:
+  (a) limite superior do IC 95 % BCa de ΔMAPE < 0; (b) estimativa pontual de ΔMAPE ≤ −0,05 pp; mais, uma vez
+  agregado sobre as 4 células, (c) DM-HLN p < 0,05 após Holm, com sinal a favor do modelo; e ainda (d) CRPS,
+  (e) PIT, (f) cobertura e (g) fuga como abaixo. *Porquê:* o IC dá a evidência e o ganho mínimo a relevância; a
+  relevância vai na estimativa pontual, como no plano-mestre, e não num limite do IC, para não exigir duas vezes.
+- **Não-inferioridade** (H2/H3): em ≥ 3/4 células, limite superior do IC 95 % BCa de ΔMAPE < +0,05 pp; mais
+  (d)–(g). DM-HLN **não decide** a NI (só relatado). *Porquê:* um teste de NI é a comparação do IC com a margem;
+  o DM testa diferença zero, que não é a hipótese.
+- **H4 (ablação):** ΔMAPE = MAPE(v1 sem o componente) − MAPE(v1). O componente **fica** só se a estimativa pontual
+  for ≥ +0,05 pp em ≥ 3/4 células; senão **sai** (= ganho). IC, DM-HLN e Holm das 4 ablações só relatados.
+  *Porquê:* tirar um componente é simplificar; basta não haver perda relevante, sem exigir significância.
+- **DM-HLN:** perda = APE de cada rep (a mesma métrica do MAPE), média por atleta-semana; diferença de perdas por
+  atleta-semana entre os dois modelos, média por semana de calendário sobre todos os atletas das **4 células
+  juntas**; série ordenada por semana, h = 1, correção HLN, bicaudal. Um teste por comparação. Holm dentro de cada
+  hipótese: H1 = família das 3 baselines; H2 = 1 comparação; H3 = família {MixedLM, bambi}; H4 relatado. No fim
+  relata-se Holm das 8. *Porquê:* a mesma perda que a métrica de decisão, e a agregação por atleta-semana já
+  prevista em §5 retira a dependência entre reps do mesmo treino.
+- **(d) CRPS sem degradação:** CRPS normalizado pelo tempo observado (em %, unidades do MAPE); limite superior do IC
+  95 % BCa de ΔCRPS < +0,05 pp em ≥ 3/4 células. Aplica-se em H1, H2 e H3; uma baseline só pontual tem CRPS =
+  erro absoluto (distribuição degenerada), por isso o seu CRPS normalizado é o APE. *Porquê:* o CRPS generaliza o
+  erro absoluto, por isso a margem do MAPE serve como margem de não-inferioridade.
+- **(e) PIT:** KS do PIT contra U(0, 1) com p > 0,01 em cada uma das 4 células, no horizonte dia.
+- **(f) Cobertura 80 %** ∈ [77, 83] % por horizonte e por grupo (sexo × escalão FPN) com n ≥ 200, nos horizontes
+  **rep e dia** (os dois que o exportador da T29 gera); grupos com n < 200 só relatados. *Porquê:* "por horizonte"
+  do plano-mestre aplicado aos horizontes que existem no harness.
+- **(g) Fuga:** 0 violações com o `checkCausality` da T25/T16, nos horizontes rep e dia.
+- **Bootstrap:** BCa por cluster de atleta, B = 2000 reamostragens, `numpy.random.default_rng(0)`; os mesmos
+  clusters reamostrados para todas as comparações da mesma corrida (pares). *Porquê:* B ≥ 2000 é o habitual para
+  BCa e uma semente fixa torna o IC reproduzível.
+- **Fallback vazio:** se o último elo (ritmo mediano da equipa × distância) não existir para a rep, a rep sai da
+  avaliação de **todos** os modelos dessa comparação e é contada e relatada por célula. *Porquê:* todos os modelos
+  são avaliados no mesmo conjunto de reps, sem inventar uma previsão.
+- **Escolha do candidato v2** (determinística): entre H2, H3a e H3b com ganho, o de menor média, sobre as 4 células,
+  da estimativa pontual de ΔMAPE; empate a 0,01 pp → o mais simples (MixedLM < bambi < LightGBM). As saídas do H4
+  aplicam-se só se nenhum de H2/H3 tiver ganho: o candidato é então o v1 sem **todos** os componentes que saíram,
+  em conjunto. Sem ganho em lado nenhum → sem candidato. *Porquê:* a regra fica escrita antes de ver resultados.
+- **Confirmação (8001–8015, uma vez):** (i) H1 passa se o v1.0.1 cumprir a superioridade acima sobre as 3
+  baselines; (ii) candidato de H2/H3 passa se cumprir a superioridade sobre o v1.0.1; candidato do H4 passa se
+  cumprir a não-inferioridade sobre o v1.0.1. Critérios, células, B e semente iguais aos do desenvolvimento.
+  Relatado passe ou não; não há segunda corrida. O v2 só entra em sombra se (ii) passar.
