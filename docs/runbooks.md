@@ -151,7 +151,12 @@ A migração 017 (RGPD) tem de ser aplicada **antes** do deploy da API que a usa
    breve e, sem limite, fica em fila atrás de uma transação longa a bloquear logins. Se der timeout, repetir mais tarde.
    Fazer o deploy do site logo a seguir ao da API (a página antiga do responsável usa rotas que deixam de existir).
 2. Verificar no catálogo: as três colunas novas; `has_table_privilege('aquastats_api', 'audit_logs', 'DELETE')`
-   = false; `has_column_privilege('aquastats_auth', 'audit_logs', 'ip_address', 'UPDATE')` = true.
+   = false; `has_column_privilege('aquastats_auth', 'audit_logs', 'ip_address', 'UPDATE')` = true;
+   `has_table_privilege('aquastats_api', 'users', 'UPDATE')` = false; `pg_indexes` tem `athletes_user_idx`,
+   `audit_logs_user_idx`, `meet_entries_athlete_idx`, `goals_athlete_idx` e já não tem `time_logs_workout_idx`;
+   `pg_policies` de `team_members_team` e `prediction_ledger_team` com o `WITH CHECK` novo (T21).
+   Os 4 índices são `CREATE INDEX` simples, sem `CONCURRENTLY` (não corre dentro de uma transação): as tabelas são
+   pequenas e o lock de escrita dura segundos; o `lock_timeout = '5s'` acima também os cobre.
 3. Depois, deploy da API e do site (a página do responsável passa a usar `POST /auth/guardian/view|decide`).
 4. No site: `/api/v1/auth/me` traz `healthConsent`; um nadador ≥ 13 vê a caixa de autorização nas definições,
    marca-a e regista bem-estar; desmarca → "Retirar e apagar".

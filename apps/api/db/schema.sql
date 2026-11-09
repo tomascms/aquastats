@@ -188,7 +188,6 @@ create table if not exists time_logs (
   unique (workout_id, block_id, athlete_id, rep_number)
 );
 create index if not exists time_logs_athlete_recorded_idx on time_logs (athlete_id, recorded_at);
-create index if not exists time_logs_workout_idx on time_logs (workout_id);
 
 create table if not exists competitions (
   id uuid primary key default gen_random_uuid(),
