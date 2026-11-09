@@ -15,13 +15,28 @@ def test_refuses_spent_seeds(tmp_path):
             resolve(spent, tmp_path / "runs.jsonl")
 
 
-def test_confirm_runs_once(tmp_path):
+def _line(save, seed_set="v2confirm"):
+    return json.dumps({"seedSet": seed_set, "seeds": [8001], "save": save}) + "\n"
+
+
+@pytest.mark.parametrize("spec", ["confirm", "8001-8015", "8001"])
+def test_confirm_needs_ts_export_and_runs_once(tmp_path, spec):
     runs = tmp_path / "runs.jsonl"
-    assert resolve("confirm", runs) == list(range(8001, 8016))  # ficheiro inexistente: ainda não usada
-    runs.write_text(json.dumps({"seedSet": "v2confirm", "seeds": [8001]}) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="exportação"):  # sem registo de exportação TS ou sem ficheiro
+        resolve(spec, runs)
+    runs.write_text(_line("export-ml-confirm"), encoding="utf-8")
+    assert resolve(spec, runs)[0] == 8001  # só a exportação TS: ainda livre
+    runs.write_text(_line("export-ml-confirm") + _line("py-confirm"), encoding="utf-8")  # pré-registo (ou abortada)
+    with pytest.raises(ValueError, match="uso único"):
+        resolve(spec, runs)
+    assert resolve("dev", runs) == list(range(7101, 7116))
+
+
+def test_export_prefix_is_exact(tmp_path):
+    runs = tmp_path / "runs.jsonl"
+    runs.write_text(_line("export-ml-confirm") + _line("xexport-ml-confirm"), encoding="utf-8")
     with pytest.raises(ValueError, match="uso único"):
         resolve("confirm", runs)
-    assert resolve("dev", runs) == list(range(7101, 7116))
 
 
 def test_seed_sets_match_ts():

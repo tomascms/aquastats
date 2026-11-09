@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 from aquastats_ml import benchmark
@@ -12,6 +13,11 @@ def test_benchmark_smoke(tmp_path):
     runs = tmp_path / "runs.jsonl"
     benchmark.main(["--seeds", "7001", "--save", "smoke"], runs, tmp_path, FIX)
     assert "v1.0.1" in (tmp_path / "smoke.md").read_text(encoding="utf-8")
+    df = pd.read_csv(FIX / "arranque_7001_pred.csv").merge(pd.read_csv(FIX / "arranque_7001_reps.csv"), left_on="rep", right_on="id")
+    df = df[(df.preditor == "v1.0.1") & df.plausible & df.limpa]
+    exp = (df["mean"] - df["verdade"]).abs().groupby(df["horizonte"]).mean()
+    res = json.loads((tmp_path / "smoke.json").read_text(encoding="utf-8"))
+    assert res and all(abs(res[f"v1.0.1 | {h}"]["maeVsVerdade"] - m) < 1e-9 for h, m in exp.items())
     assert json.loads(runs.read_text(encoding="utf-8").splitlines()[0])["seedSet"] == "v2" + "7001"
 
 
@@ -21,3 +27,11 @@ def test_benchmark_logs_even_on_failure(tmp_path):
         benchmark.main(["--seeds", "dev"], runs, tmp_path, tmp_path / "nao-existe")
     last = json.loads(runs.read_text(encoding="utf-8").splitlines()[-1])
     assert last["status"] == "aborted" and last["decision"] == "abortada" and last["seedSet"] == "v2dev"
+
+
+def test_datasheet_failure_is_logged(tmp_path, monkeypatch):
+    runs = tmp_path / "runs.jsonl"
+    monkeypatch.setattr(benchmark.data, "datasheet_sha", lambda: (_ for _ in ()).throw(ValueError("sem sha")))
+    with pytest.raises(ValueError):
+        benchmark.main(["--seeds", "dev"], runs, tmp_path, FIX)
+    assert json.loads(runs.read_text(encoding="utf-8").splitlines()[-1])["status"] == "aborted"

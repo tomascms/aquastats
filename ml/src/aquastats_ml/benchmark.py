@@ -27,10 +27,11 @@ def main(argv: list[str] | None = None, runs_path: Path = DEFAULT_RUNS, results_
     a = ap.parse_args(argv)
     seeds = resolve(a.seeds, runs_path)
     save = a.save or f"py-{a.seeds}"
-    sha = data.datasheet_sha()
     base = {"experiment": a.experiment, "hypothesis": a.experiment}
-    runlog.append(runlog.record(a.seeds, seeds, save, sha, **base), runs_path)
+    sha = "unknown"
+    runlog.append(runlog.record(a.seeds, seeds, save, sha, **base), runs_path)  # o pré-registo conta como uso
     try:
+        sha = data.datasheet_sha()
         result = run(seeds, export_dir)
     except Exception as e:
         runlog.append(runlog.record(a.seeds, seeds, save, sha, **base, status="aborted", decision="abortada",

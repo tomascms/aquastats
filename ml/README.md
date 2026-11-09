@@ -10,3 +10,5 @@ uv run pytest -q
 
 Sementes 8001–8015 (`confirm`) são de uso único; 2001–2015, 4001–4015 e 6201–6215 são sempre recusadas.
 Cada corrida (também a falhada) deixa uma linha em `docs/ml/runs.jsonl`.
+
+`UV_SYSTEM_CERTS=1` (ou `UV_NATIVE_TLS=1`) é só local (interceção SSL do AVG); nunca o gravar como predefinição.

@@ -7,13 +7,20 @@ SPENT = {*range(2001, 2016), *range(4001, 4016), *range(6201, 6216)}
 DEFAULT_RUNS = Path(__file__).resolve().parents[3] / "docs" / "ml" / "runs.jsonl"
 
 
-def _confirm_used(runs_path: Path) -> bool:
+def _confirm_lines(runs_path: Path) -> list[dict]:
     if not runs_path.exists():
-        return False
-    for line in runs_path.read_text(encoding="utf-8").splitlines():
-        if line.strip() and json.loads(line).get("seedSet") == "v2confirm":
-            return True
-    return False
+        return []
+    rows = (json.loads(x) for x in runs_path.read_text(encoding="utf-8").splitlines() if x.strip())
+    return [r for r in rows if r.get("seedSet") == "v2confirm"]  # mesmo valor que o exportador TS (export-synthetic.ts)
+
+
+def _check_confirm(runs_path: Path) -> None:
+    """1 confirmação = 1 exportação TS (save `export-ml-*`, guardada pelo TS) + 1 avaliação Python (qualquer outra linha)."""
+    lines = _confirm_lines(runs_path)
+    if not any(str(r.get("save", "")).startswith("export-ml-") for r in lines):
+        raise ValueError("Confirmação sem exportação TS registada em runs.jsonl: os dados vêm dessa única exportação.")
+    if any(not str(r.get("save", "")).startswith("export-ml-") for r in lines):
+        raise ValueError("Sementes 8001-8015 são de uso único e a avaliação Python já foi usada (também se abortada).")
 
 
 def resolve(name: str, runs_path: Path = DEFAULT_RUNS) -> list[int]:
@@ -28,6 +35,6 @@ def resolve(name: str, runs_path: Path = DEFAULT_RUNS) -> list[int]:
             raise ValueError(f"Conjunto de sementes desconhecido: {name}") from None
     if bad := sorted(set(seeds) & SPENT):
         raise ValueError(f"Sementes gastas nunca decidem nada: {bad[:3]}...")
-    if name == "confirm" and _confirm_used(runs_path):
-        raise ValueError("Sementes 8001-8015 são de uso único e já foram usadas (runs.jsonl tem v2confirm).")
+    if set(seeds) & set(SEED_SETS["confirm"]):
+        _check_confirm(runs_path)
     return seeds
