@@ -80,7 +80,7 @@ def snapshot(
     with _SNAPSHOT_SLOTS:  # bulkhead: snapshots queue, time writes keep their CPU
         body = _snapshot_body(payload, session, window)
         # ponytail: the ETag spares the phone the transfer, not the Neon reads; use max(updated_at) per table if Neon egress stays high.
-        etag = '"' + hashlib.sha256(body).hexdigest()[:32] + '"'
+        etag = 'W/"' + hashlib.sha256(body).hexdigest()[:32] + '"'
         headers = {"ETag": etag, "Cache-Control": "private, no-cache", "Vary": "Accept-Encoding"}
         if etag in [item.strip() for item in request.headers.get("if-none-match", "").split(",")]:
             return Response(status_code=304, headers=headers)  # compared on the raw body, before any gzip

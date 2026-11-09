@@ -25,6 +25,7 @@ const RESPONSE_HEADERS = [
   "access-control-allow-methods",
   "access-control-allow-origin",
   "cache-control",
+  "clear-site-data",
   "content-type",
   "etag",
   "location",

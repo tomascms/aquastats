@@ -668,6 +668,8 @@ def logout(request: Request, response: Response, session: Session = Depends(get_
         except (KeyError, ValueError):
             pass
     clear_auth_cookies(response)
+    # The snapshot may sit in the browser's HTTP cache (ETag revalidation): it must not outlive the session.
+    response.headers["Clear-Site-Data"] = '"cache"'
     return {"ok": True}
 
 

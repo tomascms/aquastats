@@ -31,7 +31,7 @@ def client(body):
 def test_same_body_gives_304_without_body(client):
     first = client.get("/api/v1/snapshot")
     assert first.status_code == 200
-    assert first.headers["etag"] and "no-cache" in first.headers["cache-control"]
+    assert first.headers["etag"].startswith('W/"') and "no-cache" in first.headers["cache-control"]
     again = client.get("/api/v1/snapshot", headers={"If-None-Match": first.headers["etag"]})
     assert again.status_code == 304 and again.content == b""
     assert again.headers["etag"] == first.headers["etag"]
@@ -60,3 +60,15 @@ def test_snapshot_hr_sessions_carry_no_samples():
     )
     assert hr_session_out(row, samples=False)["samples"] == []
     assert hr_session_out(row)["samples"] == [[0, 120], [60, 150]]
+
+
+def test_logout_clears_the_browser_cache():
+    from app.core.db import get_auth_session
+    from app.routes import auth_routes
+
+    app = FastAPI()
+    app.include_router(auth_routes.router)
+    app.dependency_overrides[get_auth_session] = lambda: None
+    response = TestClient(app).post("/api/v1/auth/logout")
+    assert response.status_code == 200
+    assert response.headers["clear-site-data"] == '"cache"'
