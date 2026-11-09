@@ -393,3 +393,13 @@ Prevalece sobre o resto de §4.5 onde houver diferença.
   probabilístico e o de erro ficam medidos sobre exatamente as mesmas reps.
 - **N5 — distribuição de referência:** a estatística HLN compara-se com t(T − 1). *Porquê:* é a convenção de Harvey,
   Leybourne & Newbold (1997) para amostras finitas.
+
+*2026-11-09, ronda de revisão 4 (correção pré-dados; sem métricas v2, só exportações das sementes de ajuste
+7001–7005):* duas regras acrescentadas a §4.5.1; prevalecem sobre §4.5, incluindo "A que modelo se aplicam (e) e (f)".
+
+- **Decisão só nas células de (a):** os critérios (d) e DM-HLN decidem apenas dentro das 4 células de (a); qualquer
+  horizonte fora dessas células, incluindo rep se não for célula, é só relatado e nunca decide. *Porquê:* uma única
+  unidade de decisão (horizonte dia, 4 células) evita multiplicar critérios e testes.
+- **(e) e (f) só no candidato:** aplicam-se apenas ao modelo candidato; para o v1, que é a referência, os valores
+  de (e) e (f) são relatados e nunca bloqueiam nada. *Porquê:* a calibração exige-se ao modelo que pode entrar no
+  produto; o v1 já está congelado e em produção.
