@@ -208,7 +208,7 @@ export default function SwimmerDefinicoesPage() {
       <LeaveTeamDialog open={leaving} onClose={() => setLeaving(false)} onConfirm={leaveTeam} />
 
       <ChangePasswordSection hasPassword={hasPassword} onPasswordSet={() => setHasPassword(true)} />
-      <MyDataSection />
+      <MyDataSection athlete />
       <DeleteAccountSection hasPassword={hasPassword} />
     </div>
   );

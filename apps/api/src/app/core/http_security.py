@@ -16,6 +16,7 @@ from .rate_limit import check_rate_limit
 
 _REQUEST_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
 _request_log = logging.getLogger("aquastats.request")
+_JOIN_CODE = re.compile(r"/auth/join/[^/]+")  # a team's join code is a credential: never in the logs
 
 # Re-export for existing imports
 from .client import client_ip  # noqa: F401
@@ -38,7 +39,7 @@ class RequestIdMiddleware(BaseHTTPMiddleware):
             # One line per request (no query string: it can carry tokens) -> latency/error metrics and alerts.
             _request_log.info(
                 "request",
-                extra={"fields": {"method": request.method, "path": request.url.path, "status": status,
+                extra={"fields": {"method": request.method, "path": _JOIN_CODE.sub("/auth/join/:code", request.url.path), "status": status,
                                   "ms": round((time.perf_counter() - started) * 1000, 1), "requestId": request_id}},
             )
 

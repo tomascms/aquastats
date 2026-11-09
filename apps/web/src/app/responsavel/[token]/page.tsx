@@ -7,34 +7,37 @@ import { AuthFrame } from "@/components/auth/auth-frame";
 import { useT, useTDynamic } from "@/i18n/provider";
 import { api, formatApiError, type ApiError } from "@/lib/api";
 
-type Consent = { name: string; status: "pending" | "granted" | "withdrawn" };
+type Consent = { name: string; status: "pending" | "granted" | "withdrawn"; token?: string };
 
 /** Opened from the email sent to a parent or guardian of an athlete under 13: authorise, refuse or withdraw. */
 export default function GuardianConsentPage() {
   const t = useT();
   const td = useTDynamic();
-  const { token } = useParams<{ token: string }>();
+  const { token: linkToken } = useParams<{ token: string }>();
+  // After authorising, the link from the email is used up: the API hands back the one that can withdraw.
+  const [token, setToken] = useState(linkToken);
   const [consent, setConsent] = useState<Consent | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    void api<Consent>(`/api/v1/auth/guardian/${encodeURIComponent(token)}`)
+    // The token goes in the body, never in the URL of a request (URLs end up in logs).
+    void api<Consent>("/api/v1/auth/guardian/view", { method: "POST", body: JSON.stringify({ token: linkToken }) })
       .then(setConsent)
       .catch((err) => setError(formatApiError(err as ApiError) || t("Este link já não é válido. Pede um novo ao atleta.")));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token]);
+  }, [linkToken]);
 
   async function decide(decision: "grant" | "withdraw") {
     setBusy(true);
     setError("");
     try {
-      setConsent(
-        await api<Consent>(`/api/v1/auth/guardian/${encodeURIComponent(token)}`, {
-          method: "POST",
-          body: JSON.stringify({ decision }),
-        }),
-      );
+      const next = await api<Consent>("/api/v1/auth/guardian/decide", {
+        method: "POST",
+        body: JSON.stringify({ token, decision }),
+      });
+      if (next.token) setToken(next.token);
+      setConsent(next);
     } catch (err) {
       setError(formatApiError(err as ApiError) || t("Não foi possível guardar a decisão."));
     } finally {

@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import psycopg
 import pytest
+from psycopg.types.json import Jsonb
 from sqlalchemy import text
 
 from app.domain import privacy
@@ -66,8 +67,8 @@ def test_signup_needs_terms_and_a_guardian_under_13(anonymous, admin_engine):
     done = client.post("/api/v1/auth/register", json={**body, "acceptTerms": True, "guardianEmail": "pai@p.test"}).json()
     assert done["guardianUrl"].startswith("/responsavel/")
     token = done["guardianUrl"].rsplit("/", 1)[1]
-    assert client.get(f"/api/v1/auth/guardian/{token}").json()["status"] == "pending"
-    assert client.post(f"/api/v1/auth/guardian/{token}", json={"decision": "grant"}).json()["status"] == "granted"
+    assert client.post("/api/v1/auth/guardian/view", json={"token": token}).json()["status"] == "pending"
+    assert client.post("/api/v1/auth/guardian/decide", json={"token": token, "decision": "grant"}).json()["status"] == "granted"
     with admin_engine.connect() as conn:
         row = conn.execute(text("select u.terms_version, c.guardian_email from users u join parental_consents c on c.user_id = u.id where u.email = :e"), {"e": email}).one()
     assert tuple(row) == (privacy.TERMS_VERSION, "pai@p.test")
@@ -85,10 +86,13 @@ def test_no_health_data_until_the_guardian_agrees_and_withdrawing_erases_it(worl
     hr = coach.post("/api/v1/hr/upload", json={"athleteId": athlete, "filename": "x.fit", "data": base64.b64encode(b"x").decode()}, headers=key())
     assert hr.status_code == 403
 
-    assert swimmer.post(f"/api/v1/auth/guardian/{token}", json={"decision": "grant"}).status_code == 200
+    granted = swimmer.post("/api/v1/auth/guardian/decide", json={"token": token, "decision": "grant"})
+    assert granted.status_code == 200
     assert swimmer.patch(f"/api/v1/athletes/{athlete}", json=wellness, headers=key()).status_code == 200
 
-    assert swimmer.post(f"/api/v1/auth/guardian/{token}", json={"decision": "withdraw"}).json()["status"] == "withdrawn"
+    manage = granted.json()["token"]  # the request link was used up; the page keeps the one to withdraw
+    assert swimmer.post("/api/v1/auth/guardian/decide", json={"token": token, "decision": "withdraw"}).status_code == 400
+    assert swimmer.post("/api/v1/auth/guardian/decide", json={"token": manage, "decision": "withdraw"}).json()["status"] == "withdrawn"
     with admin_engine.connect() as conn:
         extra = conn.execute(text("select extra from athletes where id = :a"), {"a": athlete}).scalar()
         hr_left = conn.execute(text("select count(*) from hr_sessions where athlete_id = :a"), {"a": athlete}).scalar()
@@ -142,3 +146,124 @@ def test_retention_warns_then_deletes_after_30_days(world, anonymous, monkeypatc
     with psycopg.connect(world.admin_url) as conn:
         assert conn.execute("select count(*) from users where id = %s", (old,)).fetchone()[0] == 0
         assert conn.execute("select count(*) from users where id = %s", (recent,)).fetchone()[0] == 1
+
+
+def _adult(world, team) -> None:
+    """Swimmer 0 of `team` becomes 20, with no guardian row and no health consent of their own."""
+    birth = date(date.today().year - 20, 1, 1)
+    with psycopg.connect(world.admin_url) as conn:
+        conn.execute("delete from parental_consents where user_id = %s", (team.swimmers[0],))
+        conn.execute("update users set health_consent_version = null, health_consent_at = null where id = %s", (team.swimmers[0],))
+        conn.execute("update profiles set date_of_birth = %s where user_id = %s", (birth, team.swimmers[0]))
+        conn.execute("update athletes set date_of_birth = %s where id = %s", (birth, team.athletes[0]))
+
+
+def test_adult_health_consent_is_explicit_and_revocable(world, api_engine, admin_engine, client_for, team):
+    _adult(world, team)
+    swimmer = client_for(api_engine, team.swimmers[0], "swimmer", team)
+    athlete = str(team.athletes[0])
+    wellness = {"wellness": [{"date": date.today().isoformat(), "sleepHours": 8, "rpe": 6}]}
+
+    me = swimmer.get("/api/v1/auth/me").json()
+    assert (me["consent"], me["healthConsent"]) == ("health_missing", False)
+    blocked = swimmer.patch(f"/api/v1/athletes/{athlete}", json=wellness, headers=key())
+    assert blocked.status_code == 403 and "autoriz" in blocked.json()["detail"]
+    with admin_engine.connect() as conn:  # what was there before is kept until they withdraw
+        assert conn.execute(text("select count(*) from hr_sessions where athlete_id = :a"), {"a": athlete}).scalar() == 1
+
+    assert swimmer.put("/api/v1/auth/health-consent", json={"grant": True}).status_code == 200
+    assert swimmer.get("/api/v1/auth/me").json()["healthConsent"] is True
+    assert swimmer.patch(f"/api/v1/athletes/{athlete}", json=wellness, headers=key()).status_code == 200
+
+    assert swimmer.put("/api/v1/auth/health-consent", json={"grant": False}).status_code == 200
+    with admin_engine.connect() as conn:
+        extra = conn.execute(text("select extra from athletes where id = :a"), {"a": athlete}).scalar()
+        hr_left = conn.execute(text("select count(*) from hr_sessions where athlete_id = :a"), {"a": athlete}).scalar()
+        actions = conn.execute(text("select action from audit_logs where user_id = :u"), {"u": team.swimmers[0]}).scalars().all()
+    assert "wellness" not in extra and hr_left == 0
+    assert {"consent.health.grant", "consent.health.withdraw"} <= set(actions)
+    me = swimmer.get("/api/v1/auth/me").json()
+    assert (me["consent"], me["healthConsent"]) == ("health_missing", False)
+
+
+def test_guardian_token_travels_in_the_body(world, anonymous):
+    token = _consent(world, world.a.swimmers[0], "granted")
+    assert anonymous.get(f"/api/v1/auth/guardian/{token}").status_code in (404, 405)
+    assert anonymous.post(f"/api/v1/auth/guardian/{token}", json={"decision": "withdraw"}).status_code in (404, 405)
+    assert anonymous.post("/api/v1/auth/guardian/view", json={"token": token}).json()["status"] == "granted"
+
+
+def _retention(client, dry: bool = False):
+    return client.post("/api/v1/auth/internal/retention" + ("?dry=1" if dry else ""), headers={"x-cron-key": "c" * 40}).json()
+
+
+def test_retention_deletes_club_athletes_3_years_after_last_activity(world, anonymous, monkeypatch, team):
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "cron_secret", "c" * 40)
+    idle, busy = uuid.uuid4(), team.athletes[2]  # busy: an old row, but times recorded today
+    with psycopg.connect(world.admin_url) as conn:
+        conn.execute("set session_replication_role = replica")  # keeps the old updated_at (no trigger)
+        conn.execute(
+            "insert into athletes (id, team_id, name, primary_stroke, is_placeholder, created_at, updated_at) "
+            "values (%s, %s, 'Sintético antigo', 'free', true, now() - interval '4 years', now() - interval '4 years')",
+            (idle, team.team),
+        )
+        conn.execute("update athletes set updated_at = now() - interval '4 years' where id = %s", (busy,))
+    assert _retention(anonymous)["athletesWarned"] >= 1
+    with psycopg.connect(world.admin_url) as conn:
+        notices = dict(conn.execute("select id, retention_notice_at is not null from athletes where id in (%s, %s)", (idle, busy)).fetchall())
+    assert notices == {idle: True, busy: False}
+    assert _retention(anonymous)["athletesDeleted"] == 0  # 30 days first
+    with psycopg.connect(world.admin_url) as conn:
+        conn.execute("set session_replication_role = replica")
+        conn.execute("update athletes set retention_notice_at = now() - interval '31 days', updated_at = now() - interval '31 days' where id = %s", (idle,))
+    assert _retention(anonymous)["athletesDeleted"] >= 1
+    with psycopg.connect(world.admin_url) as conn:
+        left = {row[0] for row in conn.execute("select id from athletes where id in (%s, %s)", (idle, busy)).fetchall()}
+    assert left == {busy}
+
+
+def test_retention_cleans_technical_data_after_30_days(world, anonymous, monkeypatch, team):
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "cron_secret", "c" * 40)
+    uid = team.coach
+    old = datetime.now(timezone.utc) - timedelta(days=40)
+    with psycopg.connect(world.admin_url) as conn:
+        conn.execute("insert into refresh_tokens (user_id, token_hash, family_id, expires_at) values (%s, %s, %s, %s)", (uid, uuid.uuid4().hex, uuid.uuid4(), old))
+        conn.execute("insert into password_reset_tokens (user_id, token_hash, expires_at) values (%s, %s, %s)", (uid, uuid.uuid4().hex, old))
+        conn.execute("insert into email_verification_tokens (user_id, token_hash, expires_at) values (%s, %s, %s)", (uid, uuid.uuid4().hex, old))
+        conn.execute("insert into idempotency_keys (key, operation, user_id, request_hash, status, expires_at) values (%s, 'test', %s, 'h', 'completed', %s)", (uuid.uuid4().hex, uid, old))
+        conn.execute("insert into audit_logs (organization_id, user_id, action, resource_type, ip_address, created_at) values (%s, %s, 'test.old', 'team', '203.0.113.9', %s)", (team.org, uid, old))
+        conn.execute("insert into audit_logs (organization_id, user_id, action, resource_type, ip_address) values (%s, %s, 'test.new', 'team', '203.0.113.10')", (team.org, uid))
+    assert _retention(anonymous, dry=True)["technical"]["refreshTokens"] >= 1
+    with psycopg.connect(world.admin_url) as conn:  # the dry run wrote nothing
+        assert conn.execute("select count(*) from refresh_tokens where user_id = %s and expires_at < now() - interval '30 days'", (uid,)).fetchone()[0] == 1
+    tech = _retention(anonymous)["technical"]
+    assert min(tech["refreshTokens"], tech["resetTokens"], tech["emailTokens"], tech["idempotencyKeys"], tech["auditIpsCleared"]) >= 1
+    with psycopg.connect(world.admin_url) as conn:
+        for table in ("refresh_tokens", "password_reset_tokens", "email_verification_tokens", "idempotency_keys"):
+            assert conn.execute(f"select count(*) from {table} where user_id = %s and expires_at < now() - interval '30 days'", (uid,)).fetchone()[0] == 0
+            assert conn.execute(f"select count(*) from {table} where user_id = %s", (uid,)).fetchone()[0] >= 1  # live ones stay
+        ips = dict(conn.execute("select action, host(ip_address) from audit_logs where user_id = %s and action like 'test.%%'", (uid,)).fetchall())
+    assert ips["test.old"] is None and ips["test.new"] == "203.0.113.10"
+
+
+def test_api_role_cannot_delete_audit_logs(world, api_engine):
+    with api_engine.connect() as api:
+        with pytest.raises(Exception) as err, api.begin():
+            api.execute(text("delete from audit_logs"))
+        assert "permission denied" in str(err.value)
+
+
+def test_export_includes_former_team_history_and_predictions(world, api_engine, client_for, team):
+    former = uuid.uuid4()
+    with psycopg.connect(world.admin_url) as conn:  # the athlete row left behind in a team they left
+        conn.execute(
+            "insert into athletes (id, team_id, name, primary_stroke, is_placeholder, extra, deleted_at) values (%s, %s, 'Antes', 'free', true, %s, now())",
+            (former, team.team, Jsonb({"formerUserId": str(team.swimmers[0])})),
+        )
+    data = client_for(api_engine, team.swimmers[0], "swimmer", team).get("/api/v1/auth/export").json()
+    assert {str(team.athletes[0]), str(former)} <= {a["id"] for a in data["athletes"]}
+    assert data["predictions"] and all(p["athlete_id"] == str(team.athletes[0]) for p in data["predictions"])

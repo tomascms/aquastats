@@ -2008,5 +2008,14 @@ export const en = {
   "Falta a autorização do responsável parental. Até lá, a Aquastats não guarda sono, RPE, recuperação nem frequência cardíaca.": "A parent or guardian has not consented yet. Until then, Aquastats stores no sleep, RPE, recovery or heart rate.",
   "Decisão inválida.": "Invalid decision.",
   "Esta conta não precisa de autorização parental.": "This account does not need parental consent.",
+  "Autorizo o registo do meu sono, RPE, recuperação e frequência cardíaca, visíveis pelos treinadores da minha equipa. Posso retirar a qualquer momento: os dados são apagados.": "I allow my sleep, RPE, recovery and heart rate to be recorded, visible to my team's coaches. I can withdraw at any time: the data is deleted.",
+  "Autorização retirada. Apagámos o sono, RPE, recuperação e frequência cardíaca guardados.": "Consent withdrawn. We deleted the stored sleep, RPE, recovery and heart rate.",
+  "Não foi possível guardar a autorização.": "Could not save your consent.",
+  "Indica a tua data de nascimento no perfil. Até lá, não guardamos sono, RPE, recuperação nem frequência cardíaca.": "Add your birth date to your profile. Until then, we store no sleep, RPE, recovery or heart rate.",
+  "Retirar apaga já o sono, RPE, recuperação e frequência cardíaca guardados. Não dá para desfazer.": "Withdrawing deletes the stored sleep, RPE, recovery and heart rate right away. This cannot be undone.",
+  "Retirar e apagar": "Withdraw and delete",
+  "Falta a data de nascimento do atleta. Até lá, a Aquastats não guarda sono, RPE, recuperação nem frequência cardíaca.": "The athlete's birth date is missing. Until then, Aquastats stores no sleep, RPE, recovery or heart rate.",
+  "O atleta ainda não autorizou o registo de sono, RPE, recuperação e frequência cardíaca. Pode fazê-lo nas definições da conta.": "The athlete has not yet allowed sleep, RPE, recovery and heart rate to be recorded. They can do so in their account settings.",
+  "Só a partir dos 13 anos e com a data de nascimento indicada; abaixo disso, autoriza o responsável parental.": "Only from 13 and with a birth date given; below that, a parent or guardian consents.",
   // @@APPEND@@
 } as const;

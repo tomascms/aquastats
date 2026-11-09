@@ -140,6 +140,23 @@ para parar o desafiante.
 A migração 017 (RGPD) tem de ser aplicada **antes** do deploy da API que a usa: o modelo `User` lê
 `terms_version`, `terms_accepted_at` e `inactivity_notice_at`, e sem essas colunas qualquer login falha.
 
+### Migração 018 — PASSO DO DONO (não executado)
+
+`apps/api/db/migrations/018_privacy_rls.sql` só foi testada em Postgres local. Com "autorizo" do dono:
+
+1. Seguir os passos 1–4 acima com a 018 na produção (`br-broad-bread-b1xob6r8`), **antes** do deploy da API:
+   o modelo `User` lê `health_consent_version`/`health_consent_at` e o `Athlete` lê `retention_notice_at`; sem
+   essas colunas o login e as fichas falham.
+2. Verificar no catálogo: as três colunas novas; `has_table_privilege('aquastats_api', 'audit_logs', 'DELETE')`
+   = false; `has_column_privilege('aquastats_auth', 'audit_logs', 'ip_address', 'UPDATE')` = true.
+3. Depois, deploy da API e do site (a página do responsável passa a usar `POST /auth/guardian/view|decide`).
+4. No site: `/api/v1/auth/me` traz `healthConsent`; um nadador ≥ 13 vê a caixa de autorização nas definições,
+   marca-a e regista bem-estar; desmarca → "Retirar e apagar".
+
+Efeito para quem já usa: atletas com conta e ≥ 13 anos deixam de poder registar sono/RPE/recuperação/FC até
+marcarem a caixa (o que já existe não é apagado); atletas sem data de nascimento conhecida ficam bloqueados até
+ela ser indicada.
+
 ## Retenção (contas inativas há 3 anos)
 
 `POST /api/v1/auth/internal/retention` avisa por email as contas a 30 dias de fazer 3 anos sem uso e apaga, pelo
@@ -156,7 +173,9 @@ gcloud scheduler jobs create http aquastats-retencao --location europe-west3 --p
   --uri "https://<URL do Cloud Run>/api/v1/auth/internal/retention" \
   --headers "x-cron-key=<segredo>,x-edge-auth=<EDGE_AUTH_TOKEN>,Origin=https://aquastats.net"
 # Ensaio sem efeitos: o mesmo pedido com ?dry=1 devolve as contas que avisaria/apagaria (ids) e não grava nada
-# Correr já, e ver o resultado ({"reactivated", "warned", "deleted", "skipped"}) nos logs
+# Correr já, e ver o resultado ({"reactivated", "warned", "deleted", "skipped", "athletesWarned",
+# "athletesDeleted", "technical": {...}}) nos logs. Também avisa o dono da equipa e apaga atletas sem conta
+# 3 anos inativos, e limpa tokens expirados e IPs do registo de atividade com mais de 30 dias.
 gcloud scheduler jobs run aquastats-retencao --location europe-west3 --project gen-lang-client-0997549665
 ```
 

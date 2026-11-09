@@ -369,6 +369,8 @@ def register(body: dict, request: Request, response: Response, session: Session 
             return payload
     privacy.accept_terms(user)
     guardian_link = privacy.declare_birth(session, user, birth, guardian)
+    if body.get("healthConsent") is True and not privacy.needs_guardian(birth):
+        privacy.set_health_consent(session, user, True)
     confirm = _send_signup_confirmation(session, user)
     if confirm:
         payload["confirmUrl"] = confirm
@@ -521,7 +523,12 @@ def _swimmer_basics(session: Session, user: User, body: dict) -> str | None:
     birth, guardian = _terms_and_birth(checked, user.email, birth_required=needs_birth)
     if not user.terms_accepted_at:
         privacy.accept_terms(user)
-    return privacy.declare_birth(session, user, birth, guardian) if needs_birth else None
+    if not needs_birth:
+        return None
+    link = privacy.declare_birth(session, user, birth, guardian)
+    if body.get("healthConsent") is True and not privacy.needs_guardian(birth):
+        privacy.set_health_consent(session, user, True)
+    return link
 
 
 @router.get("/join/{code}")
@@ -707,10 +714,11 @@ def me(request: Request, session: Session = Depends(get_auth_session)):
         # Same rule as _swimmer_basics: a birth date is asked once, before joining a team.
         "needsBirthDate": not (profile and profile.date_of_birth) and not session.get(privacy.ParentalConsent, user.id),
         "birthDate": (athlete.date_of_birth if athlete else None) or (profile.date_of_birth if profile else None),
-        # "not_required", "missing", "pending", "granted" or "withdrawn" (parental consent for health data).
+        # "not_required", "missing", "pending", "granted", "withdrawn" or "health_missing" (health data).
         "consent": privacy.consent_state(
-            session, user.id, (athlete.date_of_birth if athlete else None) or (profile.date_of_birth if profile else None)
+            session, user.id, (athlete.date_of_birth if athlete else None) or (profile.date_of_birth if profile else None), user
         ),
+        "healthConsent": bool(user.health_consent_at),
     }
 
 
@@ -731,14 +739,29 @@ def ask_guardian(body: dict, request: Request, session: Session = Depends(get_au
     return {"ok": True, "status": "pending", **({"guardianUrl": link} if link else {})}
 
 
-@router.get("/guardian/{token}")
-def guardian_view(token: str, session: Session = Depends(get_auth_session)):
-    return privacy.guardian_view(session, clean_text(token, 600))
+# The guardian's token travels in the body, never in the path (paths end up in logs).
+@router.post("/guardian/view")
+def guardian_view(body: dict, session: Session = Depends(get_auth_session)):
+    return privacy.guardian_view(session, clean_text(str(body.get("token") or ""), 600))
 
 
-@router.post("/guardian/{token}")
-def guardian_decide(token: str, body: dict, session: Session = Depends(get_auth_session)):
-    return privacy.guardian_decide(session, clean_text(token, 600), str(body.get("decision") or ""))
+@router.post("/guardian/decide")
+def guardian_decide(body: dict, session: Session = Depends(get_auth_session)):
+    token = clean_text(str(body.get("token") or ""), 600)
+    return privacy.guardian_decide(session, token, str(body.get("decision") or ""))
+
+
+@router.put("/health-consent")
+def health_consent(body: dict, request: Request, session: Session = Depends(get_auth_session)):
+    """From 13: the athlete authorises (or withdraws) their own health data. Withdrawing deletes it."""
+    payload = current_user_payload(request)
+    user = session.get(User, payload["sub"])
+    if not user or not user.is_active or user.deleted_at or not token_is_current(payload, user):
+        raise HTTPException(status_code=401, detail="Sessão inválida.")
+    grant = body.get("grant") is True
+    if grant and privacy.consent_state(session, user.id, None, user) not in {"health_missing", "granted"}:
+        raise HTTPException(status_code=409, detail="Só a partir dos 13 anos e com a data de nascimento indicada; abaixo disso, autoriza o responsável parental.")
+    return {"ok": True, "status": privacy.set_health_consent(session, user, grant)}
 
 
 @router.get("/export")
