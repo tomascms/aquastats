@@ -1,0 +1,66 @@
+{
+ "schemaVersion": 1,
+ "schema": {
+  "reps": [
+   "id",
+   "data",
+   "atleta",
+   "sexo",
+   "escal\u00e3o",
+   "grupo",
+   "dist\u00e2ncia",
+   "estilo",
+   "piscina",
+   "intensidade",
+   "timeS",
+   "verdade",
+   "capacidade",
+   "carga7dM",
+   "historicoGrupo",
+   "semanasHistorico",
+   "deviaFazer",
+   "plausible",
+   "limpa"
+  ],
+  "pred": [
+   "rep",
+   "preditor",
+   "horizonte",
+   "mean",
+   "lo",
+   "hi",
+   "sd",
+   "df",
+   "factors"
+  ]
+ },
+ "date": "2026-11-09T23:45:54.972Z",
+ "commit": "e808bcd28454b514b8b5ca55cc736bc61cf69ca3",
+ "dirty": true,
+ "generator": "5.0",
+ "generatorSha256": "a44a24744d5c6f6c403db1782015958c3ee23aabc824c44c41f7cf0c47aa3d06",
+ "seedSet": "tune",
+ "seeds": [
+  7001
+ ],
+ "node": "v24.22.2",
+ "args": [
+  "--ml",
+  "--seeds",
+  "tune",
+  "--out",
+  "../../.local/ml/"
+ ],
+ "save": "export-ml-tune",
+ "cells": [
+  "arranque"
+ ],
+ "horizons": [
+  "pr\u00f3xima rep",
+  "dia"
+ ],
+ "files": [
+  "arranque_7001_reps.csv",
+  "arranque_7001_pred.csv"
+ ]
+}
