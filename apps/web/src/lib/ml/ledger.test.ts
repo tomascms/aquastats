@@ -119,6 +119,7 @@ describe("health alerts (what would justify reverting the shown model)", () => {
     assert.ok(alerts.some((alert) => alert.kind === "drift"));
   });
   it("an alert needs two windows in a row", () => {
+    // make() gives every rep its own workout: 80 sessions per 4-week window, well above HEALTH.minSessions.
     const biasOnlyLastWeek = make(12, 20, (w, i) => (w === 11 ? { errorPct: 6, inside: true } : healthy(w, i)));
     const biasLastTwoWeeks = make(12, 20, (w, i) => (w >= 10 ? { errorPct: 6, inside: true } : healthy(w, i)));
     assert.ok(healthAlerts(biasOnlyLastWeek, 0.8).some((alert) => alert.kind === "bias"), "one window alone would alert");
@@ -134,6 +135,24 @@ describe("health alerts (what would justify reverting the shown model)", () => {
       return { id: `${i}`, athleteId: "a", model: "estado", modelKey: "estado@1.0.1", date: week(0, i), repKey: `${workout}|b|a|${i}`, meanS: 30, loS: 29, hiS: 31, sdS: 0.8, actualS: 30, errorPct, inside: true, crpsPct: null, logId: `${i}` };
     });
     assert.ok(!healthAlerts(reps, 0.8).some((alert) => alert.kind === "bias"));
+  });
+
+  const sessions = (count: number, errorOf: (session: number) => number) =>
+    Array.from({ length: 60 }, (_, i): Outcome => {
+      const session = i % count;
+      return { id: `${i}`, athleteId: "a", model: "estado", modelKey: "estado@1.0.1", date: week(0, i), repKey: `w${session}|b|a|${i}`, meanS: 30, loS: 29, hiS: 31, sdS: 0.8, actualS: 30, errorPct: errorOf(session), inside: true, crpsPct: null, logId: `${i}` };
+    });
+  const biasOf = (list: Outcome[]) => healthAlerts(list, 0.8).find((alert) => alert.kind === "bias");
+
+  it("one or two sessions, however consistent, never make a bias alert", () => {
+    assert.equal(biasOf(sessions(1, () => 2)), undefined);
+    assert.equal(biasOf(sessions(2, () => 2)), undefined);
+  });
+
+  it("flags a bias that holds over enough sessions, counting sessions", () => {
+    const alert = biasOf(sessions(10, (session) => 2 + (session % 3) * 0.1));
+    assert.ok(alert && alert.kind === "bias");
+    assert.equal(alert.n, 10);
   });
 });
 

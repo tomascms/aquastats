@@ -55,7 +55,7 @@ Indicadores, por chave `model@version`:
    (`estado`) ou ~68 % (`atual`). Com poucos tempos as barras semanais oscilam; olhar para 4 semanas.
 2. **Alertas** (só com ≥ 50 reps registadas nas últimas 4 semanas):
    - cobertura a mais de 12 pp do objetivo;
-   - viés: erro médio com sinal acima de 1 % e |z| > 3, com o z contado por treino (média por sessão), não por rep
+   - viés: erro médio com sinal acima de 1 % e |z| > 3, com o z contado por treino (média por sessão), não por rep, e só com ≥ 8 treinos
      (estimativas sistematicamente lentas ou rápidas);
    - deriva: erro das últimas 4 semanas mais de 0,5 pp acima das 8 anteriores.
 3. **Falhas recentes e porquê** — se a causa mais frequente for "Tempo com ar de erro de digitação",

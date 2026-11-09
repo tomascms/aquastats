@@ -275,7 +275,7 @@ export type HealthAlert =
   | { kind: "drift"; recentPct: number; beforePct: number };
 
 /** Thresholds fixed before any real data (monitoring plan). */
-export const HEALTH = { minReps: 50, recentWeeks: 4, baselineWeeks: 8, coverageGap: 0.12, biasPct: 1, biasZ: 3, driftPp: 0.5 } as const;
+export const HEALTH = { minReps: 50, recentWeeks: 4, baselineWeeks: 8, coverageGap: 0.12, biasPct: 1, biasZ: 3, minSessions: 8, driftPp: 0.5 } as const;
 
 /**
  * What would justify reverting the shown model: over the last weeks with data, the interval misses
@@ -294,7 +294,8 @@ export function healthAlerts(outcomes: Outcome[], nominal: number): HealthAlert[
     const coverage = intervals.filter((item) => item.inside).length / intervals.length;
     if (Math.abs(coverage - nominal) > HEALTH.coverageGap) alerts.push({ kind: "coverage", coverage, nominal, n: intervals.length });
   }
-  // Reps of one workout share its conditions: the z counts sessions (mean error per workout), not reps.
+  // Reps of one workout share its conditions: the z counts sessions (mean error per workout), not reps,
+  // and says nothing below HEALTH.minSessions. Identical session means (sd 0) count as an infinite z.
   const bySession = new Map<string, number[]>();
   for (const item of recent) {
     const session = item.repKey.split("|")[0];
@@ -303,7 +304,8 @@ export function healthAlerts(outcomes: Outcome[], nominal: number): HealthAlert[
   const sessions = [...bySession.values()].map((list) => mean(list));
   const bias = mean(sessions);
   const sd = Math.sqrt(sessions.reduce((sum, value) => sum + (value - bias) ** 2, 0) / Math.max(1, sessions.length - 1));
-  if (Math.abs(bias) > HEALTH.biasPct && Math.abs(bias) / (sd / Math.sqrt(sessions.length)) > HEALTH.biasZ) alerts.push({ kind: "bias", biasPct: bias, n: recent.length });
+  const z = Math.abs(bias) / (Math.max(sd, Number.EPSILON) / Math.sqrt(sessions.length));
+  if (sessions.length >= HEALTH.minSessions && Math.abs(bias) > HEALTH.biasPct && z > HEALTH.biasZ) alerts.push({ kind: "bias", biasPct: bias, n: sessions.length });
   const before = outcomes.filter((item) => baselineWeeks.has(weekStartMonday(item.date)));
   if (before.length >= HEALTH.minReps) {
     const recentPct = mean(recent.map((item) => Math.abs(item.errorPct)));
