@@ -11,7 +11,9 @@ def _confirm_lines(runs_path: Path) -> list[dict]:
     if not runs_path.exists():
         return []
     rows = (json.loads(x) for x in runs_path.read_text(encoding="utf-8").splitlines() if x.strip())
-    return [r for r in rows if r.get("seedSet") == "v2confirm"]  # mesmo valor que o exportador TS (export-synthetic.ts)
+    conf = set(SEED_SETS["confirm"])
+    # seedSet igual ao do exportador TS (export-synthetic.ts); a pertença por `seeds` é defesa em profundidade
+    return [r for r in rows if r.get("seedSet") == "v2confirm" or conf & set(r.get("seeds", []))]
 
 
 def _check_confirm(runs_path: Path) -> None:
@@ -38,3 +40,10 @@ def resolve(name: str, runs_path: Path = DEFAULT_RUNS) -> list[int]:
     if set(seeds) & set(SEED_SETS["confirm"]):
         _check_confirm(runs_path)
     return seeds
+
+
+def seed_set_name(seeds: list[int], spec: str) -> str:
+    """Nome canónico para o registo: `confirm` se tocar 8001-8015; nome do conjunto se for igual; senão o spec."""
+    if set(seeds) & set(SEED_SETS["confirm"]):
+        return "confirm"
+    return next((n for n, r in SEED_SETS.items() if seeds == list(r)), spec)

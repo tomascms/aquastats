@@ -26,7 +26,7 @@ def test_benchmark_logs_even_on_failure(tmp_path):
     with pytest.raises(FileNotFoundError):
         benchmark.main(["--seeds", "dev"], runs, tmp_path, tmp_path / "nao-existe")
     last = json.loads(runs.read_text(encoding="utf-8").splitlines()[-1])
-    assert last["status"] == "aborted" and last["decision"] == "abortada" and last["seedSet"] == "v2dev"
+    assert last["status"] == "aborted" and "decision" not in last and last["seedSet"] == "v2dev"
 
 
 def test_datasheet_failure_is_logged(tmp_path, monkeypatch):
@@ -35,3 +35,13 @@ def test_datasheet_failure_is_logged(tmp_path, monkeypatch):
     with pytest.raises(ValueError):
         benchmark.main(["--seeds", "dev"], runs, tmp_path, FIX)
     assert json.loads(runs.read_text(encoding="utf-8").splitlines()[-1])["status"] == "aborted"
+
+
+def test_confirm_once_through_range_specs(tmp_path):
+    runs = tmp_path / "runs.jsonl"
+    runs.write_text(json.dumps({"seedSet": "v2confirm", "seeds": [8001], "save": "export-ml-confirm"}) + chr(10), encoding="utf-8")
+    with pytest.raises(ValueError, match="não exportadas"):  # passa a guarda; falha depois, nos dados
+        benchmark.main(["--seeds", "8001-8015"], runs, tmp_path, FIX)
+    assert json.loads(runs.read_text(encoding="utf-8").splitlines()[1])["seedSet"] == "v2confirm"
+    with pytest.raises(ValueError, match="uso único"):
+        benchmark.main(["--seeds", "8001"], runs, tmp_path, FIX)

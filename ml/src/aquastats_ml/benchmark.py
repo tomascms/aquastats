@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from . import data, runlog
-from .seeds import DEFAULT_RUNS, resolve
+from .seeds import DEFAULT_RUNS, resolve, seed_set_name
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -26,15 +26,16 @@ def main(argv: list[str] | None = None, runs_path: Path = DEFAULT_RUNS, results_
     ap.add_argument("--save", default="")
     a = ap.parse_args(argv)
     seeds = resolve(a.seeds, runs_path)
+    name = seed_set_name(seeds, a.seeds)
     save = a.save or f"py-{a.seeds}"
     base = {"experiment": a.experiment, "hypothesis": a.experiment}
     sha = "unknown"
-    runlog.append(runlog.record(a.seeds, seeds, save, sha, **base), runs_path)  # o pré-registo conta como uso
+    runlog.append(runlog.record(name, seeds, save, sha, **base), runs_path)  # o pré-registo conta como uso
     try:
         sha = data.datasheet_sha()
         result = run(seeds, export_dir)
     except Exception as e:
-        runlog.append(runlog.record(a.seeds, seeds, save, sha, **base, status="aborted", decision="abortada",
+        runlog.append(runlog.record(name, seeds, save, sha, **base, status="aborted",
                                     reason=f"{type(e).__name__}: {e}"[:300]), runs_path)
         raise
     results_dir.mkdir(parents=True, exist_ok=True)
