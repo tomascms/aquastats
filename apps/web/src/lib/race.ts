@@ -1,6 +1,6 @@
 import { tx, type MessageKey } from "@/i18n";
 import { COURSE_LABEL, DAY_PART_LABEL, STROKE_LABEL } from "./labels";
-import type { DayPart, PoolCourse, RaceLap, RaceSession, Stroke } from "./types";
+import type { PoolCourse, RaceLap, RaceSession, Stroke } from "./types";
 
 export const RACE_DISTANCES = [25, 50, 100, 200, 400, 800, 1500] as const;
 
@@ -505,12 +505,6 @@ export function whatIfLaps(view: RaceView, improvePct: number, strategy: WhatIfS
   });
 }
 
-export function csvEscape(value: string | number): string {
-  const text = String(value ?? "");
-  if (/[;"\n]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
-  return text;
-}
-
 export function downloadText(filename: string, content: string, type = "text/csv;charset=utf-8") {
   const blob = new Blob([content], { type });
   const url = URL.createObjectURL(blob);
@@ -519,63 +513,4 @@ export function downloadText(filename: string, content: string, type = "text/csv
   link.download = filename;
   link.click();
   URL.revokeObjectURL(url);
-}
-
-export function exportRacesCsv(sessions: RaceSession[], athleteName: (id: string) => string): void {
-  const header = [
-    tx("Atleta"),
-    tx("Data"),
-    tx("Torneio"),
-    tx("Prova"),
-    tx("Estilo"),
-    tx("Piscina"),
-    tx("Sessão"),
-    tx("Tempo total"),
-    tx("SR médio"),
-    tx("V média"),
-    tx("Reacção"),
-    tx("Voo"),
-  ];
-  const rows = sessions.map((session) => {
-    const view = analyzeRace(session);
-    return [
-      athleteName(session.athleteId),
-      session.date,
-      session.tournament,
-      session.distanceM,
-      STROKE_LABEL[session.stroke],
-      COURSE_LABEL[session.course],
-      DAY_PART_LABEL[session.dayPart],
-      formatRaceClock(view.totalTime),
-      view.avgSr.toFixed(1),
-      view.avgVelocity.toFixed(3),
-      session.reactionS,
-      session.flightS,
-    ];
-  });
-  const summary = [header, ...rows].map((line) => line.map(csvEscape).join(";")).join("\n");
-  const lapSheets = sessions.map((session) => {
-    const view = analyzeRace(session);
-    const title = `${athleteName(session.athleteId)}_${session.date}_${session.distanceM}`;
-    const lapHeader = ["#", "UW", "UWD", "Sec15", "Sec10", "Sec25", "Sec50", "SR", "SR1", "SR2", "SC", tx("T.Nado"), tx("T.Volta"), "V", "DPS"];
-    const lapRows = view.laps.map((lap) => [
-      lap.n,
-      lap.uw,
-      lap.uwd,
-      lap.sec15,
-      lap.sec10,
-      lap.sec25,
-      lap.sec50,
-      lap.sr,
-      lap.sr1,
-      lap.sr2,
-      lap.sc,
-      lap.swimTime.toFixed(2),
-      lap.lapTime.toFixed(2),
-      lap.velocity.toFixed(3),
-      lap.dps.toFixed(2),
-    ]);
-    return [`# ${title}`, lapHeader.join(";"), ...lapRows.map((line) => line.map(csvEscape).join(";"))].join("\n");
-  });
-  downloadText(`${tx("provas")}-${new Date().toISOString().slice(0, 10)}.csv`, [summary, "", ...lapSheets].join("\n\n"));
 }

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChangePasswordSection } from "@/components/settings/change-password";
 import { DeleteAccountSection } from "@/components/settings/delete-account";
+import { TeamExportSection } from "@/components/settings/team-export";
 import { MyDataSection } from "@/components/settings/my-data";
 import { api } from "@/lib/api";
 import { actions, useAppState } from "@/lib/store";
@@ -100,6 +101,7 @@ export default function DefinicoesPage() {
       </section>
 
       <ChangePasswordSection hasPassword={hasPassword} onPasswordSet={() => setHasPassword(true)} />
+      <TeamExportSection />
       <MyDataSection />
       <DeleteAccountSection hasPassword={hasPassword} />
     </div>
