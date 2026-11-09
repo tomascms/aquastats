@@ -7,7 +7,7 @@ import { checkCausality, dayNumber, HORIZONS, isPlanned, teamData, type TeamData
 import { runStateModel } from "./forecaster";
 import { ledgerItems, promotionReport, reconcile, reconstructedOutcomes, trackRecord, type LedgerEntry, type Outcome } from "./ledger";
 import { weeklyReport } from "./monitoring";
-import { appTeam, legacyPredictions, statePredictions } from "./production";
+import { appTeam, legacyPredictions, MODELS, statePredictions } from "./production";
 import { PREDICTORS } from "./registry";
 import { DEFAULT_OPTIONS, IX } from "./state-model";
 import { DEFAULT_VARIANT, generateDataset } from "./synthetic";
@@ -154,6 +154,7 @@ describe("champion / challenger on real data", () => {
     id: `${model}${key}`,
     athleteId: "a",
     model,
+    modelKey: `${model}@${MODELS[model as keyof typeof MODELS].version}`,
     date: new Date(Date.UTC(2026, 0, 5 + week * 7)).toISOString().slice(0, 10),
     repKey: `k${key}`,
     meanS: 30 * (1 + error),

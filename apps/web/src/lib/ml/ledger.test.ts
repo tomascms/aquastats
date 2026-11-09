@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { flushQueuedPredictions, healthAlerts, recordOrQueue, type LedgerItem, type Outcome } from "./ledger";
+import { MODELS } from "./production";
+import { flushQueuedPredictions, healthAlerts, ledgerReport, persistentAlerts, promotionReport, recordOrQueue, type LedgerEntry, type LedgerItem, type Outcome } from "./ledger";
+import type { TimeLog } from "../types";
 
 const item: LedgerItem = {
   athleteId: "a",
@@ -89,7 +91,7 @@ describe("health alerts (what would justify reverting the shown model)", () => {
     for (let w = 0; w < weeks; w += 1) {
       for (let i = 0; i < perWeek; i += 1) {
         const { errorPct, inside } = at(w, i);
-        out.push({ id: `${w}-${i}`, athleteId: "a", model: "estado", date: week(w, i), repKey: `${w}-${i}`, meanS: 30, loS: 29, hiS: 31, sdS: 0.8, actualS: 30, errorPct, inside, crpsPct: null, logId: `${w}-${i}` });
+        out.push({ id: `${w}-${i}`, athleteId: "a", model: "estado", modelKey: "estado@1.0.1", date: week(w, i), repKey: `${w}-${i}`, meanS: 30, loS: 29, hiS: 31, sdS: 0.8, actualS: 30, errorPct, inside, crpsPct: null, logId: `${w}-${i}` });
       }
     }
     return out;
@@ -115,5 +117,43 @@ describe("health alerts (what would justify reverting the shown model)", () => {
   it("flags an error that grew against the weeks before", () => {
     const alerts = healthAlerts(make(12, 20, (w, i) => (w >= 8 ? { errorPct: (i % 2 ? 1 : -1) * 2.2, inside: i % 5 !== 0 } : healthy(w, i))), 0.8);
     assert.ok(alerts.some((alert) => alert.kind === "drift"));
+  });
+  it("an alert needs two windows in a row", () => {
+    const biasOnlyLastWeek = make(12, 20, (w, i) => (w === 11 ? { errorPct: 6, inside: true } : healthy(w, i)));
+    const biasLastTwoWeeks = make(12, 20, (w, i) => (w >= 10 ? { errorPct: 6, inside: true } : healthy(w, i)));
+    assert.ok(healthAlerts(biasOnlyLastWeek, 0.8).some((alert) => alert.kind === "bias"), "one window alone would alert");
+    assert.deepEqual(persistentAlerts(biasOnlyLastWeek, 0.8), []);
+    assert.equal(persistentAlerts(biasLastTwoWeeks, 0.8)[0].kind, "bias");
+  });
+
+  it("bias significance counts sessions, not reps", () => {
+    // 60 reps in 2 workouts, both slow but by very different amounts: 2 sessions are no evidence.
+    const reps: Outcome[] = Array.from({ length: 60 }, (_, i) => {
+      const workout = i < 30 ? "w1" : "w2";
+      const errorPct = (i < 30 ? 4 : 0.5) + (i % 3) * 0.1;
+      return { id: `${i}`, athleteId: "a", model: "estado", modelKey: "estado@1.0.1", date: week(0, i), repKey: `${workout}|b|a|${i}`, meanS: 30, loS: 29, hiS: 31, sdS: 0.8, actualS: 30, errorPct, inside: true, crpsPct: null, logId: `${i}` };
+    });
+    assert.ok(!healthAlerts(reps, 0.8).some((alert) => alert.kind === "bias"));
+  });
+});
+
+describe("ledger report by model@version", () => {
+  const logs: TimeLog[] = Array.from({ length: 5 }, (_, i) => ({ id: `l${i}`, workoutId: "w", blockId: "b", athleteId: "a", repNumber: i + 1, mm: 0, ss: 30, cc: 0, splits: [], stroke: "", pending: false, recordedAt: "" }));
+  const entries = (model: string, modelVersion: string): LedgerEntry[] =>
+    logs.map((log, i) => ({ ...item, id: `${model}${modelVersion}${i}`, workoutId: "w", blockId: "b", repNumber: log.repNumber, model, modelVersion, role: "challenger", horizon: "day", predictedAt: "" }));
+
+  it("keeps model versions apart", () => {
+    const r = ledgerReport([...entries("estado", "1.0.1"), ...entries("estado", "2.0")], logs);
+    assert.deepEqual(r.map((x) => x.modelKey).sort(), ["estado@1.0.1", "estado@2.0"]);
+    assert.ok(r.every((x) => x.record.n === 5 && x.nominal === 0.8));
+  });
+
+  it("promotion pairs only the same version", () => {
+    const outcome = (modelKey: string, k: number): Outcome => ({ id: `${modelKey}${k}`, athleteId: "a", model: modelKey.split("@")[0], modelKey, date: "2026-01-05", repKey: `k${k}`, meanS: 30, loS: 29, hiS: 31, sdS: 0.5, actualS: 30, errorPct: 1, inside: true, crpsPct: null, logId: `l${k}` });
+    const champion = `${MODELS.atual.id}@${MODELS.atual.version}`;
+    const outcomes = Array.from({ length: 10 }, (_, k) => [outcome(champion, k), outcome("estado@2.0", k)]).flat();
+    assert.equal(promotionReport(outcomes, "atual", "estado").paired, 0);
+    outcomes.push(outcome(`estado@${MODELS.estado.version}`, 0));
+    assert.equal(promotionReport(outcomes, "atual", "estado").paired, 1);
   });
 });

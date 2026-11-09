@@ -315,6 +315,7 @@ export function abnormalDays(list: ExplainedRep[]): string[] {
         id: rep.row.log.id,
         athleteId: "a",
         model: "atual",
+        modelKey: "atual@1",
         date: rep.row.date,
         repKey: rep.row.log.id,
         meanS: rep.expectedS,

@@ -148,6 +148,8 @@ export type Outcome = {
   id: string;
   athleteId: string;
   model: string;
+  /** model@version: versions of one model are judged apart. */
+  modelKey: string;
   date: string;
   repKey: string;
   meanS: number;
@@ -161,6 +163,8 @@ export type Outcome = {
   crpsPct: number | null;
   logId: string;
 };
+
+export const modelKeyOf = (model: string, version: string) => `${model}@${version}`;
 
 export const repKey = (workoutId: string, blockId: string, athleteId: string, repNumber: number) => `${workoutId}|${blockId}|${athleteId}|${repNumber}`;
 
@@ -190,6 +194,7 @@ export function reconcile(entries: LedgerEntry[], timeLogs: TimeLog[]): Outcome[
         id: entry.id,
         athleteId: entry.athleteId,
         model: entry.model,
+        modelKey: modelKeyOf(entry.model, entry.modelVersion),
         date: entry.targetDate,
         repKey: key,
         meanS: entry.meanS,
@@ -215,6 +220,7 @@ export function reconstructedOutcomes(predictions: Map<string, AppPrediction>, r
         id: row.log.id,
         athleteId: row.log.athleteId,
         model: prediction.model,
+        modelKey: modelKeyOf(MODELS[prediction.model].id, MODELS[prediction.model].version),
         date: row.date,
         repKey: repKey(row.workoutId, row.blockId, row.log.athleteId, row.log.repNumber),
         meanS: prediction.mean,
@@ -288,10 +294,16 @@ export function healthAlerts(outcomes: Outcome[], nominal: number): HealthAlert[
     const coverage = intervals.filter((item) => item.inside).length / intervals.length;
     if (Math.abs(coverage - nominal) > HEALTH.coverageGap) alerts.push({ kind: "coverage", coverage, nominal, n: intervals.length });
   }
-  const errors = recent.map((item) => item.errorPct);
-  const bias = mean(errors);
-  const sd = Math.sqrt(errors.reduce((sum, value) => sum + (value - bias) ** 2, 0) / Math.max(1, errors.length - 1));
-  if (Math.abs(bias) > HEALTH.biasPct && Math.abs(bias) / (sd / Math.sqrt(errors.length)) > HEALTH.biasZ) alerts.push({ kind: "bias", biasPct: bias, n: errors.length });
+  // Reps of one workout share its conditions: the z counts sessions (mean error per workout), not reps.
+  const bySession = new Map<string, number[]>();
+  for (const item of recent) {
+    const session = item.repKey.split("|")[0];
+    bySession.set(session, [...(bySession.get(session) ?? []), item.errorPct]);
+  }
+  const sessions = [...bySession.values()].map((list) => mean(list));
+  const bias = mean(sessions);
+  const sd = Math.sqrt(sessions.reduce((sum, value) => sum + (value - bias) ** 2, 0) / Math.max(1, sessions.length - 1));
+  if (Math.abs(bias) > HEALTH.biasPct && Math.abs(bias) / (sd / Math.sqrt(sessions.length)) > HEALTH.biasZ) alerts.push({ kind: "bias", biasPct: bias, n: recent.length });
   const before = outcomes.filter((item) => baselineWeeks.has(weekStartMonday(item.date)));
   if (before.length >= HEALTH.minReps) {
     const recentPct = mean(recent.map((item) => Math.abs(item.errorPct)));
@@ -299,6 +311,25 @@ export function healthAlerts(outcomes: Outcome[], nominal: number): HealthAlert[
     if (recentPct - beforePct > HEALTH.driftPp) alerts.push({ kind: "drift", recentPct, beforePct });
   }
   return alerts;
+}
+
+/** Only the alerts that also held a week earlier: one bad week alone does not justify reverting. */
+export function persistentAlerts(outcomes: Outcome[], nominal: number): HealthAlert[] {
+  const lastWeek = outcomes.reduce((last, item) => (weekStartMonday(item.date) > last ? weekStartMonday(item.date) : last), "");
+  const before = new Set(healthAlerts(outcomes.filter((item) => weekStartMonday(item.date) !== lastWeek), nominal).map((alert) => alert.kind));
+  return healthAlerts(outcomes, nominal).filter((alert) => before.has(alert.kind));
+}
+
+/** The weekly monitoring report (scripts/ml-ledger-report.ts): one row per model@version. */
+export function ledgerReport(entries: LedgerEntry[], timeLogs: TimeLog[]): { modelKey: string; nominal: number | null; record: TrackRecord; alerts: HealthAlert[] }[] {
+  const nominals = new Map<string, number>();
+  for (const entry of entries) if (entry.nominal != null) nominals.set(modelKeyOf(entry.model, entry.modelVersion), entry.nominal);
+  const byKey = new Map<string, Outcome[]>();
+  for (const item of reconcile(entries, timeLogs)) byKey.set(item.modelKey, [...(byKey.get(item.modelKey) ?? []), item]);
+  return [...byKey.entries()].map(([modelKey, outcomes]) => {
+    const nominal = nominals.get(modelKey) ?? null;
+    return { modelKey, nominal, record: trackRecord(outcomes), alerts: nominal == null ? [] : persistentAlerts(outcomes, nominal) };
+  });
 }
 
 /* ---------- Champion / challenger on real data ---------- */
@@ -323,8 +354,9 @@ export const PROMOTION_MIN_WEEKS = 6;
  * worse, and coverage no further from its nominal level.
  */
 export function promotionReport(outcomes: Outcome[], champion: ModelId, challenger: ModelId): Promotion {
-  const a = new Map(outcomes.filter((item) => item.model === MODELS[champion].id).map((item) => [item.repKey, item]));
-  const pairs = outcomes.filter((item) => item.model === MODELS[challenger].id && a.has(item.repKey)).map((item) => ({ a: a.get(item.repKey)!, b: item }));
+  const keyOf = (id: ModelId) => modelKeyOf(MODELS[id].id, MODELS[id].version);
+  const a = new Map(outcomes.filter((item) => item.modelKey === keyOf(champion)).map((item) => [item.repKey, item]));
+  const pairs = outcomes.filter((item) => item.modelKey === keyOf(challenger) && a.has(item.repKey)).map((item) => ({ a: a.get(item.repKey)!, b: item }));
   const byWeek = new Map<string, number[]>();
   for (const pair of pairs) byWeek.set(weekStartMonday(pair.b.date), [...(byWeek.get(weekStartMonday(pair.b.date)) ?? []), Math.abs(pair.b.errorPct) - Math.abs(pair.a.errorPct)]);
   const weekly = [...byWeek.values()].map((list) => mean(list));
