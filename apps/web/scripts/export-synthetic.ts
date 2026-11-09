@@ -5,12 +5,20 @@
  *   npx tsx scripts/export-synthetic.ts --athletes 30 --seasons 4 --seed 9001 --out ../../.local/synthetic.json
  *   (generator 5.0 by default; --generator 4.0 keeps the frozen v1 generator)
  *
+ * ML tables for the offline harness (generator 5.0, git-ignored output, never committed):
+ *   npx tsx scripts/export-synthetic.ts --ml --seeds tune|dev|confirm --out ../../.local/ml/
+ *   (confirm needs --confirm-once and is refused once runs.jsonl records a v2confirm export)
+ *
  * Seeds 9001+ are for demos only: they never decide anything about the model (docs/ml/protocolo.md).
  * Ids become deterministic UUIDs, so the same seed always gives the same rows.
  */
+import { execSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { HORIZONS, type Dataset } from "../src/lib/ml/backtest";
+import { assertConfirmOnce, mlTables, toCsv } from "../src/lib/ml/ml-export";
+import { runRecord, V2_SEED_SETS } from "../src/lib/ml/runs";
 import * as v4 from "../src/lib/ml/synthetic";
 import * as v5 from "../src/lib/ml/synthetic5";
 import type { WellnessEntry } from "../src/lib/types";
@@ -20,6 +28,52 @@ const flag = (name: string, fallback: string) => {
   const index = args.indexOf(`--${name}`);
   return index >= 0 ? (args[index + 1] ?? fallback) : fallback;
 };
+
+/** --ml: reps + v1 predictions per cell x seed as CSV, plus manifest.json; one line in docs/ml/runs.jsonl. */
+function exportMl() {
+  const set = flag("seeds", "") as keyof typeof V2_SEED_SETS;
+  if (!(set in V2_SEED_SETS)) throw new Error("--ml exige --seeds tune|dev|confirm.");
+  let root = process.cwd();
+  while (!existsSync(join(root, "apps")) || !existsSync(join(root, "docs"))) {
+    if (dirname(root) === root) throw new Error("Repository root not found");
+    root = dirname(root);
+  }
+  const runsPath = join(root, "docs", "ml", "runs.jsonl");
+  const runs = existsSync(runsPath) ? readFileSync(runsPath, "utf8") : "";
+  if (set === "confirm") {
+    if (!args.includes("--confirm-once")) throw new Error("--seeds confirm exige --confirm-once (uso único, 8001–8015).");
+    assertConfirmOnce(runs);
+  }
+  const [from, to] = V2_SEED_SETS[set];
+  const seeds = Array.from({ length: to - from + 1 }, (_, i) => from + i);
+  const dir = resolve(flag("out", "../../.local/ml/"));
+  mkdirSync(dir, { recursive: true });
+  const cells = v5.BASE_SCENARIOS;
+  const horizons = [HORIZONS.rep, HORIZONS.day];
+  const files: string[] = [];
+  for (const scenario of cells)
+    for (const s of seeds) {
+      const { reps, predictions } = mlTables(v5.generateDataset(scenario, s) as unknown as Dataset, horizons);
+      for (const [kind, csv] of [["reps", toCsv(reps)], ["pred", toCsv(predictions)]]) {
+        const name = `${scenario}_${s}_${kind}.csv`;
+        writeFileSync(join(dir, name), csv);
+        files.push(name);
+      }
+    }
+  const sh = (cmd: string) => execSync(cmd, { cwd: root, encoding: "utf8" }).trim();
+  const generatorSha256 = createHash("sha256").update(readFileSync(join(root, "apps", "web", "src", "lib", "ml", "synthetic5.ts"))).digest("hex");
+  const git = { commit: sh("git rev-parse HEAD"), dirty: sh("git status --porcelain") !== "" };
+  const record = runRecord({ ...git, generator: v5.GENERATOR_VERSION, generatorSha256, seedSet: `v2${set}`, seeds, node: process.version, args, save: `export-ml-${set}` });
+  writeFileSync(join(dir, "manifest.json"), JSON.stringify({ ...record, seedSet: set, cells, horizons: horizons.map((h) => h.name), files }, null, 2));
+  appendFileSync(runsPath, `${JSON.stringify(record)}
+`);
+  console.log(`ml export (${set}, seeds ${from}-${to}): ${files.length} files -> ${dir}`);
+}
+if (args.includes("--ml")) {
+  exportMl();
+  process.exit(0);
+}
+
 const athletes = Number(flag("athletes", "30"));
 const seasons = Number(flag("seasons", "4"));
 const seed = Number(flag("seed", "9001"));
