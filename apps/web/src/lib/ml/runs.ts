@@ -5,6 +5,9 @@ export const SPENT_SEED_SETS: Readonly<Record<string, string>> = {
   g4confirm: "6201–6215",
 };
 
+/** v2 seed ranges, inclusive (pre-registration, docs/ml/experiments.md §4). Single source for the T29 exporter. */
+export const V2_SEED_SETS = { tune: [7001, 7005], dev: [7101, 7115], confirm: [8001, 8015] } as const;
+
 /** Spent seeds never decide anything; re-running them needs `--spent-ok "<reason>"` (≥ 10 characters). */
 export function assertSeedsAllowed(seedSet: string, spentOk: string | null): void {
   const spent = SPENT_SEED_SETS[seedSet];

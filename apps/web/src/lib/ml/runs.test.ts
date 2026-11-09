@@ -1,8 +1,21 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { assertSeedsAllowed, runRecord } from "./runs";
+import { assertSeedsAllowed, runRecord, SPENT_SEED_SETS, V2_SEED_SETS } from "./runs";
+
+const expand = ([a, b]: readonly [number, number]) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 
 describe("runs", () => {
+  it("pins the v2 seed sets and keeps them disjoint from spent ones", () => {
+    assert.deepEqual(V2_SEED_SETS, { tune: [7001, 7005], dev: [7101, 7115], confirm: [8001, 8015] });
+    const used = new Set<number>();
+    for (const s of Object.values(SPENT_SEED_SETS)) for (const m of s.matchAll(/(\d+)–(\d+)/g)) expand([+m[1], +m[2]]).forEach((n) => used.add(n));
+    for (const r of [[1001, 1015], [2001, 2015], [3001, 3015], [6001, 6215]] as const) expand(r).forEach((n) => used.add(n));
+    assert.ok(used.has(4001) && used.has(6215));
+    const v2 = Object.values(V2_SEED_SETS).flatMap(expand);
+    assert.equal(new Set(v2).size, 5 + 15 + 15);
+    assert.deepEqual(v2.filter((n) => used.has(n)), []);
+  });
+
   it("refuses spent seeds without a recorded reason", () => {
     assert.throws(() => assertSeedsAllowed("confirm", null), /gastas/);
     assert.throws(() => assertSeedsAllowed("g4confirm", "x"), /motivo/);

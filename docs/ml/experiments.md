@@ -223,3 +223,80 @@ Holm mais exigente (0,05/6); E8 foi rejeitada pela R1 (ganho só com muitos dado
 significância. Nenhuma decisão muda.
 
 **Fim da otimização.** O v1.0 fica congelado; qualquer melhoria futura é uma versão nova.
+
+## 4. Pré-registo v2 (gerador 5.0)
+
+Escrito em 2026-11-09, **antes de qualquer corrida do v2**: nenhuma métrica de modelo foi calculada com o gerador
+5.0 e nenhum resultado aparece nesta secção. **Vinculativo:** tarefas seguintes não editam esta secção; qualquer
+mudança entra só como subsecção "Emenda AAAA-MM-DD" acrescentada no fim, com o motivo.
+
+### 4.1 Âmbito
+
+- Gerador: **5.0**, congelado no commit `852d61a` (tag local `gerador-5.0`), `apps/web/src/lib/ml/synthetic5.ts`
+  SHA-256 `a44a24744d5c6f6c403db1782015958c3ee23aabc824c44c41f7cf0c47aa3d06` (igual ao de
+  `docs/ml/datasheet-gerador.md`). Outro SHA-256 em `runs.jsonl` invalida a corrida para este pré-registo.
+- Modelo de referência: **v1.0.1** (congelado, `apps/web/src/lib/ml/v1.ts`).
+- Questão aberta: a **QUESTÃO PARA O DONO (R7)** do datasheet (juntar provas A e B no CV entre competições) está por
+  decidir. Diz respeito à bateria de realismo, não ao modelo, e **não altera nenhum critério** deste pré-registo.
+
+### 4.2 Texto do plano-mestre (copiado literalmente)
+
+Plano-mestre (`docs/superpowers/plans/2026-11-05-auditoria-plano.md`, Fase 3, passo 2):
+
+> **Pré-registo v2** em `docs/ml/experiments.md`: H1–H4, critérios (IC por bootstrap por cluster de atleta BCa < 0
+> em ≥ 3/4 células; DM-HLN + Holm p < 0,05; ganho mínimo ≥ 0,05 pp; cobertura 80 % ∈ [77, 83] por horizonte e
+> grupo com n ≥ 200; PIT KS p > 0,01; fuga 0 com o teste da T16), sementes **7001–7005 ajuste, 7101–7115
+> desenvolvimento, 8001–8015 confirmação de uso único**, avaliação em **todas** as reps com cadeia de fallback.
+
+Plano-mestre, passo 4: **Regra de paragem:** 2 pacotes seguidos sem ganho, orçamento esgotado, ou **H1 falha** →
+parar; o produto fica com a heurística + modelo atual, e isso documenta-se. Máx. 8 experiências.
+
+`docs/auditoria/ml-modelacao.md` §5:
+
+> **Hipóteses (uma por linha, decididas no horizonte dia, células de decisão):**
+> - H1 — v1.0.1 bate a heurística "devia fazer", média móvel (k = 5) e ridge linear **em todas as reps** (baselines
+>   com cadeia de fallback), ΔMAPE < 0 com DM-HLN + Holm sobre as baselines.
+> - H2 — LightGBM quantis (10/50/90) + CQR, com features só do passado, não é pior que o v1 (margem 0,05 pp) com
+>   cobertura 80 % ± 3 pp por grupo sexo × escalão.
+> - H3 — modelo de efeitos mistos (atleta, prova; `statsmodels` MixedLM → `bambi`) não é pior que o v1.
+> - H4 — ablação: retirar cada um de E2/E3/E6/E12 do v1 piora ≥ 0,05 pp (senão o componente sai em v2).
+>
+> **Critérios pré-registados:** ΔMAPE em todas as reps com IC 95 % (bootstrap por cluster de atleta, BCa) < 0 em
+> ≥ 3 de 4 células; DM-HLN p < 0,05 após Holm; ganho mínimo relevante ≥ 0,05 pp (ou ≥ 0,3 × CV intra-atleta);
+> CRPS e PIT sem degradação (KS do PIT p > 0,01); cobertura 80 % ∈ [77 %, 83 %] por horizonte e por grupo com
+> n ≥ 200; fuga 0 com o teste reforçado (ML-5).
+>
+> **Regra de paragem:** máx. 8 experiências; parar após 2 pacotes seguidos sem ganho ou se H1 falhar (nesse caso
+> o produto fica com a heurística + modelo atual, e isso documenta-se).
+
+### 4.3 Sementes
+
+| Conjunto | Sementes | Uso |
+|---|---|---|
+| ajuste | 7001–7005 | afinação; pode repetir-se |
+| desenvolvimento | 7101–7115 | decide H1–H4; **uma corrida por experiência**, sem segunda tentativa |
+| confirmação | 8001–8015 | **uso único**; recusada por código depois da primeira corrida |
+
+Fonte única em código: `V2_SEED_SETS` (`apps/web/src/lib/ml/runs.ts`); o harness Python repete os mesmos números e
+um teste compara-os (T30). Gastas, **nunca decidem nada**: 2001–2015, **4001–4015** (confirmação v1), 6201–6215;
+já vistas: 1001–1015, 3001–3015, 6001–6200. Demo: 9001+.
+
+### 4.4 Concretizações (o texto acima não as fixa; fixadas aqui antes de correr)
+
+- **Células:** `arranque`, `esparso`, `tipico`, `denso` do gerador 5.0, horizonte **dia**. **Grupos** (cobertura):
+  sexo × escalão FPN.
+- **Cadeia de fallback** (todos os modelos e baselines): previsão própria → média móvel k = 5 do mesmo grupo
+  (distância, estilo, piscina, intensidade) do atleta → mediana da equipa nesse grupo → ritmo mediano da equipa ×
+  distância. Cada rep regista que elo a serviu.
+- **Ganho mínimo:** vale o do plano-mestre (≥ 0,05 pp); o "0,3 × CV intra-atleta" de §5 é só relatado.
+- **H1** = superioridade (critérios completos) do v1.0.1 sobre cada baseline; família Holm = as 3 baselines.
+- **H2/H3** = não-inferioridade: limite superior do IC de ΔMAPE < +0,05 pp em ≥ 3/4 células, mais cobertura e PIT.
+  Conta como **ganho** só se também cumprir os critérios de superioridade.
+- **H4** = 4 ablações (E2, E3, E6, E12); o componente sai do candidato v2 se a ablação não piorar ≥ 0,05 pp; sair
+  conta como ganho (modelo mais simples).
+- **Testes:** DM-HLN sobre perdas agregadas por atleta-semana; Holm dentro de cada hipótese; no fim relata-se Holm
+  das 8 experiências.
+- **Orçamento (8):** H1 (1) → H2 LightGBM + CQR (1) → H3 MixedLM (1) + bambi (1) → H4 (4).
+- **Se H1 falhar:** paragem, sem confirmação; 8001–8015 ficam por gastar.
+- **Confirmação:** candidato v2 congelado vs v1.0.1, mais a afirmação H1, **uma única vez** em 8001–8015, relatada
+  passe ou não. Sem candidato → confirma-se só H1.
