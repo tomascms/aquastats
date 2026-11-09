@@ -237,7 +237,11 @@ vazio). **Em caso de diferença, §4.5 prevalece sobre §4.4.**
 
 *2026-11-09, ronda de revisão 2 (correção pré-dados, mesmas condições):* §4.5 corrigida no lugar — CRPS por pinball
 para todos os modelos, PIT só para modelos com distribuição, série única do DM-HLN com HAC, empates, a que modelo se
-aplicam (e)/(f), H1 falhada na confirmação, fallback vazio por par. A partir daqui vale a regra de emendas acima.
+aplicam (e)/(f), H1 falhada na confirmação, fallback vazio por par.
+
+*2026-11-09, ronda de revisão 3 (correção pré-dados; sem métricas v2, só exportações das sementes de ajuste
+7001–7005):* §4.5.1 acrescentada (índice de semana do DM-HLN, horizonte de (d) e do DM-HLN, amostra de (e)/(f),
+distribuição de referência do HLN). A partir daqui vale a regra de emendas acima.
 
 ### 4.1 Âmbito
 
@@ -375,3 +379,17 @@ Cada regra leva a justificação numa linha. ΔMAPE = MAPE(modelo em teste) − 
   confirmação**, mostre (ii) o que mostrar. Se (i) falhar na confirmação, aplica-se a regra de paragem: o produto
   fica com a heurística + modelo atual e o v2 **não** entra, mesmo que (ii) passe. O v2 só entra em sombra se (i) e
   (ii) passarem. *Porquê:* H1 é a porta de toda a fase; um v2 sem baselines batidas não tem referência.
+
+#### 4.5.1 Ronda de revisão 3 (2026-11-09, correção pré-dados)
+
+Prevalece sobre o resto de §4.5 onde houver diferença.
+
+- **N1 — índice de semana do DM-HLN:** semanas inteiras contadas desde a primeira data do dataset (2025-09-01),
+  índice = ⌊(data − 2025-09-01) / 7 dias⌋; a série é ordenada por esse índice. *Porquê:* o número de semana ISO
+  reinicia em janeiro e baralharia a ordem de que depende a variância Newey–West.
+- **N2/N3 — horizonte:** o CRPS (d) e o DM-HLN aplicam-se **por horizonte**, nas mesmas 4 células de (a). *Porquê:*
+  juntar horizontes misturaria erros de escala diferente numa só estatística.
+- **N4 — amostra de (e) e (f):** usam as reps reduzidas do par, a mesma amostra da comparação. *Porquê:* o critério
+  probabilístico e o de erro ficam medidos sobre exatamente as mesmas reps.
+- **N5 — distribuição de referência:** a estatística HLN compara-se com t(T − 1). *Porquê:* é a convenção de Harvey,
+  Leybourne & Newbold (1997) para amostras finitas.
