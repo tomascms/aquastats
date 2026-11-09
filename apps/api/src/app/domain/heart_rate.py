@@ -16,7 +16,7 @@ from uuid import UUID, uuid4
 
 from fastapi import HTTPException
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from defusedxml import ElementTree as SafeET
 
@@ -205,7 +205,7 @@ def match_workout(session: Session, team_id: UUID, athlete_id: UUID, started_at:
     return (same_shift or mine)[0]
 
 
-def hr_session_out(row: HrSession) -> dict:
+def hr_session_out(row: HrSession, samples: bool = True) -> dict:
     return {
         "id": str(row.id),
         "athleteId": str(row.athlete_id),
@@ -215,7 +215,7 @@ def hr_session_out(row: HrSession) -> dict:
         "endedAt": row.ended_at.isoformat() if row.ended_at else None,
         "avgHr": row.avg_hr,
         "maxHr": row.max_hr,
-        "samples": row.samples or [],
+        "samples": (row.samples or []) if samples else [],
         "laps": row.laps or [],
         "summary": row.summary or {},
     }
@@ -225,10 +225,20 @@ def team_hr_sessions(session: Session, team_id: UUID, since: datetime | None = N
     since = since or (_now() - timedelta(days=120))
     rows = session.scalars(
         select(HrSession)
+        .options(defer(HrSession.samples))  # the curve is fetched on demand (GET /hr/{id}), not with every snapshot
         .where(HrSession.team_id == team_id, HrSession.deleted_at.is_(None), HrSession.started_at >= since)
         .order_by(HrSession.started_at.desc())
     ).all()
-    return [hr_session_out(row) for row in rows]
+    return [hr_session_out(row, samples=False) for row in rows]
+
+
+def get_session_out(session: Session, payload: dict, session_id: str) -> dict:
+    row = session.get(HrSession, as_uuid(session_id, "id"))
+    if not row or row.team_id != payload["team_uuid"] or row.deleted_at:
+        raise HTTPException(status_code=404, detail="Não encontrado.")
+    if payload.get("role") == "swimmer" and str(row.athlete_id) != str(payload.get("athlete_uuid")):
+        raise HTTPException(status_code=403, detail="Sem acesso.")
+    return hr_session_out(row)
 
 
 def _target_athlete(session: Session, payload: dict, body: dict) -> UUID:

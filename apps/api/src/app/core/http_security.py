@@ -94,7 +94,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         )
 
         # Cache control
-        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers.setdefault("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")  # a route may opt into revalidation (snapshot ETag)
         response.headers["Pragma"] = "no-cache"
         response.headers["Expires"] = "0"
 

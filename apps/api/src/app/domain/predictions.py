@@ -192,11 +192,16 @@ def record_predictions(session: Session, payload: dict, body: dict, _request=Non
 def list_predictions(session: Session, payload: dict, athlete_id: str | None = None, since: str | None = None) -> list[dict]:
     team_id: UUID = payload["team_uuid"]
     try:
-        start = date.fromisoformat(since) if since else date.today() - timedelta(days=400)
+        start = date.fromisoformat(since) if since else date.today() - timedelta(days=120)
     except ValueError:
         raise HTTPException(status_code=400, detail="Data inválida.")
-    query = select(PredictionLedger).where(PredictionLedger.team_id == team_id, PredictionLedger.target_date >= start)
+    cols = (PredictionLedger.id, PredictionLedger.athlete_id, PredictionLedger.workout_id, PredictionLedger.block_id,
+            PredictionLedger.rep_number, PredictionLedger.target_date, PredictionLedger.model, PredictionLedger.model_version,
+            PredictionLedger.role, PredictionLedger.horizon, PredictionLedger.mean_s, PredictionLedger.lo_s,
+            PredictionLedger.hi_s, PredictionLedger.nominal, PredictionLedger.sd_s, PredictionLedger.confidence,
+            PredictionLedger.details, PredictionLedger.predicted_at)  # what ledger_out reads
+    query = select(*cols).where(PredictionLedger.team_id == team_id, PredictionLedger.target_date >= start)
     if athlete_id:
         query = query.where(PredictionLedger.athlete_id == as_uuid(athlete_id, "athleteId"))
-    rows = session.scalars(query.order_by(PredictionLedger.target_date.desc()).limit(20000)).all()
+    rows = session.execute(query.order_by(PredictionLedger.target_date.desc()).limit(20000)).all()
     return [ledger_out(row) for row in rows]

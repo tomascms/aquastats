@@ -1,12 +1,30 @@
 "use client";
 
+import { useEffect, useState } from "react";
+
 import { useT } from "@/i18n/provider";
+import { api } from "@/lib/api";
 import type { HrSession } from "@/lib/types";
 
 /** Heart-rate curve for one session, with the max marked. Pure SVG, scales to the container. */
 export function HrChart({ session }: { session: HrSession }) {
   const t = useT();
-  const points = session.samples;
+  // The snapshot carries no samples: the curve is fetched when the chart is shown.
+  const [loaded, setLoaded] = useState<{ id: string; samples: HrSession["samples"] } | null>(null);
+  const needsSamples = session.samples.length === 0;
+  useEffect(() => {
+    if (!needsSamples) return;
+    let cancelled = false;
+    api<HrSession>(`/api/v1/hr/${session.id}`)
+      .then((full) => !cancelled && setLoaded({ id: session.id, samples: full.samples }))
+      .catch(() => !cancelled && setLoaded({ id: session.id, samples: [] }));
+    return () => {
+      cancelled = true;
+    };
+  }, [session.id, needsSamples]);
+  const fetched = loaded?.id === session.id ? loaded.samples : null;
+  if (needsSamples && fetched === null) return <p className="text-sm text-mute">{t("A carregar…")}</p>;
+  const points = needsSamples ? fetched! : session.samples;
   if (points.length < 2) return null;
   const width = 600;
   const height = 120;

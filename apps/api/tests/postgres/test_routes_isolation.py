@@ -158,6 +158,20 @@ def test_race_session_id_of_another_team_is_not_found(world, api_engine, client_
     assert response.status_code == 404, response.text
 
 
+def test_hr_samples_are_fetched_on_demand_and_only_within_the_team(world, api_engine, admin_engine, client_for):
+    with admin_engine.begin() as conn:
+        hr_id = conn.execute(text(
+            "insert into hr_sessions (team_id, athlete_id, source, external_id, started_at, samples, created_at) "
+            "values (:t, :a, 'file', 'x1', now(), '[[0,120],[60,150]]'::jsonb, now()) returning id"),
+            {"t": world.a.team, "a": world.a.athletes[0]}).scalar()
+    coach_a = client_for(api_engine, world.a.coach, "coach", world.a)
+    assert coach_a.get(f"/api/v1/hr/{hr_id}").json()["samples"] == [[0, 120], [60, 150]]
+    sessions = coach_a.get("/api/v1/snapshot").json()["hrSessions"]
+    assert sessions and all(not s["samples"] for s in sessions)
+    coach_b = client_for(api_engine, world.b.coach, "coach", world.b)
+    assert coach_b.get(f"/api/v1/hr/{hr_id}").status_code == 404
+
+
 def test_forgot_password_sends_one_link_per_cooldown(world, team_factory, api_engine, client_for):
     import psycopg
 
