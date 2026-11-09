@@ -328,8 +328,10 @@ const repSdOf = (p: Profile5, age: number) => p.repSd * (1 + 0.08 * Math.max(0, 
 /** Race-day noise: elite adults 0.55 % (Pyne et al. 2004: 0.60 %), other adults 0.8 %, youth 1.1 % (declared). */
 const raceSdOf = (p: Profile5, age: number) => (age < 17 ? 0.011 : isEliteLevel(p) ? 0.0055 : 0.008);
 /**
- * Taper gain on A races: youth 1.0–1.5 % (Toubekis et al. 2013: 0.9 ± 1.7 %), adults 1.0–2.0 %, elite 1.5–1.8 %
- * (Mujika et al. 2002: 1.78 % F, 2.57 % M; the lower part, inside the 1–2.5 % of the spec).
+ * Taper gain on A races: youth 1.0–1.5 % (Toubekis et al. 2013: 0.9 ± 1.7 %), other adults 1.0–2.0 % (declared).
+ * Elite 1.5–1.8 % for both sexes is a MODELLING CHOICE made to satisfy realism R7, not the source: Mujika et al. 2002
+ * give M 2.57 %, F 1.78 %, and with those R7 (elite between meets) measured 1.16 % > 1.0 % (runs.jsonl, run 3 of
+ * 5.0). Under this cap R5-elite [1.5; 3.0] % passes by construction. Owner question: datasheet §9.
  */
 function taperGainOf(p: Profile5, age: number): number {
   const [lo, hi] = age < 17 ? [0.01, 0.015] : isEliteLevel(p) ? [0.015, 0.018] : [0.01, 0.02];
@@ -521,7 +523,7 @@ const loadPerMeter = (relSpeed: number) => Math.pow(relSpeed, 3);
 const RESPONSIVENESS: Record<Intensity, number> = { SUAVE: 0.4, A1: 0.5, A2: 0.7, A3: 0.85, PROG: 0.85, PA: 1, MAX: 1, P50: 1, P100: 1, P200: 1, P400: 1 };
 const UNTIMED: Intensity[] = ["SUAVE", "A1"];
 const METERS_FACTOR: Record<MetersLevel, number> = { baixo: 0.7, base: 1, alto: 1.3 };
-/** Physiological load per km at the usual mix of zones (calibrated on the generator itself). */
+/** Physiological load per km at the usual mix of zones: hand estimate of relSpeed³ over the R3 zone mix, not fitted to any run. */
 const LOAD_PER_KM = 0.75;
 const softplus = (x: number, s: number) => (x / s > 30 ? x : s * Math.log1p(Math.exp(x / s)));
 const roundUp5 = (seconds: number) => Math.min(600, Math.max(30, Math.ceil(seconds / 5) * 5));

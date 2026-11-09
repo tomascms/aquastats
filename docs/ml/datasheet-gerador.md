@@ -97,7 +97,9 @@ coincidirem. O gerador 4.0 é a linha de base: resultado em `docs/ml/results/rea
 
 ## 9. Gerador 5.0 (`apps/web/src/lib/ml/synthetic5.ts`, congelado)
 
-SHA-256 synthetic5.ts: `5e7a51b7a83456370852e29bac1352238475906d736734d582cc5e6ae4ee44a5`
+SHA-256 synthetic5.ts: `a44a24744d5c6f6c403db1782015958c3ee23aabc824c44c41f7cf0c47aa3d06`
+
+Este ficheiro difere do medido na corrida 2 (`5e7a51b7…44a5`) só em comentários (taper elite e `LOAD_PER_KM`); o código é o mesmo, por isso o resultado da corrida 2 vale para ele.
 
 O 4.0 (`synthetic.ts`) fica congelado e é o gerador do modelo v1.0. O 5.0 é outro ficheiro, com a mesma forma de saída e
 três campos opcionais novos: `athlete.category` (escalão FPN no fim dos dados), `race.suit` e `truth.manualBiasS`. A
@@ -110,7 +112,7 @@ fisiologia de uma rep é a do 4.0 (lei de potência, W′ e colapso, resposta-im
 | 2 | Sessões e km por faixa etária | Pistas por idade (11–15) e, a partir dos 16, por nível (absoluto 8 × 40 km, internacional 9 × 50 km, elite 10 × 57 km). Iniciação/regional nadam −3 % dentro da faixa. Tardes de segunda a sexta e depois manhãs; sem fim de semana. | Swimming WA 2023; Swimming Canada LTAD 2008 (R1/R2); 11 anos = 12: **PRESSUPOSTO** |
 | 3 | Zonas por fase | Metros planeados por zona da tabela única de R3; a fase vai num campo `phase` do treino (e no título). Regresso e transição 85/15/0. | González-Ravé et al. 2021 (R3); regresso/transição: **PRESSUPOSTO** |
 | 4 | Calendário FPN | Regresso na 1.ª segunda-feira a partir de 30 ago; PC out–fev, PL mar–ago; provas A ao sábado (dez em PC, mar e jul em PL), 13 provas B; Natal 23 dez–1 jan; Páscoa de quinta a quarta (`easterSunday`); verão de 3–4 semanas inteiras que contém 15 ago. | R4 (**PRESSUPOSTO**, FPN por verificar). As datas são fixas por época, **não** sorteadas por semente: R4 mede o calendário, não a sua variação |
-| 5 | Taper | Semanas de taper por pista (1 aos 11–13, 2 aos 14–15 e absoluto, 3 internacional/elite); volume −45 %, frequência mantida. Ganho por atleta nas provas A: jovens 1,0–1,5 %, adultos 1,0–2,0 %, elite 1,5–1,8 %. A perda parcial nas pausas é o decaimento de forma do 4.0. | Mujika & Padilla, Med Sci Sports Exerc 2003;35(7):1182–1187 (volume −41–60 %, frequência mantida); Toubekis et al. 2013; Mujika et al. 2002 (R5). O teto elite 1,8 % (e não 2,5 %) mantém o DP entre competições de R7 ≤ 1,0 %: **PRESSUPOSTO** |
+| 5 | Taper | Semanas de taper por pista (1 aos 11–13, 2 aos 14–15 e absoluto, 3 internacional/elite); volume −45 %, frequência mantida. Ganho por atleta nas provas A: jovens 1,0–1,5 %, outros adultos 1,0–2,0 %, elite 1,5–1,8 % (os dois sexos). A perda parcial nas pausas é o decaimento de forma do 4.0. | Mujika & Padilla, Med Sci Sports Exerc 2003;35(7):1182–1187 (volume −41–60 %, frequência mantida); Toubekis et al. 2013 (jovens). **Elite 1,5–1,8 %: ESCOLHA DE MODELAÇÃO para passar R7, não vem da fonte** (Mujika et al. 2002: M 2,57 %, F 1,78 %; ver abaixo) |
 | 6 | Idade biológica | Idade biológica = cronológica + U(−1; 1). Taxa de melhoria por ano e sexo (F 12,5 %/ano até aos 11 → 0,8 % dos 18 aos 22; M 9 % até aos 13 → 0,7 % dos 19,5 aos 24), com salto (×1,7) ou patamar (×0,3) em 15 % dos anos cada; pico 22 F / 24 M. | Ferreira, Costa & Santos 2026; Dormehl et al. 2016; Pyne et al. 2004; Ruiz-Navarro & Born 2025 (R6); forma dos saltos: **PRESSUPOSTO** |
 | 7 | Ruído por idade e nível | Prova: elite adulta 0,55 %, outros adultos 0,8 %, < 17 anos 1,1 %. Rep: por nível, +8 % por ano abaixo dos 17. | Pyne et al. 2004 (R7); jovens e reps: **PRESSUPOSTO** |
 | 8 | Cronometristas | 3 por conjunto de dados, um por pista: viés U(−0,25; −0,03) s, DP U(0,06; 0,12) s, escreve à décima U(35; 70) % das reps ≥ 100 m, falha 2 % dos tempos. `swumS` = tempo nadado; `loggedS` = leitura; `manualBiasS` = leitura − nadado. | Godolphin & Faux 2020 (R9); valores: **PRESSUPOSTO** |
@@ -126,6 +128,20 @@ Pressupostos e leituras da bateria:
 - R4: as datas não variam por semente; passar R4 confirma o calendário, não a robustez a outro calendário.
 - R5 jovens: a banda é média ± 1 DP de Toubekis 2013 aplicada a uma mediana. É larga, por isso passar não confirma muito.
 - R2 aos 15 anos: a banda é estreita (35–40 km); uma falta numa semana de 8 sessões fica perto do limite inferior.
-- Bateria (sementes 1–5): `docs/ml/results/realismo-gerador-5.0.md`. Passa R1–R11 na 2.ª corrida. A 1.ª reprovou R9 por um
+- **Taper elite (escolha de modelação, não fonte).** Com os valores de Mujika et al. 2002 por sexo (M 2,57 %, F 1,78 %,
+  ±0,15 pp por atleta), R7 reprova: elite entre competições 1,16 % > 1,0 % (corrida 3, `runs.jsonl`, `status: failed`).
+  Por isso o 5.0 fica com o teto 1,5–1,8 % para os dois sexos. Com este teto, **R5-elite [1,5; 3,0] % passa por
+  construção**: o ganho injetado está todo dentro da banda, e R5-elite não testa nada.
+- **De onde vêm 1,8 e `LOAD_PER_KM = 0,75`.** Os dois foram fixados à mão antes da 1.ª corrida da bateria, sem corridas de
+  ensaio (não há corridas por registar). 1,8: estimativa analítica de R7. O DP entre competições é ≈ √(σ² + 0,2·E[g²]),
+  com σ = 0,55 % de ruído de prova e g o ganho de taper (as provas A são ~1/5 das provas). Daqui, g ≈ 1,55–1,65 % é o
+  máximo que mantém ≤ 1,0 %. 0,75: estimativa de relSpeed³ (carga por metro) sobre a mistura de zonas de R3 (Z1 a ~0,8–0,9
+  da CSS, Z2 ~0,94, Z3 ≥ 1). Não foi ajustado a nenhuma corrida, e o comentário antigo ("calibrated on the generator
+  itself") estava errado.
+- **QUESTÃO PARA O DONO (R7).** R7 "entre competições" junta provas A (com taper) e B (sem taper) no resíduo à tendência
+  da época. Pyne et al. 2004 medem a variabilidade entre grandes competições, todas com taper. Um taper fiel à fonte
+  entra assim em conflito com R7 por construção. Decidir numa versão futura da bateria se R7 deve usar só provas A (ou
+  retirar o efeito do taper). Até lá, o 5.0 usa o teto acima.
+- Bateria (sementes 1–5): `docs/ml/results/realismo-gerador-5.0.md`. Passa R1–R11 na 2.ª corrida (a do código congelado). A 3.ª corrida (taper elite por sexo) reprovou R7 e foi revertida. A 1.ª reprovou R9 por um
   erro da bateria: a distância de cada rep era procurada só pelo id do bloco (`b2`), que se repete entre treinos. A
   correção (chave treino + bloco, com teste) está em `realism.ts`. Os intervalos não mudaram.

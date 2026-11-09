@@ -1,6 +1,7 @@
 # Bateria de realismo — gerador 4.0
 
 Cenário `multiano`, 30 atletas × 4 épocas, sementes 1, 2, 3, 4, 5 (agregadas). Alvos e fontes: `docs/ml/datasheet-gerador.md` §8.
+**Desatualizado em R8 e R9:** medido com `realism.ts` anterior à correção da distância por treino + bloco (`realismSha256 cc1754e0…`). O CV de R8 e a % à décima de R9 não são fiáveis. O veredicto não muda (o 4.0 reprova os 11). Não foi recorrido.
 Comando: `npx tsx scripts/ml-realism.ts --generator 4.0 --seeds 1-5`. Reprovados: R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11.
 
 | R | Passa | Medido | Aceitação | Pressuposto |
