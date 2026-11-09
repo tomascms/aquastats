@@ -186,6 +186,37 @@ def test_adult_health_consent_is_explicit_and_revocable(world, api_engine, admin
     assert (me["consent"], me["healthConsent"]) == ("health_missing", False)
 
 
+def test_under_13_cannot_withdraw_a_consent_that_is_the_guardians(world, api_engine, admin_engine, client_for, team):
+    swimmer = client_for(api_engine, team.swimmers[1], "swimmer", team)
+    with psycopg.connect(world.admin_url) as conn:  # 11, guardian granted, no consent of their own
+        conn.execute("update users set health_consent_version = null, health_consent_at = null where id = %s", (team.swimmers[1],))
+    assert swimmer.put("/api/v1/auth/health-consent", json={"grant": False}).status_code == 409
+    with admin_engine.connect() as conn:  # nothing purged: the guardian decides below 13
+        assert conn.execute(text("select count(*) from hr_sessions where athlete_id = :a"), {"a": team.athletes[1]}).scalar() == 1
+
+
+def test_retention_skips_a_failing_athlete_and_carries_on(world, anonymous, monkeypatch, team):
+    from app.core.config import get_settings
+    from app.domain import commands
+
+    monkeypatch.setattr(get_settings(), "cron_secret", "c" * 40)
+    idle = uuid.uuid4()
+    with psycopg.connect(world.admin_url) as conn:
+        conn.execute("set session_replication_role = replica")
+        conn.execute(
+            "insert into athletes (id, team_id, name, primary_stroke, is_placeholder, created_at, updated_at, retention_notice_at) "
+            "values (%s, %s, 'Sintético falha', 'free', true, now() - interval '4 years', now() - interval '31 days', now() - interval '31 days')",
+            (idle, team.team),
+        )
+
+    def boom(*_a, **_k):
+        raise RuntimeError("x")
+
+    monkeypatch.setattr(commands, "_purge_athlete", boom)
+    result = _retention(anonymous)
+    assert result["athletesDeleted"] == 0 and result["athletesSkipped"] >= 1 and "technical" in result
+
+
 def test_guardian_token_travels_in_the_body(world, anonymous):
     token = _consent(world, world.a.swimmers[0], "granted")
     assert anonymous.get(f"/api/v1/auth/guardian/{token}").status_code in (404, 405)

@@ -4,13 +4,19 @@ import { useEffect, useState } from "react";
 import { api, formatApiError, type ApiError } from "@/lib/api";
 import { useT } from "@/i18n/provider";
 
-type Consent = "not_required" | "missing" | "pending" | "granted" | "withdrawn" | "health_missing";
+export type Consent = "not_required" | "missing" | "pending" | "granted" | "withdrawn" | "health_missing";
+
+/** The athlete's own consent (from 13). "granted" without healthConsent is a guardian's, under 13: not theirs to tick. */
+export function showsOwnHealthConsent(consent: Consent, healthConsent: boolean): boolean {
+  return consent === "health_missing" || (consent === "granted" && healthConsent);
+}
 
 /** Right of access (JSON export) and, for athletes, consent to health data: their own from 13, a guardian's below. */
 export function MyDataSection({ athlete = false }: { athlete?: boolean }) {
   const t = useT();
   const [consent, setConsent] = useState<Consent>("not_required");
   const [birthKnown, setBirthKnown] = useState(true);
+  const [ownConsentGiven, setOwnConsentGiven] = useState(false);
   const [guardian, setGuardian] = useState("");
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -18,10 +24,11 @@ export function MyDataSection({ athlete = false }: { athlete?: boolean }) {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    void api<{ consent?: Consent; birthDate?: string | null }>("/api/v1/auth/me")
+    void api<{ consent?: Consent; birthDate?: string | null; healthConsent?: boolean }>("/api/v1/auth/me")
       .then((me) => {
         setConsent(me.consent || "not_required");
         setBirthKnown(Boolean(me.birthDate));
+        setOwnConsentGiven(Boolean(me.healthConsent));
       })
       .catch(() => undefined);
   }, []);
@@ -65,6 +72,7 @@ export function MyDataSection({ athlete = false }: { athlete?: boolean }) {
     try {
       await api("/api/v1/auth/health-consent", { method: "PUT", body: JSON.stringify({ grant }) });
       setConsent(grant ? "granted" : "health_missing");
+      setOwnConsentGiven(grant);
       setConfirmWithdraw(false);
       if (!grant) setMessage(t("Autorização retirada. Apagámos o sono, RPE, recuperação e frequência cardíaca guardados."));
     } catch (err) {
@@ -76,7 +84,7 @@ export function MyDataSection({ athlete = false }: { athlete?: boolean }) {
 
   const noBirth = athlete && consent === "missing" && !birthKnown;
   const blocked = athlete && !noBirth && (consent === "missing" || consent === "pending" || consent === "withdrawn");
-  const ownConsent = athlete && (consent === "health_missing" || consent === "granted");
+  const ownConsent = athlete && showsOwnHealthConsent(consent, ownConsentGiven);
   return (
     <section className="card space-y-3 p-4">
       <div>

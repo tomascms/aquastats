@@ -147,6 +147,9 @@ A migração 017 (RGPD) tem de ser aplicada **antes** do deploy da API que a usa
 1. Seguir os passos 1–4 acima com a 018 na produção (`br-broad-bread-b1xob6r8`), **antes** do deploy da API:
    o modelo `User` lê `health_consent_version`/`health_consent_at` e o `Athlete` lê `retention_notice_at`; sem
    essas colunas o login e as fichas falham.
+   Começar a transação com `SET LOCAL lock_timeout = '5s';`: o `ALTER TABLE users/athletes` pede um lock exclusivo
+   breve e, sem limite, fica em fila atrás de uma transação longa a bloquear logins. Se der timeout, repetir mais tarde.
+   Fazer o deploy do site logo a seguir ao da API (a página antiga do responsável usa rotas que deixam de existir).
 2. Verificar no catálogo: as três colunas novas; `has_table_privilege('aquastats_api', 'audit_logs', 'DELETE')`
    = false; `has_column_privilege('aquastats_auth', 'audit_logs', 'ip_address', 'UPDATE')` = true.
 3. Depois, deploy da API e do site (a página do responsável passa a usar `POST /auth/guardian/view|decide`).

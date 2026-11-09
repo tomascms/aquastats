@@ -43,7 +43,6 @@ from .models import (
     MeetEntry,
     MeetResult,
     OAuthAccount,
-    OAuthState,
     ParentalConsent,
     PasswordResetToken,
     PersonalRecord,
@@ -62,7 +61,7 @@ log = logging.getLogger("aquastats.privacy")
 
 CONSENT_AGE = 13  # Lei 58/2019, art. 16.º
 # Date of the terms and privacy policy in force (apps/web/src/app/termos, /privacidade). Bump both together.
-TERMS_VERSION = "2026-10-20"
+TERMS_VERSION = "2026-11-09"
 # Date of the health-data consent text (apps/web: settings/my-data.tsx, auth/consent-fields.tsx).
 HEALTH_CONSENT_VERSION = "2026-11-09"
 GRANT_LINK_TTL = timedelta(days=7)
@@ -417,7 +416,7 @@ def _last_activity():
 
 def _athlete_retention(session: Session, stamp: datetime, limit: int, dry_run: bool) -> dict:
     """Athletes without an account: 3 years without activity → the team owner is warned → deleted 30 days later."""
-    from .commands import _purge_athlete
+    from . import commands
 
     activity = _last_activity()
     no_account = (Athlete.user_id.is_(None), Athlete.deleted_at.is_(None))
@@ -429,7 +428,7 @@ def _athlete_retention(session: Session, stamp: datetime, limit: int, dry_run: b
         .values(retention_notice_at=None)
         .execution_options(synchronize_session=False)
     )
-    counts = {"athletesWarned": 0, "athletesDeleted": 0}
+    counts = {"athletesWarned": 0, "athletesDeleted": 0, "athletesSkipped": 0}
     due = session.scalars(
         select(Athlete)
         .where(*no_account, Athlete.retention_notice_at.is_(None), activity < stamp - INACTIVE_AFTER + NOTICE_BEFORE)
@@ -443,7 +442,10 @@ def _athlete_retention(session: Session, stamp: datetime, limit: int, dry_run: b
             .join(TeamMember, TeamMember.user_id == User.id)
             .where(TeamMember.team_id == athlete.team_id, TeamMember.status == "owner")
         )
-        if not dry_run and owner and not send_athlete_inactivity_notice(owner, athlete.name, when) and get_settings().is_production:
+        if not owner:
+            log.warning("retention: athlete %s not warned (team without an owner)", athlete.id)
+            continue  # never delete unwarned
+        if not dry_run and not send_athlete_inactivity_notice(owner, athlete.name, when) and get_settings().is_production:
             log.warning("retention: athlete %s not warned (mail down)", athlete.id)
             continue  # never delete unwarned
         warned.append(athlete.id)
@@ -459,9 +461,13 @@ def _athlete_retention(session: Session, stamp: datetime, limit: int, dry_run: b
         .limit(limit)
     ).all()
     for athlete in expired:
-        with session.begin_nested():
-            _purge_athlete(session, athlete.team_id, athlete)
-        counts["athletesDeleted"] += 1
+        try:
+            with session.begin_nested():
+                commands._purge_athlete(session, athlete.team_id, athlete)
+            counts["athletesDeleted"] += 1
+        except Exception:  # one bad row must not stop the daily run
+            log.warning("retention: athlete %s kept (purge failed)", athlete.id)
+            counts["athletesSkipped"] += 1
     return counts
 
 
@@ -475,7 +481,6 @@ def _technical_cleanup(session: Session, stamp: datetime) -> dict:
             ("resetTokens", PasswordResetToken),
             ("emailTokens", EmailVerificationToken),
             ("idempotencyKeys", IdempotencyKey),
-            ("oauthStates", OAuthState),
         )
     }
     removed["auditIpsCleared"] = session.execute(

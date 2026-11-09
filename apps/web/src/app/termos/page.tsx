@@ -7,7 +7,7 @@ import { contactEmail } from "@/lib/site";
 const H2 = "pt-2 text-xl font-semibold tracking-tight";
 const NOTE = "rounded-lg border border-line bg-aqua-soft px-3 py-2 text-mist";
 // Same date as TERMS_VERSION in apps/api/src/app/domain/privacy.py: signups store which version they accepted.
-const UPDATED = new Date("2026-10-20T12:00:00");
+const UPDATED = new Date("2026-11-09T12:00:00");
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await getServerLocale();
@@ -26,7 +26,7 @@ export default async function TermsPage() {
         <p className={NOTE}>Draft: this text must be reviewed by a lawyer before it is final. The Portuguese version prevails.</p>
         <p>
           These terms govern the use of Aquastats (aquastats.net), provided by Tomás Sousa. Creating an account means
-          accepting them, and we keep which version you accepted and when. Version 2026-10-20.
+          accepting them, and we keep which version you accepted and when. Version 2026-11-09.
         </p>
 
         <h2 className={H2}>1. The service</h2>
@@ -104,7 +104,7 @@ export default async function TermsPage() {
       <p className={NOTE}>Rascunho: este texto deve ser revisto por um jurista antes de ser considerado final.</p>
       <p>
         Estes termos regem o uso da Aquastats (aquastats.net), disponibilizada por Tomás Sousa. Criar uma conta implica
-        aceitá-los, e guardamos a versão aceite e a data. Versão 2026-10-20.
+        aceitá-los, e guardamos a versão aceite e a data. Versão 2026-11-09.
       </p>
 
       <h2 className={H2}>1. O serviço</h2>

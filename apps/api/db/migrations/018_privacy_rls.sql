@@ -9,7 +9,6 @@
 --   the team owner is warned (privacy.run_retention).
 -- * audit_logs: the API role no longer deletes audit rows (only account deletion, on aquastats_auth, does). The
 --   retention job clears IP addresses older than 30 days, hence UPDATE on that one column for aquastats_auth.
--- * oauth_states: expired rows are cleaned by the retention job.
 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS health_consent_version text,
   ADD COLUMN IF NOT EXISTS health_consent_at timestamptz;
@@ -17,6 +16,5 @@ ALTER TABLE athletes ADD COLUMN IF NOT EXISTS retention_notice_at timestamptz;
 
 REVOKE DELETE ON audit_logs FROM aquastats_api;
 GRANT UPDATE (ip_address) ON audit_logs TO aquastats_auth;
-GRANT SELECT, DELETE ON oauth_states TO aquastats_auth;
 
 -- ── Section 2 — RLS (T21) ────────────────────────────────────────────────────

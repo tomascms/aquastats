@@ -763,6 +763,8 @@ def health_consent(body: dict, request: Request, session: Session = Depends(get_
     grant = body.get("grant") is True
     if grant and privacy.consent_state(session, user.id, None, user) not in {"health_missing", "granted"}:
         raise HTTPException(status_code=409, detail="Só a partir dos 13 anos e com a data de nascimento indicada; abaixo disso, autoriza o responsável parental.")
+    if not grant and not user.health_consent_at:  # under 13 the guardian withdraws, through their link
+        raise HTTPException(status_code=409, detail="Não há uma autorização tua para retirar.")
     return {"ok": True, "status": privacy.set_health_consent(session, user, grant)}
 
 

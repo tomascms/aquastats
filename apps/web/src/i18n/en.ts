@@ -2017,5 +2017,6 @@ export const en = {
   "Falta a data de nascimento do atleta. Até lá, a Aquastats não guarda sono, RPE, recuperação nem frequência cardíaca.": "The athlete's birth date is missing. Until then, Aquastats stores no sleep, RPE, recovery or heart rate.",
   "O atleta ainda não autorizou o registo de sono, RPE, recuperação e frequência cardíaca. Pode fazê-lo nas definições da conta.": "The athlete has not yet allowed sleep, RPE, recovery and heart rate to be recorded. They can do so in their account settings.",
   "Só a partir dos 13 anos e com a data de nascimento indicada; abaixo disso, autoriza o responsável parental.": "Only from 13 and with a birth date given; below that, a parent or guardian consents.",
+  "Não há uma autorização tua para retirar.": "There is no consent of yours to withdraw.",
   // @@APPEND@@
 } as const;
