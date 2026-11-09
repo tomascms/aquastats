@@ -15,8 +15,6 @@ export type TeamForecast = Forecast & {
   filter: "rep" | "day" | "lead";
   /** Probability that the set has broken by this rep (with the individual fatigue model). */
   pBreakBy?: number;
-  /** Form now vs its average over the last 8 weeks (log-time), for explanations. */
-  formDelta: number;
 };
 
 const SEASON_RETURN_MONTHS = new Set([9]);
@@ -277,7 +275,7 @@ export function runStateModel(
   };
 
   const record = (row: TrainingRep, athleteId: string, forecast: Forecast, kind: TeamForecast["filter"], filter: AthleteFilter, pBreakBy?: number) => {
-    out.set(row.log.id, { ...forecast, athleteId, filter: kind, formDelta: filter.recentFormDelta(), pBreakBy });
+    out.set(row.log.id, { ...forecast, athleteId, filter: kind, pBreakBy });
   };
 
   const checkpoint = (day: number): StateCheckpoint => ({

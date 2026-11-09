@@ -436,8 +436,8 @@ function observe(row: TrainingRep, approxTime: number | null, context: ContextAc
 
 /* ---------- Per-athlete filter ---------- */
 
-/** Log-time contributions of the dynamic parts of a forecast (for explanations; 0.01 ≈ 1 % slower). */
-export type ForecastTerms = { form: number; returnDeficit: number; day: number; session: number; set: number };
+/** Log-time contributions that add up to a forecast's logMean (for explanations; 0.01 ≈ 1 % slower). */
+export type ForecastTerms = { structural: number; form: number; returnDeficit: number; day: number; session: number; set: number };
 
 export type Forecast = {
   meanS: number;
@@ -607,20 +607,6 @@ export class AthleteFilter {
     return best ? best.mean : null;
   }
 
-  /** Current form minus its average over the previous `days` days (log-time; negative = faster than lately). */
-  recentFormDelta(days = 56): number {
-    if (this.day == null) return 0;
-    let sum = 0;
-    let n = 0;
-    for (const item of this.formLog) {
-      if (item.day < this.day && this.day - item.day <= days) {
-        sum += item.mean;
-        n += 1;
-      }
-    }
-    return n ? this.form() - sum / n : 0;
-  }
-
   /** Moves the forecast's form towards `target` by `weight` (seasonal anchors). */
   nudgeForm(target: number, weight: number) {
     this.z[IX.L] += weight * (target - this.form());
@@ -746,7 +732,7 @@ export class AthleteFilter {
     }
     const meanS = Math.exp(mean);
     variance += this.obsNoise(meanS) + extra.variance;
-    const terms: ForecastTerms = { form: 0, returnDeficit: 0, day: 0, session: 0, set: 0 };
+    const terms: ForecastTerms = { structural: obs.offset, form: 0, returnDeficit: 0, day: 0, session: 0, set: 0 };
     for (let i = 0; i < obs.idx.length; i += 1) {
       const j = obs.idx[i];
       const part = obs.val[i] * this.z[j];
@@ -755,6 +741,7 @@ export class AthleteFilter {
       else if (j === IX.e) terms.day += part;
       else if (j === IX.s) terms.session += part;
       else if (j === IX.fatigue || j === IX.drift || j === IX.first) terms.set += part;
+      else terms.structural += part;
     }
     terms.set += extra.offset;
     return { meanS, logMean: mean, logSd: Math.sqrt(Math.max(variance, 1e-10)), newFactors, terms };

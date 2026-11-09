@@ -149,7 +149,7 @@ function factorsOf(forecast: TeamForecast): Factor[] {
   const out: Factor[] = [];
   if (forecast.newFactors > 0) out.push({ key: "new", pct: 0 });
   const candidates: Factor[] = [
-    { key: "form", pct: pct(forecast.formDelta) },
+    { key: "form", pct: pct(terms.form) },
     { key: "return", pct: pct(terms.returnDeficit) },
     { key: "day", pct: pct(terms.day) },
     { key: "set", pct: pct(terms.set) },
