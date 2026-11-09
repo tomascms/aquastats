@@ -38,6 +38,11 @@ export type RepRow = {
   limpa: boolean;
 };
 
+/** Output contract for the Python harness (docs/ml/exportacao-tabelas.md); bump on any change to either column list. */
+export const SCHEMA_VERSION = 1;
+export const REP_COLUMNS = ["id", "data", "atleta", "sexo", "escalão", "grupo", "distância", "estilo", "piscina", "intensidade", "timeS", "verdade", "capacidade", "carga7dM", "historicoGrupo", "semanasHistorico", "deviaFazer", "plausible", "limpa"] as const satisfies readonly (keyof RepRow)[];
+export const PRED_COLUMNS = ["rep", "preditor", "horizonte", "mean", "lo", "hi", "sd", "df", "factors"] as const satisfies readonly (keyof PredRow)[];
+
 export type PredRow = { rep: string; preditor: string; horizonte: string; mean: number; lo: number | null; hi: number | null; sd: number | null; df: number | null; factors: string | null };
 
 const ablation = (name: string, change: Partial<typeof V1_OPTIONS>, calibration = V1_CALIBRATION) => calibrated(stateModelPredictor({ ...V1_OPTIONS, ...change }, name), `${name} + qualidade + conformal`, calibration);
@@ -100,14 +105,14 @@ export function mlTables(dataset: Dataset, horizons: Horizon[] = [HORIZONS.rep, 
   });
 
   const predictions: PredRow[] = [];
-  for (const { label, predictor } of horizons.length ? EXPORT_PREDICTORS : []) {
+  for (const { label, predictor } of EXPORT_PREDICTORS) {
     for (const horizon of horizons) {
       const out = predictor.predict(team, horizon);
       for (const rep of reps) {
         const p = out.get(rep.id);
         if (!p) continue;
-        const factors = (p as { factors?: unknown }).factors;
-        predictions.push({ rep: rep.id, preditor: label, horizonte: horizon.name, mean: p.mean, lo: p.lo ?? null, hi: p.hi ?? null, sd: p.sd ?? null, df: p.df ?? null, factors: factors ? JSON.stringify(factors) : null });
+        // factors: the state model's log-time terms as a JSON object (structural, form, returnDeficit, day, session, set).
+        predictions.push({ rep: rep.id, preditor: label, horizonte: horizon.name, mean: p.mean, lo: p.lo ?? null, hi: p.hi ?? null, sd: p.sd ?? null, df: p.df ?? null, factors: p.terms ? JSON.stringify(p.terms) : null });
       }
     }
   }

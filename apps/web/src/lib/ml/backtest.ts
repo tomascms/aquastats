@@ -3,6 +3,7 @@ import { annotateTrainingReps, isPlausibleRep, type TrainingRep } from "../train
 import { groupKey } from "../training-prediction";
 import type { Stroke, TimeLog, WellnessEntry, Workout } from "../types";
 import { createRng } from "./rng";
+import type { ForecastTerms } from "./state-model";
 
 /*
  * Chronological backtest ("predict each rep using only the past"), harness v2.
@@ -74,6 +75,8 @@ export type Prediction = {
   /** Predictive standard deviation in seconds (for CRPS and intervals at a common level). */
   sd?: number;
   confidence?: string;
+  /** State model only: log-time contributions that add up to the forecast (explanation, offline SHAP). */
+  terms?: ForecastTerms;
 };
 
 /** Training the coach entered for an athlete on one date (sessions never entered are simply absent). */
