@@ -57,10 +57,14 @@ class _Mixed:
                 self.n_failed += 1
                 continue
             mu, sd = res
-            ld, idx = target["logDist"].to_numpy(), target.index
-            out.loc[idx, ["mean", "q50"]] = np.exp(mu + ld)[:, None]
-            out.loc[idx, ["lo", "q10"]] = np.exp(mu - Z90 * sd + ld)[:, None]
-            out.loc[idx, ["hi", "q90"]] = np.exp(mu + Z90 * sd + ld)[:, None]
+            ld = target["logDist"].to_numpy()
+            with np.errstate(over="ignore"):
+                q = np.exp(np.column_stack([mu, mu - Z90 * sd, mu + Z90 * sd]) + ld[:, None])
+            fin = np.isfinite(q).all(axis=1) & (q > 0).all(axis=1)  # sd enorme (desenho quase singular): sem previsão
+            idx = target.index[fin]
+            out.loc[idx, ["mean", "q50"]] = q[fin, :1]
+            out.loc[idx, ["lo", "q10"]] = q[fin, 1:2]
+            out.loc[idx, ["hi", "q90"]] = q[fin, 2:]
         return out
 
     def _fit(self, train: pd.DataFrame, target: pd.DataFrame):
@@ -101,8 +105,10 @@ class MixedLm(_Mixed):
 
 
 class Bambi(_Mixed):
-    """Mesmo modelo em `bambi` (extra `[bayes]`): `(1|atleta) + (1|prova)`, atletas/provas novos amostrados do a priori
-    (`sample_new_groups`). Falha do ajuste -> None. Não testado com o extra instalado."""
+    """Mesmo modelo em `bambi` (extra `[bayes]`): `(1|atleta) + (1|prova)`. Preditiva por momentos da posterior, sem
+    sorteios (§4.5.4): média e variância de efeitos fixos + efeito do grupo visto; grupo novo = mistura dos grupos
+    existentes em cada sorteio (os momentos exatos do `sample_new_groups=True` do bambi); mais σ². Assim a previsão de
+    uma rep não depende das outras reps pedidas (teste de fuga) nem de ruído de Monte Carlo. Falha do ajuste -> None."""
 
     name = "bambi"
 
@@ -119,12 +125,23 @@ class Bambi(_Mixed):
 
     def _fit(self, train, target):
         import bambi as bmb
+        from pymc.exceptions import SamplingError
 
         try:
             model = bmb.Model(f"pace ~ {FIXED} + (1|atleta) + (1|prova)", train.reset_index(drop=True))
-            idata = model.fit(draws=self.draws, tune=self.tune, chains=2, random_seed=0, progressbar=False)
-            model.predict(idata, data=target.reset_index(drop=True), kind="response", sample_new_groups=True)
-            s = idata.posterior_predictive["pace"].stack(s=("chain", "draw")).to_numpy()
-        except FIT_ERRORS:
+            # cores=1: sem multiprocessamento (no Windows os processos filhos podem ficar presos); mesmo resultado com a semente
+            idata = model.fit(draws=self.draws, tune=self.tune, chains=2, cores=1, random_seed=0, progressbar=False)
+            post = model.predict(idata, data=target.reset_index(drop=True), kind="response_params",
+                                 include_group_specific=False, inplace=False).posterior
+        except (*FIT_ERRORS, SamplingError):
             return None
-        return s.mean(axis=-1), s.std(axis=-1)
+        draws = post["mu"].stack(s=("chain", "draw")).transpose("__obs__", "s").to_numpy()  # efeitos fixos (rep × sorteio)
+        new_var = np.zeros(len(target))
+        for g in ("atleta", "prova"):
+            re = post[f"1|{g}"].stack(s=("chain", "draw")).transpose(f"{g}__factor_dim", "s")
+            pos = pd.Index(re[f"{g}__factor_dim"].to_numpy()).get_indexer(target[g])
+            seen, re = pos >= 0, re.to_numpy()
+            draws = draws + np.where(seen[:, None], re[pos], re.mean(axis=0)[None, :])
+            new_var += np.where(seen, 0.0, re.var(axis=0).mean())
+        var = draws.var(axis=1) + new_var + float((post["sigma"] ** 2).mean())
+        return draws.mean(axis=1), np.sqrt(var)

@@ -445,6 +445,46 @@ fixa a leitura mais conservadora onde o texto acima deixa a implementação em a
 unidade **correta** (equipas independentes por semente), não a "leitura mais conservadora"; juntar ids iguais entre
 sementes criaria clusters artificiais.
 
+#### 4.5.4 Emenda 2026-11-10: concretizações dos avaliadores H2–H4 (nota pré-dados)
+
+Escrita com os avaliadores (`ml/src/aquastats_ml/h234.py`) antes de qualquer corrida de H2–H4 em 7101–7115; só as
+sementes de ajuste 7001–7005 foram usadas (ensaios `v2-H2-ensaio`, `v2-H3a-ensaio`, `v2-H4-ensaio`, que não decidem
+nada). Não muda nenhum critério; fixa a leitura mais literal onde o texto acima deixa a implementação em aberto. Vale
+tudo o que §4.5.3 fixou para H1 (amostra, alvo `timeS`, cluster atleta-na-semente, B, semente, fallback vazio por par).
+
+- **Sentido:** ΔX = X(modelo em teste) − X(v1.0.1) em H2/H3; em H4, X(v1 sem o componente) − X(v1.0.1). A diferença do
+  DM-HLN tem o mesmo sentido (estatística < 0 = a favor do modelo em teste).
+- **Fronteiras, sem arredondar:** NI com limite superior < +0,05 pp estrito; (e) p > 0,01 estrito, nas 4 células;
+  (f) [0,77; 0,83] inclusivo; (a), (b), (c), (d) como em §4.5.3; H4 fica com estimativa ≥ +0,05 pp, inclusivo. Célula
+  sem dados ou p em falta contam como falha (em H4, uma célula em falta não conta para o componente ficar).
+- **Classificação H2/H3:** "rejeitada" sem NI; "não pior" com NI = (NI em ≥ 3/4 células) + (d) + (e) + (f) + (g);
+  "ganho" = NI + (a)+(b) nas mesmas ≥ 3/4 células + (c). A média de ΔMAPE da escolha do candidato é a média simples
+  das 4 estimativas pontuais por célula; no empate (≤ 0,01 pp) só se tolera o erro de vírgula flutuante (10⁻¹²).
+- **(c) Holm:** H2 = 1 comparação (p cru). H3 = família {MixedLM, bambi}, mas os dois pacotes correm em separado: o
+  pacote que corre sem o p do outro (H3a sempre; H3b se o H3a não tiver resultado) usa 2p, o majorante do p de Holm
+  qualquer que seja o outro; o H3b usa o Holm completo com o p cru do H3a (`v2-h3a.json`). A classificação do H3a é a
+  da sua corrida e não muda depois.
+- **(e) PIT:** MixedLM e bambi preveem uma normal no log-ritmo; PIT = Φ((log y − log q50) / sd), sd = (log q90 − log
+  q50) / z₀,₉, só nas reps servidas pelo próprio modelo (elo 0). LightGBM + CQR: não se aplica (§4.5).
+- **(f) Cobertura:** sobre as reps do par (N4), como no H1: uma rep servida pelo fallback não tem intervalo e conta
+  como **não coberta**. Um horizonte sem nenhum grupo com n ≥ 200 falha (não há o que verificar). A cobertura só das
+  reps do próprio modelo é relatada e não decide.
+- **(g) Fuga:** H2/H3 = 0 violações do candidato com `causality.py` (horizontes rep e dia, todas as células ×
+  sementes) **e** registo do v1 do exportador completo e a 0. Em H4 a regra é só a estimativa pontual (§4.5): (g) não
+  entra; a fuga das ablações não é verificada aqui (o exportador só regista a do v1) e fica para a confirmação de um
+  candidato H4, cuja não-inferioridade inclui (g).
+- **Paragem e ordem por código:** em desenvolvimento o avaliador recusa, antes de registar a corrida, um pacote fora da
+  ordem de §4.5 ou depois de a regra de paragem ter parado. `--experiment H4` avalia as ablações por ordem (E2, E3,
+  E6, E12), cada uma um pacote; quando a regra para, as seguintes ficam "não corre" e não são avaliadas. No ensaio em
+  ajuste avaliam-se todas e anota-se onde pararia.
+- **bambi:** a preditiva de §4.5.2 calcula-se pelos momentos da posterior, sem sorteios: efeitos fixos + efeito do
+  grupo visto; grupo novo = mistura dos grupos existentes em cada sorteio da posterior, que são os momentos exatos do
+  `sample_new_groups=True` do bambi 0.21 (sorteia um grupo existente ao acaso); mais σ². Assim a previsão de uma rep não
+  depende das outras reps pedidas (o teste de fuga) nem de ruído de Monte Carlo. `cores=1`; um `SamplingError` do
+  PyMC é um ajuste falhado (fallback), como os erros numéricos.
+- **MixedLM e bambi:** uma previsão que transborde (exp(log-ritmo ± z·sd) não finito) fica sem previsão e entra o
+  fallback, como já acontecia com uma variância não finita.
+
 ## 5. Registo v2
 
 ### H1 — v1.0.1 vs baselines (desenvolvimento 7101–7115, 2026-11-10, corrida única)
