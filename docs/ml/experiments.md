@@ -403,3 +403,13 @@ Prevalece sobre o resto de §4.5 onde houver diferença.
 - **(e) e (f) só no candidato:** aplicam-se apenas ao modelo candidato; para o v1, que é a referência, os valores
   de (e) e (f) são relatados e nunca bloqueiam nada. *Porquê:* a calibração exige-se ao modelo que pode entrar no
   produto; o v1 já está congelado e em produção.
+
+#### 4.5.2 H3: efeitos aleatórios cruzados (2026-11-10, nota pré-dados)
+
+H3 pré-regista efeitos aleatórios "atleta, prova" (§4.2); prevalece sobre qualquer simplificação. A exportação não
+tem coluna de prova: **prova realiza-se como estilo × distância**, a chave de grupo das baselines. Os efeitos são
+**cruzados** (interceptos aleatórios independentes de atleta e de prova; em statsmodels, um grupo constante e
+`vc_formula` com `atleta` e `prova`; em bambi, `(1|atleta) + (1|prova)` com `sample_new_groups=True`). Efeitos fixos:
+carga7dM, historicoGrupo, semanasHistorico, log da distância, sexo, piscina, intensidade. Variância preditiva: SE
+dos efeitos fixos + variância dos efeitos aleatórios (condicional se o atleta/prova foi visto, completa se não) +
+residual. Valores fixos, sem afinação: MIN_TRAIN = 200, refit_days = 7. Nenhum dado de desenvolvimento foi visto.
