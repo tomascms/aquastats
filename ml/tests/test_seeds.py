@@ -44,3 +44,28 @@ def test_seed_sets_match_ts():
     body = re.search(r"V2_SEED_SETS = \{(.*?)\} as const", src).group(1)
     ts = {k: (int(a), int(b)) for k, a, b in re.findall(r"(\w+): \[(\d+), (\d+)\]", body)}
     assert ts == {k: (r.start, r.stop - 1) for k, r in SEED_SETS.items()}
+
+
+def test_dev_once_per_experiment(tmp_path):
+    from aquastats_ml.seeds import check_dev_once
+    runs = tmp_path / "runs.jsonl"
+    line = lambda **k: json.dumps({"seedSet": "v2dev", "seeds": list(range(7101, 7116)), **k}) + "\n"  # noqa: E731
+    runs.write_text(line(save="export-ml-dev") + line(save="v2-h1-ensaio", experiment="H1", ensaio=True), encoding="utf-8")
+    check_dev_once("H1", [7101], runs)  # 1.ª corrida: a exportação TS e um ensaio não contam
+    with runs.open("a", encoding="utf-8") as f:
+        f.write(line(save="v2-h1", experiment="H1", status="aborted"))
+    with pytest.raises(ValueError, match="uma corrida por experiência"):
+        check_dev_once("H1", [7101], runs)  # 2.ª recusada, mesmo depois de abortada
+    with pytest.raises(ValueError, match="uma corrida por experiência"):
+        check_dev_once("H1", [7115], runs)  # qualquer spec que toque 7101–7115
+    check_dev_once("H2", [7101], runs)  # outra experiência continua livre
+    check_dev_once("H1", [7001], runs)  # ajuste pode repetir-se
+
+
+def test_benchmark_refuses_second_dev_run(tmp_path):
+    from aquastats_ml import benchmark
+    runs = tmp_path / "runs.jsonl"
+    runs.write_text(json.dumps({"seedSet": "v2dev", "seeds": [7101], "save": "v2-h1", "experiment": "H1"}) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="uma corrida por experiência"):
+        benchmark.main(["--seeds", "dev", "--experiment", "H1"], runs, tmp_path, tmp_path / "nao-existe")
+    assert len(runs.read_text(encoding="utf-8").splitlines()) == 1  # recusa antes de registar

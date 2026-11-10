@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 
 from . import baselines, causality, data, fallback, h1, metrics, runlog, stats
-from .seeds import DEFAULT_RUNS, resolve, seed_set_name
+from .seeds import DEFAULT_RUNS, check_dev_once, resolve, seed_set_name
 
 ROOT = Path(__file__).resolve().parents[3]
 CODE = (Path(__file__), *(Path(m.__file__) for m in (data, h1, metrics, stats, baselines, fallback, causality)))
@@ -35,28 +35,29 @@ def main(argv: list[str] | None = None, runs_path: Path = DEFAULT_RUNS, results_
     base = {"experiment": a.experiment, "hypothesis": a.experiment,
             **{f"{p.stem}Sha256": hashlib.sha256(p.read_bytes()).hexdigest() for p in CODE},
             **({"ensaio": True, "note": ENSAIO} if name == "tune" else {})}
-    sha = "unknown"
+    if a.experiment:
+        check_dev_once(a.experiment, seeds, runs_path)
+    sha = data.datasheet_sha()  # leitura de ficheiro: falhar aqui não gasta sementes
     pre = runlog.record(name, seeds, save, sha, **base)
     runlog.append(pre, runs_path)  # o pré-registo conta como uso
     try:
-        sha = data.datasheet_sha()
         result = h1.run(seeds, export_dir) if a.experiment == "H1" else run(seeds, export_dir)
+        results_dir.mkdir(parents=True, exist_ok=True)
+        (results_dir / f"{save}.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+        if a.experiment == "H1":
+            md = h1.markdown(result, save, f"*{ENSAIO}.*\n" if name == "tune" else "")
+            summary = {"decision": result["decision"]["decision"], "reasons": result["decision"]["reasons"]}
+        else:
+            rows = "\n".join(f"| {k.replace('|', chr(92) + '|')} | {v['n']} | {v['maeVsVerdade']:.3f} |" for k, v in result.items())
+            md = (f"# {save}\n\nSementes: {a.seeds} ({len(seeds)})\n\n"
+                  f"| preditor / horizonte | n | MAE vs verdade (s) |\n|---|---|---|\n{rows}\n")
+            summary = {"result": {k: v["maeVsVerdade"] for k, v in result.items()}}
+        (results_dir / f"{save}.md").write_text(md, encoding="utf-8")
+        runlog.append(runlog.record(name, seeds, save, sha, **base, status="ok", preRunDate=pre["date"], **summary), runs_path)
     except Exception as e:
         runlog.append(runlog.record(name, seeds, save, sha, **base, status="aborted",
                                     reason=f"{type(e).__name__}: {e}"[:300]), runs_path)
         raise
-    results_dir.mkdir(parents=True, exist_ok=True)
-    (results_dir / f"{save}.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
-    if a.experiment == "H1":
-        md = h1.markdown(result, save, f"*{ENSAIO}.*\n" if name == "tune" else "")
-        summary = {"decision": result["decision"]["decision"], "reasons": result["decision"]["reasons"]}
-    else:
-        rows = "\n".join(f"| {k.replace('|', chr(92) + '|')} | {v['n']} | {v['maeVsVerdade']:.3f} |" for k, v in result.items())
-        md = (f"# {save}\n\nSementes: {a.seeds} ({len(seeds)})\n\n"
-              f"| preditor / horizonte | n | MAE vs verdade (s) |\n|---|---|---|\n{rows}\n")
-        summary = {"result": {k: v["maeVsVerdade"] for k, v in result.items()}}
-    (results_dir / f"{save}.md").write_text(md, encoding="utf-8")
-    runlog.append(runlog.record(name, seeds, save, sha, **base, status="ok", preRunDate=pre["date"], **summary), runs_path)
     return result
 
 

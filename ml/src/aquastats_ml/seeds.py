@@ -25,6 +25,18 @@ def _check_confirm(runs_path: Path) -> None:
         raise ValueError("Sementes 8001-8015 são de uso único e a avaliação Python já foi usada (também se abortada).")
 
 
+def check_dev_once(experiment: str, seeds: list[int], runs_path: Path = DEFAULT_RUNS) -> None:
+    """Desenvolvimento 7101-7115: uma corrida por experiência (§4.3). Conta qualquer linha não-ensaio dessa experiência
+    em v2dev, também abortada; a exportação TS (`export-ml-*`) não conta."""
+    dev = set(SEED_SETS["dev"])
+    if not dev & set(seeds) or not runs_path.exists():
+        return
+    rows = (json.loads(x) for x in runs_path.read_text(encoding="utf-8").splitlines() if x.strip())
+    if any((r.get("seedSet") == "v2dev" or dev & set(r.get("seeds", []))) and r.get("experiment") == experiment
+           and not r.get("ensaio") and not str(r.get("save", "")).startswith("export-ml-") for r in rows):
+        raise ValueError(f"Sementes 7101-7115: uma corrida por experiência e {experiment} já correu (também se abortada).")
+
+
 def resolve(name: str, runs_path: Path = DEFAULT_RUNS) -> list[int]:
     """Nome de conjunto, ou sementes explícitas ("4001" / "4001-4003"); recusa gastas e a confirmação já usada."""
     if name in SEED_SETS:

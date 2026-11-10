@@ -29,12 +29,24 @@ def test_benchmark_logs_even_on_failure(tmp_path):
     assert last["status"] == "aborted" and "decision" not in last and last["seedSet"] == "v2dev"
 
 
-def test_datasheet_failure_is_logged(tmp_path, monkeypatch):
+def test_datasheet_failure_spends_nothing(tmp_path, monkeypatch):
+    """O SHA do gerador lê-se antes da linha de pré-corrida: a linha que decide nunca leva "unknown"."""
     runs = tmp_path / "runs.jsonl"
     monkeypatch.setattr(benchmark.data, "datasheet_sha", lambda: (_ for _ in ()).throw(ValueError("sem sha")))
     with pytest.raises(ValueError):
-        benchmark.main(["--seeds", "dev"], runs, tmp_path, FIX)
-    assert json.loads(runs.read_text(encoding="utf-8").splitlines()[-1])["status"] == "aborted"
+        benchmark.main(["--seeds", "7001"], runs, tmp_path, FIX)
+    assert not runs.exists()
+    monkeypatch.undo()
+    benchmark.main(["--seeds", "7001", "--save", "s"], runs, tmp_path, FIX)
+    assert all(json.loads(x)["generatorSha256"] != "unknown" for x in runs.read_text(encoding="utf-8").splitlines())
+
+
+def test_failure_after_evaluation_is_logged(tmp_path):
+    runs, out = tmp_path / "runs.jsonl", tmp_path / "ficheiro"
+    out.write_text("não é pasta", encoding="utf-8")  # escrever os resultados falha depois da avaliação
+    with pytest.raises(OSError):
+        benchmark.main(["--seeds", "7001", "--save", "s"], runs, out, FIX)
+    assert [json.loads(x).get("status") for x in runs.read_text(encoding="utf-8").splitlines()] == [None, "aborted"]
 
 
 def test_confirm_once_through_range_specs(tmp_path):

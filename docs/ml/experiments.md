@@ -440,3 +440,7 @@ fixa a leitura mais conservadora onde o texto acima deixa a implementação em a
   as células × sementes, horizontes rep e dia. Qualquer violação, ou registo do v1 em falta, faz falhar (g).
 - **Ridge:** α = 100, escolhido numa grelha {0,01; 0,1; 1; 10; 100; 1000} só em 7001–7005 (`v2tune-ridge-*` em
   `runs.jsonl`); fixo antes de H1.
+
+*2026-11-10, correção de redação (pré-dados; nenhum critério muda):* o cluster atleta-dentro-da-semente acima é a
+unidade **correta** (equipas independentes por semente), não a "leitura mais conservadora"; juntar ids iguais entre
+sementes criaria clusters artificiais.
