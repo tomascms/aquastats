@@ -221,3 +221,23 @@ def test_exported_prediction_without_t_tails_is_normal():
                          "lo": np.nan, "hi": np.nan, "sd": [1.0, 2.0], "df": np.nan})
     out = v1_pred(pred, df, "dia", "v1 sem E6")
     assert np.allclose(out["q90"], [10 + norm.ppf(0.9), 20 + 2 * norm.ppf(0.9)]) and out[["q10", "q50", "q90"]].notna().all().all()
+
+
+def test_h3b_not_executable_counts_as_no_gain_without_budget(tmp_path):
+    """§4.5.5: o H3b não corre; na paragem conta como "sem ganho" e não gasta orçamento; em dev é recusado."""
+    import json
+    from aquastats_ml import benchmark
+    rows = [{"seedSet": "v2dev", "experiment": "H1", "status": "ok", "decision": "aceite"},
+            {"seedSet": "v2dev", "experiment": "H2", "status": "ok", "decision": "ganho"},
+            {"seedSet": "v2dev", "experiment": "H3a", "status": "ok", "decision": "ganho"}]
+    hist = history_from_runs(rows, "dev")
+    assert hist[-1] == ("H3b", "não executável") and stop_reason(hist) is None
+    assert "2 pacotes" in stop_reason(hist + [("H4-E2", "fica")])  # H3b sem ganho + E2 fica
+    full = hist + [("H4-E2", "sai"), ("H4-E3", "sai"), ("H4-E6", "sai")]
+    assert stop_reason(full) is None  # 7 entradas, 6 gastam orçamento
+    assert "8" in stop_reason(full + [("H4-E12", "sai"), ("extra", "sai")])
+    runs = tmp_path / "runs.jsonl"
+    runs.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="H3b não é executável"):
+        benchmark.main(["--seeds", "dev", "--experiment", "H3b"], runs, tmp_path)
+    assert len(runs.read_text(encoding="utf-8").splitlines()) == 3

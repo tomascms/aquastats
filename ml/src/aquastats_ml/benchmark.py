@@ -65,6 +65,8 @@ def main(argv: list[str] | None = None, runs_path: Path = DEFAULT_RUNS, results_
     if a.experiment:
         check_dev_once(a.experiment, seeds, runs_path)
     history = h234.history_from_runs(_rows(runs_path), name)
+    if a.experiment == "H3b" and name == "dev":
+        raise ValueError("H3b não é executável (§4.5.5): conta como sem ganho na paragem e não gasta orçamento")
     if a.experiment not in ("", "H1") and name == "dev":
         check_order_and_stop(a.experiment, history)
     sha = data.datasheet_sha()  # leitura de ficheiro: falhar aqui não gasta sementes

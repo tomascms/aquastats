@@ -527,3 +527,24 @@ As reps de fallback vazio são as mesmas nos 3 pares: o 1.º dia de cada equipa,
 
 **Decisão H1: aceite.** O v1.0.1 cumpre (a)+(b), (c), (d) e (g) contra cada uma das 3 baselines. A fase continua
 para H2 (T37); 8001–8015 continuam por gastar até à confirmação.
+
+#### 4.5.5 Emenda 2026-11-10: decisões sobre os ensaios H2–H4 (nota pré-dados)
+
+Escrita depois dos ensaios em 7001–7005 (`v2-H2-ensaio`, `v2-H3a-ensaio`, `v2-H4-ensaio`) e antes de qualquer corrida de
+H2–H4 em 7101–7115; nenhum dado de desenvolvimento de H2–H4 foi visto.
+
+- **H3b (bambi) não corre: não é executável com os recursos disponíveis.** Orçamento 0 €, CPU local, pytensor sem
+  g++ (modo Python): ~40 s por ajuste, ~11 430 ajustes em desenvolvimento (avaliação + teste de fuga, os mesmos do
+  H3a), ≈ 127 h; e na janela de treino grande a amostragem dá 928 de 1000 sorteios divergentes, por isso a posterior
+  não seria fiável. Não gasta orçamento de experiências. Na regra de paragem H3 = H3a e o H3b conta como **sem
+  ganho**. O avaliador recusa `--experiment H3b` em desenvolvimento antes de registar a corrida.
+- **(f) mantém a leitura literal** (§4.5.3/§4.5.4): uma rep servida pelo fallback não tem intervalo no produto e conta
+  como não coberta. A cobertura só das reps do próprio modelo (elo 0) é relatada ao lado e não decide. A leitura
+  **mantém-se, não muda**, apesar de o ensaio em ajuste ter mostrado que penaliza o H2 (cobertura 0,62 com fallback,
+  0,79 só nas reps do LightGBM, que só prevê depois de 1000 linhas de treino + 200 de calibração).
+- **H4, limitação conhecida do critério pré-registado:** a ablação de E6 só muda a calibração (o intervalo, não a
+  média), por isso o ΔMAPE é 0 por construção e, com o critério só de MAPE, o E6 sai do candidato. O critério não
+  muda; o efeito do E6 na calibração só pode aparecer na confirmação de um candidato H4 (não-inferioridade com (e)/(f)).
+- **Incidente dos ensaios em paralelo:** três ensaios em ajuste escreveram ao mesmo tempo no `runs.jsonl` e perdeu-se
+  uma linha de pré-corrida (ensaio H4, ~02:17:09Z), assinalada depois numa linha `note` (02:42:23Z). A partir daqui,
+  as corridas em desenvolvimento são **só sequenciais**.

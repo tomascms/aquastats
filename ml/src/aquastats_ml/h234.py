@@ -19,6 +19,7 @@ ABLATIONS = ("E2", "E3", "E6", "E12")
 PACOTES = ("H1", "H2", "H3a", "H3b", *(f"H4-{e}" for e in ABLATIONS))  # ordem e orçamento (8) de §4.5
 SIMPLER = ("H3a", "H3b", "H2")  # MixedLM < bambi < LightGBM
 GAINS = ("ganho", "sai")  # H4: sair = ganho (modelo mais simples)
+NOT_RUN = "não executável"  # §4.5.5: H3b não corre; conta como sem ganho, não gasta orçamento
 NI_MARGIN, PIT_P, COV_LO, COV_HI, COV_N, TIE = GAIN, 0.01, 0.77, 0.83, 200, 0.01
 EPS = 1e-12  # só para a fronteira do empate: −0,30 vs −0,29 dá 0,010000000000000009 em vírgula flutuante
 
@@ -90,7 +91,7 @@ def stop_reason(history: list[tuple[str, str]]) -> str | None:
     gastos, ou 2 pacotes seguidos sem ganho a partir de H2. None = pode correr o pacote seguinte."""
     if dict(history).get("H1") != "aceite":
         return "H1 falhou ou não tem resultado: parar, sem confirmação"
-    if len(history) >= len(PACOTES):
+    if sum(o != NOT_RUN for _, o in history) >= len(PACOTES):
         return f"orçamento de {len(PACOTES)} pacotes gasto"
     run = 0
     for p, o in history:
@@ -113,6 +114,8 @@ def history_from_runs(rows: list[dict], seed_set: str) -> list[tuple[str, str]]:
             got |= {p: o for p, o in r.get("pacotes", []) if o != "não corre"}
         else:
             got[exp] = r["decision"]
+    if "H3a" in got:
+        got.setdefault("H3b", NOT_RUN)  # §4.5.5
     return [(p, got[p]) for p in PACOTES if p in got]
 
 
