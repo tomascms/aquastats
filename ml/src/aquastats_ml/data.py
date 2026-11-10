@@ -15,8 +15,8 @@ def datasheet_sha(path: Path = DATASHEET) -> str:
     return m.group(1)
 
 
-def load(export_dir: Path, seeds: list[int], datasheet: Path = DATASHEET) -> pd.DataFrame:
-    """Uma linha por (rep, preditor, horizonte), com `cell` e `seed`. `verdade`/`capacidade`/`limpa` são rótulos."""
+def validate(export_dir: Path, seeds: list[int], datasheet: Path = DATASHEET) -> dict:
+    """Manifest da exportação, depois de confirmar gerador 5.0, SHA-256 do datasheet e sementes exportadas."""
     manifest = json.loads((export_dir / "manifest.json").read_text(encoding="utf-8"))
     if manifest["generator"] != "5.0":
         raise ValueError(f"Gerador {manifest['generator']} != 5.0")
@@ -24,6 +24,12 @@ def load(export_dir: Path, seeds: list[int], datasheet: Path = DATASHEET) -> pd.
         raise ValueError("SHA-256 do gerador na exportação difere do datasheet.")
     if missing := sorted(set(seeds) - set(manifest["seeds"])):
         raise ValueError(f"Sementes não exportadas: {missing}")
+    return manifest
+
+
+def load(export_dir: Path, seeds: list[int], datasheet: Path = DATASHEET) -> pd.DataFrame:
+    """Uma linha por (rep, preditor, horizonte), com `cell` e `seed`. `verdade`/`capacidade`/`limpa` são rótulos."""
+    manifest = validate(export_dir, seeds, datasheet)
     frames = []
     for cell in manifest["cells"]:
         for seed in seeds:

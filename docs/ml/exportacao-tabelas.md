@@ -6,7 +6,8 @@ faz commit dos CSV). `confirm` exige `--confirm-once` e é recusado depois de ex
 semente fica gasta). Gerador 5.0; células = `arranque|esparso|tipico|denso`; horizontes `próxima rep` e `dia`.
 
 Ficheiros por célula × semente: `<célula>_<semente>_reps.csv`, `<célula>_<semente>_pred.csv`, mais `manifest.json`
-(`schemaVersion`, `schema` com as colunas, gerador, SHA-256, sementes, commit, Node). UTF-8; vazio = nulo; tempos em
+(`schemaVersion`, `schema` com as colunas, gerador, SHA-256, sementes, commit, Node, e `causality`: violações do
+`checkCausality` do v1.0.1 por célula × semente × horizonte, o critério (g) de H1). UTF-8; vazio = nulo; tempos em
 segundos, distâncias e cargas em metros.
 
 ## reps (uma linha por rep plausível)

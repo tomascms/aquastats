@@ -413,3 +413,30 @@ tem coluna de prova: **prova realiza-se como estilo × distância**, a chave de 
 carga7dM, historicoGrupo, semanasHistorico, log da distância, sexo, piscina, intensidade. Variância preditiva: SE
 dos efeitos fixos + variância dos efeitos aleatórios (condicional se o atleta/prova foi visto, completa se não) +
 residual. Valores fixos, sem afinação: MIN_TRAIN = 200, refit_days = 7. Nenhum dado de desenvolvimento foi visto.
+
+#### 4.5.3 Emenda 2026-11-10: concretizações do avaliador H1 (nota pré-dados)
+
+Escrita com o avaliador (`ml/src/aquastats_ml/h1.py`) antes de qualquer exportação ou corrida em 7101–7115; só as
+sementes de ajuste 7001–7005 foram usadas (ensaio `v2-h1-ensaio`, que não decide nada). Não muda nenhum critério;
+fixa a leitura mais conservadora onde o texto acima deixa a implementação em aberto.
+
+- **Amostra e alvo:** todas as reps exportadas (o exportador só traz reps plausíveis; `limpa` não filtra); APE e CRPS
+  normalizados pelo tempo observado `timeS`, nunca pela `verdade` sintética.
+- **Cluster do bootstrap:** atleta **dentro da semente** (os ids de atleta repetem-se entre sementes, que são equipas
+  independentes). Mesmo `default_rng(0)` e mesmos clusters em todos os pares; se o fallback vazio tirar um atleta
+  inteiro de um par, o número de clusters por célula fica relatado.
+- **Quantis e PIT do v1:** q_τ = mean + sd · t_df⁻¹(τ) (os `lo`/`hi` exportados coincidem com q10/q90); PIT =
+  F_t((y − mean)/sd; df), só nas reps servidas pelo próprio v1 (elo 0).
+- **Fronteiras, sem arredondar:** (a) limite superior < 0 estrito; (b) ≤ −0,05 pp inclusivo; (c) p Holm < 0,05
+  estrito e estatística < 0 (diferença = APE(v1) − APE(baseline)), h = 1; (d) limite superior < +0,05 pp estrito.
+  p em falta (NaN) ou célula sem dados contam como falha.
+- **(d) e (a)/(b):** as ≥ 3/4 células de (d) contam-se à parte; "mesmas células" só se exige a (a) e (b), como escrito.
+- **Empate:** a regra de empate de §4.5 (≤ 0,01 pp) serve só para escolher o candidato v2 e não se aplica a H1. Um
+  empate entre o v1 e uma baseline não cumpre (a)/(b): H1 é rejeitada.
+- **(e)/(f) em H1:** pela ronda 4 de §4.5.1, os valores do v1 são relatados e não decidem. A cobertura conta como não
+  coberta uma rep com intervalo em falta (servida por fallback); grupos sexo × escalão com n < 200 só relatados.
+- **(g) Fuga:** v1 pelo `checkCausality` TS da T25, corrido pelo exportador sobre os mesmos dados e registado em
+  `manifest.json` (`causality`, por célula × semente × horizonte rep e dia); baselines pelo `causality.py` em todas
+  as células × sementes, horizontes rep e dia. Qualquer violação, ou registo do v1 em falta, faz falhar (g).
+- **Ridge:** α = 100, escolhido numa grelha {0,01; 0,1; 1; 10; 100; 1000} só em 7001–7005 (`v2tune-ridge-*` em
+  `runs.jsonl`); fixo antes de H1.

@@ -16,11 +16,13 @@ import { execSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { HORIZONS, type Dataset } from "../src/lib/ml/backtest";
+import { checkCausality, HORIZONS, teamData, type Dataset } from "../src/lib/ml/backtest";
 import { assertConfirmOnce, mlTables, PRED_COLUMNS, REP_COLUMNS, SCHEMA_VERSION, toCsv } from "../src/lib/ml/ml-export";
+import { V1 } from "../src/lib/ml/registry";
 import { runRecord, V2_SEED_SETS } from "../src/lib/ml/runs";
 import * as v4 from "../src/lib/ml/synthetic";
 import * as v5 from "../src/lib/ml/synthetic5";
+import { V1_VERSION } from "../src/lib/ml/v1";
 import type { WellnessEntry } from "../src/lib/types";
 
 const args = process.argv.slice(2);
@@ -59,16 +61,21 @@ function exportMl() {
   try {
     mkdirSync(dir, { recursive: true });
     const files: string[] = [];
+    // (g) of the H1 pre-registration: the v1's leak test on exactly the exported data; the harness cannot run it in Python.
+    const causality: { cell: string; seed: number; preditor: string; horizonte: string; violations: number }[] = [];
     for (const scenario of cells)
       for (const s of seeds) {
-        const { reps, predictions } = mlTables(v5.generateDataset(scenario, s) as unknown as Dataset, horizons);
+        const dataset = v5.generateDataset(scenario, s) as unknown as Dataset;
+        const { reps, predictions } = mlTables(dataset, horizons);
+        const team = teamData(dataset);
+        for (const h of horizons) causality.push({ cell: scenario, seed: s, preditor: `v${V1_VERSION}`, horizonte: h.name, violations: checkCausality(V1, team, h).length });
         for (const [kind, csv] of [["reps", toCsv(reps, [...REP_COLUMNS])], ["pred", toCsv(predictions, [...PRED_COLUMNS])]]) {
           const name = `${scenario}_${s}_${kind}.csv`;
           writeFileSync(join(dir, name), csv);
           files.push(name);
         }
       }
-    const manifest = { schemaVersion: SCHEMA_VERSION, schema: { reps: REP_COLUMNS, pred: PRED_COLUMNS }, ...record, seedSet: set, cells, horizons: horizons.map((h) => h.name), files };
+    const manifest = { schemaVersion: SCHEMA_VERSION, schema: { reps: REP_COLUMNS, pred: PRED_COLUMNS }, ...record, seedSet: set, cells, horizons: horizons.map((h) => h.name), files, causality };
     writeFileSync(join(dir, "manifest.json"), JSON.stringify(manifest, null, 2));
     console.log(`ml export (${set}, seeds ${from}-${to}): ${files.length} files -> ${dir}`);
   } catch (error) {
