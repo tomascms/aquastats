@@ -18,7 +18,7 @@ def check_causality(model: Model, df: pd.DataFrame, horizon: str, cutoffs: int =
         return []
     lead, rep = horizon in LEAD, horizon == "próxima rep"
     pos = df.groupby("atleta").cumcount().to_numpy()
-    orig = model.fit_predict(df, horizon)["mean"]
+    orig = model.fit_predict(df, horizon)[["mean", "lo", "hi"]]
     bad: set[str] = set()
     for k in range(1, cutoffs + 1):
         cut = cuts[len(cuts) * k // (cutoffs + 1)]
@@ -37,7 +37,7 @@ def check_causality(model: Model, df: pd.DataFrame, horizon: str, cutoffs: int =
                     after = np.where(mine, pos >= p, after)
                     checked = np.where(mine, (day <= cut) & (pos <= p), checked)
         moved = df.assign(timeS=np.where(after, df["timeS"] * r_jit, df["timeS"]))[keep]
-        new = model.fit_predict(moved, horizon)["mean"].reindex(df.index)
-        same = np.isclose(orig, new, rtol=0, atol=1e-9) | (orig.isna() & new.isna())
+        new = model.fit_predict(moved, horizon)[["mean", "lo", "hi"]].reindex(df.index)
+        same = (np.isclose(orig, new, rtol=0, atol=1e-9) | (orig.isna() & new.isna())).all(axis=1)  # mean, lo e hi
         bad |= set(df.loc[np.asarray(checked) & keep & ~same, "id"])
     return sorted(bad)

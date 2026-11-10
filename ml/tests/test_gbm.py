@@ -4,7 +4,7 @@ import pandas as pd
 from aquastats_ml.baselines import COLS
 from aquastats_ml.causality import check_causality
 from aquastats_ml.metrics import coverage
-from aquastats_ml.models.gbm import GbmCqr
+from aquastats_ml.models.gbm import GbmCqr, conformal_quantile, cqr_adjust
 
 
 def make_iid(n_days=90, athletes=12, seed=1) -> pd.DataFrame:
@@ -55,3 +55,44 @@ def test_gbm_has_no_leak():
 def test_gbm_is_deterministic():
     df = make_iid(n_days=45, athletes=12)
     pd.testing.assert_frame_equal(GbmCqr().fit_predict(df, "dia"), GbmCqr().fit_predict(df, "dia"))
+
+
+def test_no_leak_on_rep_horizon_and_interval():
+    """check_causality compara mean, lo e hi; também no horizonte `próxima rep` e com refit em treino+calibração."""
+    df = make_iid(n_days=45, athletes=12)
+    for m in (GbmCqr(), GbmCqr(refit_full=True)):
+        assert check_causality(m, df, "próxima rep") == []
+
+
+def test_causality_detects_interval_leak():
+    class Leaky:  # só lo/hi dependem do futuro: o teste tem de apanhar
+        def fit_predict(self, df, horizon):
+            out = pd.DataFrame(np.nan, index=df.index, columns=COLS)
+            out["mean"] = 1.0
+            out["lo"] = df["timeS"].sum()
+            return out
+
+    assert check_causality(Leaky(), make_iid(n_days=10, athletes=3), "dia") != []
+
+
+def test_conformal_quantile_is_finite_sample_order_statistic():
+    s = np.arange(1.0, 11.0)  # n = 10, ceil(11 * 0,8) = 9 -> 9.ª estatística de ordem
+    assert conformal_quantile(s, 0.2) == 9.0
+    assert conformal_quantile(np.arange(1.0, 5.0), 0.2) == 4.0  # n = 4: ceil(5 * 0,8) = 4
+    assert conformal_quantile(np.arange(1.0, 4.0), 0.2) == 3.0  # k = ceil(3,2) = 4 > n -> o máximo
+
+
+def test_rearranged_sorts_crossed_quantiles():
+    class Stub:
+        def __init__(self, v): self.v = v
+        def predict(self, x): return np.full(len(x), self.v)
+
+    lo, mid, hi = GbmCqr._rearranged([Stub(3.0), Stub(1.0), Stub(2.0)], pd.DataFrame({"a": [0, 0]}))
+    assert (lo == 1.0).all() and (mid == 2.0).all() and (hi == 3.0).all()
+
+
+def test_cqr_adjust_never_crosses_median():
+    lo, hi = cqr_adjust(np.array([1.0]), np.array([2.0]), np.array([3.0]), qhat=-5.0)  # qhat < 0 encolheria além da mediana
+    assert lo[0] == 2.0 and hi[0] == 2.0
+    lo, hi = cqr_adjust(np.array([1.0]), np.array([2.0]), np.array([3.0]), qhat=0.5)
+    assert lo[0] == 0.5 and hi[0] == 3.5
