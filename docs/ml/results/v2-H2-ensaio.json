@@ -1,0 +1,392 @@
+{
+  "experiment": "H2",
+  "model": "gbm_cqr",
+  "cells": [
+    "arranque",
+    "esparso",
+    "tipico",
+    "denso"
+  ],
+  "seeds": [
+    7001,
+    7002,
+    7003,
+    7004,
+    7005
+  ],
+  "comparison": {
+    "cells": {
+      "arranque": {
+        "n": 13196,
+        "clusters": 30,
+        "mapeTeste": 8.480979908775929,
+        "mapeRef": 2.612185085427297,
+        "dmape": 5.868794823348631,
+        "lo": 5.136851969567004,
+        "hi": 6.77184456927556,
+        "dcrps": 5.996060238922932,
+        "dcrps_lo": 5.2849931102519845,
+        "dcrps_hi": 6.858027898731439
+      },
+      "denso": {
+        "n": 76451,
+        "clusters": 30,
+        "mapeTeste": 5.218982240406987,
+        "mapeRef": 2.2802890554454183,
+        "dmape": 2.9386931849615685,
+        "lo": 2.6778632077550863,
+        "hi": 3.2633327364707645,
+        "dcrps": 2.5772091444985583,
+        "dcrps_lo": 2.3546000986552116,
+        "dcrps_hi": 2.8226806411070573
+      },
+      "esparso": {
+        "n": 22679,
+        "clusters": 30,
+        "mapeTeste": 7.335944100528405,
+        "mapeRef": 2.5109478376588297,
+        "dmape": 4.824996262869575,
+        "lo": 4.288558280579545,
+        "hi": 5.418783525002849,
+        "dcrps": 4.701174329788096,
+        "dcrps_lo": 4.1909936276567645,
+        "dcrps_hi": 5.27328727059307
+      },
+      "tipico": {
+        "n": 62516,
+        "clusters": 40,
+        "mapeTeste": 5.846759604885985,
+        "mapeRef": 2.441911632012476,
+        "dmape": 3.40484797287351,
+        "lo": 3.0718960260687145,
+        "hi": 3.861962332150487,
+        "dcrps": 3.0054134885663335,
+        "dcrps_lo": 2.741162910913336,
+        "dcrps_hi": 3.4330226550739935
+      }
+    },
+    "fallbackVazio": {
+      "arranque": {
+        "gbm_cqr": 513,
+        "v1.0.1": 0,
+        "removidas": 513
+      },
+      "denso": {
+        "gbm_cqr": 147,
+        "v1.0.1": 0,
+        "removidas": 147
+      },
+      "esparso": {
+        "gbm_cqr": 146,
+        "v1.0.1": 0,
+        "removidas": 146
+      },
+      "tipico": {
+        "gbm_cqr": 152,
+        "v1.0.1": 0,
+        "removidas": 152
+      }
+    },
+    "dm": {
+      "stat": 4.667334080307348,
+      "p": 3.556366176736919e-05,
+      "weeks": 40
+    },
+    "pit": {},
+    "fiabilidade": {},
+    "cobertura": {
+      "próxima rep": {
+        "global": 0.6193992290181993,
+        "propria": 0.7928850687478951,
+        "grupos": [
+          {
+            "sexo": "F",
+            "escalão": "infantis_a",
+            "n": 18444,
+            "value": 0.6380394708306224,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "F",
+            "escalão": "juniores",
+            "n": 9308,
+            "value": 0.6491190373871938,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "F",
+            "escalão": "juvenis_a",
+            "n": 7666,
+            "value": 0.6057918079833029,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "F",
+            "escalão": "juvenis_b",
+            "n": 7475,
+            "value": 0.6167224080267558,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "F",
+            "escalão": "seniores",
+            "n": 52090,
+            "value": 0.6125743904780188,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "M",
+            "escalão": "infantis_a",
+            "n": 9660,
+            "value": 0.6446169772256729,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "M",
+            "escalão": "juniores",
+            "n": 8808,
+            "value": 0.6444141689373297,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "M",
+            "escalão": "juvenis_a",
+            "n": 4051,
+            "value": 0.7259935818316465,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "M",
+            "escalão": "juvenis_b",
+            "n": 7125,
+            "value": 0.5730526315789474,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "M",
+            "escalão": "seniores",
+            "n": 50215,
+            "value": 0.6053370506820671,
+            "decide": true,
+            "dentro": false
+          }
+        ]
+      },
+      "dia": {
+        "global": 0.6193992290181993,
+        "propria": 0.7928850687478951,
+        "grupos": [
+          {
+            "sexo": "F",
+            "escalão": "infantis_a",
+            "n": 18444,
+            "value": 0.6380394708306224,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "F",
+            "escalão": "juniores",
+            "n": 9308,
+            "value": 0.6491190373871938,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "F",
+            "escalão": "juvenis_a",
+            "n": 7666,
+            "value": 0.6057918079833029,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "F",
+            "escalão": "juvenis_b",
+            "n": 7475,
+            "value": 0.6167224080267558,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "F",
+            "escalão": "seniores",
+            "n": 52090,
+            "value": 0.6125743904780188,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "M",
+            "escalão": "infantis_a",
+            "n": 9660,
+            "value": 0.6446169772256729,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "M",
+            "escalão": "juniores",
+            "n": 8808,
+            "value": 0.6444141689373297,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "M",
+            "escalão": "juvenis_a",
+            "n": 4051,
+            "value": 0.7259935818316465,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "M",
+            "escalão": "juvenis_b",
+            "n": 7125,
+            "value": 0.5730526315789474,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "M",
+            "escalão": "seniores",
+            "n": 50215,
+            "value": 0.6053370506820671,
+            "decide": true,
+            "dentro": false
+          }
+        ]
+      }
+    }
+  },
+  "pAdj": 3.556366176736919e-05,
+  "otherP": null,
+  "fits": {},
+  "leak": {
+    "v1": 0,
+    "candidato": 0,
+    "detail": {
+      "arranque|7001|gbm_cqr|próxima rep": 0,
+      "arranque|7001|gbm_cqr|dia": 0,
+      "arranque|7002|gbm_cqr|próxima rep": 0,
+      "arranque|7002|gbm_cqr|dia": 0,
+      "arranque|7003|gbm_cqr|próxima rep": 0,
+      "arranque|7003|gbm_cqr|dia": 0,
+      "arranque|7004|gbm_cqr|próxima rep": 0,
+      "arranque|7004|gbm_cqr|dia": 0,
+      "arranque|7005|gbm_cqr|próxima rep": 0,
+      "arranque|7005|gbm_cqr|dia": 0,
+      "esparso|7001|gbm_cqr|próxima rep": 0,
+      "esparso|7001|gbm_cqr|dia": 0,
+      "esparso|7002|gbm_cqr|próxima rep": 0,
+      "esparso|7002|gbm_cqr|dia": 0,
+      "esparso|7003|gbm_cqr|próxima rep": 0,
+      "esparso|7003|gbm_cqr|dia": 0,
+      "esparso|7004|gbm_cqr|próxima rep": 0,
+      "esparso|7004|gbm_cqr|dia": 0,
+      "esparso|7005|gbm_cqr|próxima rep": 0,
+      "esparso|7005|gbm_cqr|dia": 0,
+      "tipico|7001|gbm_cqr|próxima rep": 0,
+      "tipico|7001|gbm_cqr|dia": 0,
+      "tipico|7002|gbm_cqr|próxima rep": 0,
+      "tipico|7002|gbm_cqr|dia": 0,
+      "tipico|7003|gbm_cqr|próxima rep": 0,
+      "tipico|7003|gbm_cqr|dia": 0,
+      "tipico|7004|gbm_cqr|próxima rep": 0,
+      "tipico|7004|gbm_cqr|dia": 0,
+      "tipico|7005|gbm_cqr|próxima rep": 0,
+      "tipico|7005|gbm_cqr|dia": 0,
+      "denso|7001|gbm_cqr|próxima rep": 0,
+      "denso|7001|gbm_cqr|dia": 0,
+      "denso|7002|gbm_cqr|próxima rep": 0,
+      "denso|7002|gbm_cqr|dia": 0,
+      "denso|7003|gbm_cqr|próxima rep": 0,
+      "denso|7003|gbm_cqr|dia": 0,
+      "denso|7004|gbm_cqr|próxima rep": 0,
+      "denso|7004|gbm_cqr|dia": 0,
+      "denso|7005|gbm_cqr|próxima rep": 0,
+      "denso|7005|gbm_cqr|dia": 0
+    }
+  },
+  "decision": {
+    "outcome": "rejeitada",
+    "ni": false,
+    "gain": false,
+    "meanDmape": 4.25933306101332,
+    "criteria": {
+      "ni": {
+        "ok": false,
+        "cells": [],
+        "reason": "NI: IC hi de ΔMAPE < +0.05 pp em 0/4 células (—); exige ≥ 3"
+      },
+      "d": {
+        "ok": false,
+        "cells": [],
+        "reason": "(d) IC hi de ΔCRPS < +0.05 pp em 0/4 células; exige ≥ 3"
+      },
+      "e": {
+        "ok": true,
+        "cells": [],
+        "reason": "(e) não se aplica (só quantis): julgado pela cobertura (f)"
+      },
+      "f": {
+        "ok": false,
+        "fora": [
+          "próxima rep F×infantis_a 0.638 (n=18444)",
+          "próxima rep F×juniores 0.649 (n=9308)",
+          "próxima rep F×juvenis_a 0.606 (n=7666)",
+          "próxima rep F×juvenis_b 0.617 (n=7475)",
+          "próxima rep F×seniores 0.613 (n=52090)",
+          "próxima rep M×infantis_a 0.645 (n=9660)",
+          "próxima rep M×juniores 0.644 (n=8808)",
+          "próxima rep M×juvenis_a 0.726 (n=4051)",
+          "próxima rep M×juvenis_b 0.573 (n=7125)",
+          "próxima rep M×seniores 0.605 (n=50215)",
+          "dia F×infantis_a 0.638 (n=18444)",
+          "dia F×juniores 0.649 (n=9308)",
+          "dia F×juvenis_a 0.606 (n=7666)",
+          "dia F×juvenis_b 0.617 (n=7475)",
+          "dia F×seniores 0.613 (n=52090)",
+          "dia M×infantis_a 0.645 (n=9660)",
+          "dia M×juniores 0.644 (n=8808)",
+          "dia M×juvenis_a 0.726 (n=4051)",
+          "dia M×juvenis_b 0.573 (n=7125)",
+          "dia M×seniores 0.605 (n=50215)"
+        ],
+        "reason": "(f) cobertura 80 % fora de [0.77; 0.83]: próxima rep F×infantis_a 0.638 (n=18444), próxima rep F×juniores 0.649 (n=9308), próxima rep F×juvenis_a 0.606 (n=7666), próxima rep F×juvenis_b 0.617 (n=7475), próxima rep F×seniores 0.613 (n=52090), próxima rep M×infantis_a 0.645 (n=9660), próxima rep M×juniores 0.644 (n=8808), próxima rep M×juvenis_a 0.726 (n=4051), próxima rep M×juvenis_b 0.573 (n=7125), próxima rep M×seniores 0.605 (n=50215), dia F×infantis_a 0.638 (n=18444), dia F×juniores 0.649 (n=9308), dia F×juvenis_a 0.606 (n=7666), dia F×juvenis_b 0.617 (n=7475), dia F×seniores 0.613 (n=52090), dia M×infantis_a 0.645 (n=9660), dia M×juniores 0.644 (n=8808), dia M×juvenis_a 0.726 (n=4051), dia M×juvenis_b 0.573 (n=7125), dia M×seniores 0.605 (n=50215)"
+      },
+      "g": {
+        "ok": true,
+        "violations": 0,
+        "reason": "(g) 0 violações de fuga; exige 0"
+      },
+      "ab": {
+        "ok": false,
+        "cells": [],
+        "reason": "(a) IC hi < 0 e (b) ΔMAPE ≤ −0.05 pp em 0/4 células (—); exige ≥ 3"
+      },
+      "c": {
+        "ok": false,
+        "pHolm": 3.556366176736919e-05,
+        "reason": "(c) DM-HLN estat. 4.667, p Holm 3.556e-05; exige p < 0.05 e estat. < 0"
+      }
+    },
+    "reasons": [
+      "NI: IC hi de ΔMAPE < +0.05 pp em 0/4 células (—); exige ≥ 3",
+      "(d) IC hi de ΔCRPS < +0.05 pp em 0/4 células; exige ≥ 3",
+      "(f) cobertura 80 % fora de [0.77; 0.83]: próxima rep F×infantis_a 0.638 (n=18444), próxima rep F×juniores 0.649 (n=9308), próxima rep F×juvenis_a 0.606 (n=7666), próxima rep F×juvenis_b 0.617 (n=7475), próxima rep F×seniores 0.613 (n=52090), próxima rep M×infantis_a 0.645 (n=9660), próxima rep M×juniores 0.644 (n=8808), próxima rep M×juvenis_a 0.726 (n=4051), próxima rep M×juvenis_b 0.573 (n=7125), próxima rep M×seniores 0.605 (n=50215), dia F×infantis_a 0.638 (n=18444), dia F×juniores 0.649 (n=9308), dia F×juvenis_a 0.606 (n=7666), dia F×juvenis_b 0.617 (n=7475), dia F×seniores 0.613 (n=52090), dia M×infantis_a 0.645 (n=9660), dia M×juniores 0.644 (n=8808), dia M×juvenis_a 0.726 (n=4051), dia M×juvenis_b 0.573 (n=7125), dia M×seniores 0.605 (n=50215)",
+      "(a) IC hi < 0 e (b) ΔMAPE ≤ −0.05 pp em 0/4 células (—); exige ≥ 3",
+      "(c) DM-HLN estat. 4.667, p Holm 3.556e-05; exige p < 0.05 e estat. < 0"
+    ]
+  }
+}
