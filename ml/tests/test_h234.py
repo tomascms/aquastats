@@ -241,3 +241,31 @@ def test_h3b_not_executable_counts_as_no_gain_without_budget(tmp_path):
     with pytest.raises(ValueError, match="H3b não é executável"):
         benchmark.main(["--seeds", "dev", "--experiment", "H3b"], runs, tmp_path)
     assert len(runs.read_text(encoding="utf-8").splitlines()) == 3
+
+
+def test_aborted_dev_package_counts_as_no_gain_and_is_not_rerun(tmp_path):
+    """§4.5.6: pacote de dev abortado (OOM, crash) = sem ganho, fica no registo e a sequência continua; não se repete."""
+    import json
+    from aquastats_ml import benchmark
+    rows = [{"seedSet": "v2dev", "experiment": "H1", "status": "ok", "decision": "aceite"},
+            {"seedSet": "v2dev", "experiment": "H2"},  # pré-registo
+            {"seedSet": "v2dev", "experiment": "H2", "status": "aborted", "reason": "MemoryError"}]
+    hist = history_from_runs(rows, "dev")
+    assert hist == [("H1", "aceite"), ("H2", "abortada")]
+    benchmark.check_order_and_stop("H3a", hist)  # (1) ordem: o H2 abortado conta como corrido
+    assert stop_reason(hist) is None and "2 pacotes" in stop_reason(hist + [("H3a", "rejeitada")])  # (2) sem ganho
+    oom = history_from_runs(rows[:2], "dev")  # morto pelo SO: só o pré-registo, sem linha aborted
+    assert oom == hist
+    runs = tmp_path / "runs.jsonl"
+    runs.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    with pytest.raises(ValueError, match="já correu"):  # (3) o abortado não se repete
+        benchmark.main(["--seeds", "dev", "--experiment", "H2"], runs, tmp_path)
+    assert len(runs.read_text(encoding="utf-8").splitlines()) == 3
+
+
+def test_candidate_with_nan_mean_dmape_is_ineligible():
+    r = {"H3a": {"outcome": "ganho", "meanDmape": float("nan")}, "H2": {"outcome": "ganho", "meanDmape": -0.2}}
+    got = choose_candidate(r)
+    assert got["candidate"] == "H2" and "H3a" in got["ineligible"] and "NaN" in got["ineligible"]["H3a"]
+    only = choose_candidate({"H3a": {"outcome": "ganho", "meanDmape": float("nan")}, "H4": {"saem": ["E3"]}})
+    assert only["candidate"] == "v1 sem E3" and "H3a" in only["ineligible"]

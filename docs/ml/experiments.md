@@ -548,3 +548,16 @@ H2–H4 em 7101–7115; nenhum dado de desenvolvimento de H2–H4 foi visto.
 - **Incidente dos ensaios em paralelo:** três ensaios em ajuste escreveram ao mesmo tempo no `runs.jsonl` e perdeu-se
   uma linha de pré-corrida (ensaio H4, ~02:17:09Z), assinalada depois numa linha `note` (02:42:23Z). A partir daqui,
   as corridas em desenvolvimento são **só sequenciais**.
+
+#### 4.5.6 Emenda 2026-11-10: pacote de desenvolvimento abortado (nota pré-dados)
+
+Decisão do coordenador antes de qualquer corrida em desenvolvimento do H2–H4 (sem métricas v2 de desenvolvimento):
+
+- Um pacote de desenvolvimento **abortado** (OOM, crash) conta como **sem ganho**. Fica registado no `runs.jsonl`
+  e a sequência continua. Gasta orçamento, como qualquer pacote corrido.
+- Abortado = a experiência tem linhas em `v2dev` (o pré-registo, ou também a linha `aborted`) mas nenhuma linha `ok`.
+  Basta o pré-registo, porque o SO pode matar o processo por OOM antes de escrever a linha `aborted`.
+- A verificação de ordem aceita o pacote anterior abortado como corrido sem ganho. A regra de paragem conta-o como
+  sem ganho. A regra de uma corrida por experiência (§4.3) continua a recusar repetir o pacote abortado.
+- Posição: a §4.5.5 está depois da §5 (Registo v2) por ter sido acrescentada ao fim do ficheiro. Não foi movida para
+  junto da §4.5.4 porque movê-la seria editar texto já escrito.

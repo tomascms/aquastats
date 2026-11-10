@@ -20,6 +20,7 @@ PACOTES = ("H1", "H2", "H3a", "H3b", *(f"H4-{e}" for e in ABLATIONS))  # ordem e
 SIMPLER = ("H3a", "H3b", "H2")  # MixedLM < bambi < LightGBM
 GAINS = ("ganho", "sai")  # H4: sair = ganho (modelo mais simples)
 NOT_RUN = "não executável"  # §4.5.5: H3b não corre; conta como sem ganho, não gasta orçamento
+ABORTED = "abortada"  # §4.5.6: pacote de dev abortado (OOM, crash) = sem ganho; gasta orçamento e a sequência continua
 NI_MARGIN, PIT_P, COV_LO, COV_HI, COV_N, TIE = GAIN, 0.01, 0.77, 0.83, 200, 0.01
 EPS = 1e-12  # só para a fronteira do empate: −0,30 vs −0,29 dá 0,010000000000000009 em vírgula flutuante
 
@@ -78,12 +79,15 @@ def choose_candidate(results: dict) -> dict:
     com M* (|Δ| ≤ 0,01 pp) → o mais simples (MixedLM < bambi < LightGBM). Sem ganho em H2/H3: v1 sem todos os
     componentes que saíram no H4. Sem nada: sem candidato."""
     gains = {k: results[k] for k in SIMPLER if k in results and results[k]["outcome"] == "ganho"}
+    bad = {k: "meanDmape NaN (célula em falta): inelegível" for k, v in gains.items() if not np.isfinite(v["meanDmape"])}
+    gains = {k: v for k, v in gains.items() if k not in bad}
+    extra = {"ineligible": bad} if bad else {}
     if gains:
         best = min(v["meanDmape"] for v in gains.values())
         tied = [k for k in SIMPLER if k in gains and abs(gains[k]["meanDmape"] - best) <= TIE + EPS]
-        return {"candidate": tied[0], "from": tied[0], "tied": tied}
+        return {"candidate": tied[0], "from": tied[0], "tied": tied, **extra}
     out = results.get("H4", {}).get("saem", [])
-    return {"candidate": f"v1 sem {', '.join(out)}" if out else None, "from": "H4" if out else None, "removed": out}
+    return {"candidate": f"v1 sem {', '.join(out)}" if out else None, "from": "H4" if out else None, "removed": out, **extra}
 
 
 def stop_reason(history: list[tuple[str, str]]) -> str | None:
@@ -103,12 +107,15 @@ def stop_reason(history: list[tuple[str, str]]) -> str | None:
 
 
 def history_from_runs(rows: list[dict], seed_set: str) -> list[tuple[str, str]]:
-    """Pacotes corridos num conjunto de sementes (última linha `ok` de cada experiência), pela ordem de PACOTES."""
-    last = {}
+    """Pacotes corridos num conjunto de sementes (última linha `ok` de cada experiência), pela ordem de PACOTES. H1/H2/
+    H3 com linhas (pré-registo ou `aborted`) mas sem `ok` = abortada (§4.5.6): o SO mata por OOM sem linha `aborted`."""
+    last, seen = {}, set()
     for r in rows:
-        if r.get("seedSet") == "v2" + seed_set and r.get("status") == "ok" and r.get("experiment") in (*MODELS, "H1", "H4"):
-            last[r["experiment"]] = r
-    got = {}
+        if r.get("seedSet") == "v2" + seed_set and r.get("experiment") in (*MODELS, "H1", "H4"):
+            seen.add(r["experiment"])
+            if r.get("status") == "ok":
+                last[r["experiment"]] = r
+    got = {e: ABORTED for e in seen - set(last) if e != "H4"}  # H4 é o último: nada depende de o marcar
     for exp, r in last.items():
         if exp == "H4":
             got |= {p: o for p, o in r.get("pacotes", []) if o != "não corre"}
