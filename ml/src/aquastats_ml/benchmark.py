@@ -2,6 +2,7 @@
 
 Regista a corrida antes de começar e acrescenta uma linha `abortada` se falhar. Por agora só o v1.0.1 exportado."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 
@@ -28,7 +29,8 @@ def main(argv: list[str] | None = None, runs_path: Path = DEFAULT_RUNS, results_
     seeds = resolve(a.seeds, runs_path)
     name = seed_set_name(seeds, a.seeds)
     save = a.save or f"py-{a.seeds}"
-    base = {"experiment": a.experiment, "hypothesis": a.experiment}
+    base = {"experiment": a.experiment, "hypothesis": a.experiment,
+            **{f"{p.stem}Sha256": hashlib.sha256(p.read_bytes()).hexdigest() for p in (Path(__file__), Path(data.__file__))}}
     sha = "unknown"
     runlog.append(runlog.record(name, seeds, save, sha, **base), runs_path)  # o pré-registo conta como uso
     try:

@@ -67,3 +67,33 @@ Os nomes dos preditores estão em `src/lib/ml/registry.ts`. Resultados gravados 
 
 `--real ficheiro.json` corre os preditores sobre uma exportação (atletas, treinos, tempos) no
 formato do site. Nunca escreve nada. Em 2026-10-05 a base de produção tinha 0 tempos.
+
+## Harness Python (v2)
+
+O harness do ML v2 vive em `ml/` (Python 3.12, gerido com [uv](https://docs.astral.sh/uv/)). É offline e **nunca no CI**:
+corre só localmente, sobre os CSV exportados do gerador 5.0 (dados sintéticos).
+
+```bash
+# instalar o uv (uma vez): https://docs.astral.sh/uv/getting-started/installation/
+pip install uv            # ou: winget install astral-sh.uv
+
+# exportar as tabelas (ver exportacao-tabelas.md); os CSV ficam em .local/ml/ (git-ignorado)
+cd apps/web
+npx tsx scripts/export-synthetic.ts --ml --seeds tune --out ../../.local/ml/
+
+# o único comando de benchmark
+cd ../../ml
+uv run python -m aquastats_ml.benchmark --seeds tune --save <nome>
+uv run pytest tests/ -q   # testes do harness
+```
+
+- `UV_NATIVE_TLS=1` (prefixo do comando, nunca guardado em ficheiros) só é preciso localmente quando um antivírus ou
+  proxy intercepta o TLS e o `uv` não consegue descarregar pacotes.
+- Conjuntos de sementes: `tune` 7001–7005 (afinação), `dev` 7101–7115 (desenvolvimento), `confirm` 8001–8015
+  (confirmação). O `confirm` é de **uso único**: o `benchmark` regista a corrida antes de começar e recusa qualquer
+  nova corrida com sementes de confirmação depois de existir `seedSet: "v2confirm"` em `docs/ml/runs.jsonl`
+  (uma falha acrescenta uma linha `aborted`, mas a semente fica gasta).
+- Cada corrida acrescenta linhas a `docs/ml/runs.jsonl` (só acrescenta) com os SHA-256 do código.
+- `aquastats_ml.fidelity` compara a ordem dos fatores SHAP de um substituto LightGBM com os `factors` exportados
+  (Spearman por rep, mediana). É só informativo: não decide nada, não conta para o orçamento e nunca vai para a UI.
+- **Nunca no CI**: nada de `ml/` entra em `.github`; os CSV e os resultados locais não se commitam.
