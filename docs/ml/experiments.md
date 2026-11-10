@@ -444,3 +444,42 @@ fixa a leitura mais conservadora onde o texto acima deixa a implementação em a
 *2026-11-10, correção de redação (pré-dados; nenhum critério muda):* o cluster atleta-dentro-da-semente acima é a
 unidade **correta** (equipas independentes por semente), não a "leitura mais conservadora"; juntar ids iguais entre
 sementes criaria clusters artificiais.
+
+## 5. Registo v2
+
+### H1 — v1.0.1 vs baselines (desenvolvimento 7101–7115, 2026-11-10, corrida única)
+
+Exportação `export-ml-dev` (commit `29d7da6`, `dirty: false`, 120 registos de fuga do v1). A avaliação é
+`python -m aquastats_ml.benchmark --seeds dev --experiment H1 --save v2-h1`, com pré-corrida às
+2026-11-10T01:30:54.083Z e linha `ok` às 2026-11-10T01:46:56.830Z em `runs.jsonl`. O registo marca `dirty: true`
+porque a linha da exportação ainda não estava no commit. Resultados completos em `docs/ml/results/v2-h1.{md,json}`.
+Horizonte dia; ridge α = 100 (afinado só em 7001–7005). ΔX = X(v1.0.1) − X(baseline), em pp; IC 95 % BCa por
+cluster atleta-na-semente, B = 2000, `default_rng(0)`.
+
+| célula | n | vazias removidas | ΔMAPE vs devia fazer | ΔMAPE vs média móvel 5 | ΔMAPE vs ridge | ΔCRPS vs devia fazer / média móvel / ridge [limite sup.] | PIT KS p do v1 |
+|---|---|---|---|---|---|---|---|
+| arranque | 38 893 | 1 475 | −4,93 [−5,45; −4,53] | −5,79 [−6,30; −5,38] | −13,71 [−14,80; −12,62] | −5,91 [−5,50] / −6,77 [−6,35] / −14,70 [−13,60] | 1,1e-6 |
+| esparso | 66 148 | 483 | −4,53 [−4,98; −4,14] | −5,52 [−5,94; −5,10] | −11,75 [−12,75; −10,86] | −5,53 [−5,13] / −6,52 [−6,10] / −12,75 [−11,86] | 5,7e-26 |
+| tipico | 189 254 | 577 | −3,10 [−3,31; −2,91] | −4,24 [−4,46; −4,01] | −12,11 [−12,90; −11,36] | −4,03 [−3,83] / −5,17 [−4,93] / −13,04 [−12,29] | 6,4e-57 |
+| denso | 226 309 | 394 | −2,73 [−2,93; −2,56] | −3,90 [−4,13; −3,69] | −11,29 [−12,22; −10,50] | −3,64 [−3,46] / −4,80 [−4,59] / −12,19 [−11,40] | 1,9e-40 |
+
+As reps de fallback vazio são as mesmas nos 3 pares: o 1.º dia de cada equipa, sem passado. O v1 nunca ficou vazio.
+
+| critério | devia fazer | média móvel 5 | ridge |
+|---|---|---|---|
+| (a)+(b) nas mesmas células | 4/4 cumpre | 4/4 cumpre | 4/4 cumpre |
+| (c) DM-HLN estat. / p / p Holm (40 semanas) | −5,24 / 5,9e-6 / 5,9e-6 cumpre | −8,04 / 8,5e-10 / 1,7e-9 cumpre | −10,91 / 2,1e-13 / 6,2e-13 cumpre |
+| (d) ΔCRPS limite sup. < +0,05 | 4/4 cumpre | 4/4 cumpre | 4/4 cumpre |
+| (g) fuga | v1 0 (checkCausality TS, 120 registos); baselines 0 (rep e dia, todas as células × sementes) — cumpre | | |
+
+**(e) e (f) do v1 são só relatados e não decidem, pela ronda 4 de §4.5.1** (o v1 é a referência congelada).
+- **(f) Cobertura 80 %:** global 0,795 em rep e em dia. Os 12 grupos sexo × escalão têm todos n ≥ 200 e ficam
+  todos dentro de [0,77; 0,83]. Em rep vão de 0,782 (M infantis B, n = 3 043) a 0,799 (M seniores); em dia vão de
+  0,789 (M infantis B) a 0,799.
+- **(e) PIT:** o KS rejeita a uniformidade em todas as células (p entre 1,1e-6 e 6,4e-57), e falharia o limiar
+  p > 0,01 se decidisse. Com n de 39 a 226 mil reps, o KS deteta desvios pequenos. A fiabilidade em `tipico`
+  (nominal → observada) é 0,50 → 0,484, 0,80 → 0,796 e 0,95 → 0,963: o centro é um pouco estreito e as caudas um
+  pouco largas.
+
+**Decisão H1: aceite.** O v1.0.1 cumpre (a)+(b), (c), (d) e (g) contra cada uma das 3 baselines. A fase continua
+para H2 (T37); 8001–8015 continuam por gastar até à confirmação.
