@@ -42,7 +42,7 @@ def main(argv: list[str] | None = None, runs_path: Path = DEFAULT_RUNS, results_
         raise
     results_dir.mkdir(parents=True, exist_ok=True)
     (results_dir / f"{save}.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
-    rows = "\n".join(f"| {k} | {v['n']} | {v['maeVsVerdade']:.3f} |" for k, v in result.items())
+    rows = "\n".join(f"| {k.replace('|', chr(92) + '|')} | {v['n']} | {v['maeVsVerdade']:.3f} |" for k, v in result.items())
     (results_dir / f"{save}.md").write_text(
         f"# {save}\n\nSementes: {a.seeds} ({len(seeds)})\n\n"
         f"| preditor / horizonte | n | MAE vs verdade (s) |\n|---|---|---|\n{rows}\n", encoding="utf-8")

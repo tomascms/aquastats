@@ -94,6 +94,9 @@ uv run pytest tests/ -q   # testes do harness
   nova corrida com sementes de confirmação depois de existir `seedSet: "v2confirm"` em `docs/ml/runs.jsonl`
   (uma falha acrescenta uma linha `aborted`, mas a semente fica gasta).
 - Cada corrida acrescenta linhas a `docs/ml/runs.jsonl` (só acrescenta) com os SHA-256 do código.
-- `aquastats_ml.fidelity` compara a ordem dos fatores SHAP de um substituto LightGBM com os `factors` exportados
-  (Spearman por rep, mediana). É só informativo: não decide nada, não conta para o orçamento e nunca vai para a UI.
-- **Nunca no CI**: nada de `ml/` entra em `.github`; os CSV e os resultados locais não se commitam.
+- `aquastats_ml.fidelity` é uma verificação de **autoconsistência do substituto** (LightGBM sobre os `factors`
+  exportados; Spearman entre a ordem do SHAP e a dos `factors`, por célula × semente, mediana dos grupos). Como
+  log(mean) é a soma dos `factors`, a concordância é esperada por construção: **não é prova de que as explicações do v1
+  sejam fiéis**. Uma verificação real exigiria os inputs dos termos no export ou uma ablação por perturbação dos
+  inputs (trabalho futuro). É só informativo: não decide nada, não conta para o orçamento e nunca vai para a UI.
+- **Nunca no CI**: nada de `ml/` entra em `.github`; os CSV exportados não se commitam (os resultados em `docs/ml/results/` sim, por convenção).

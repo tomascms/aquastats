@@ -45,3 +45,9 @@ def test_confirm_once_through_range_specs(tmp_path):
     assert json.loads(runs.read_text(encoding="utf-8").splitlines()[1])["seedSet"] == "v2confirm"
     with pytest.raises(ValueError, match="uso único"):
         benchmark.main(["--seeds", "8001"], runs, tmp_path, FIX)
+
+
+def test_markdown_table_has_constant_columns(tmp_path):
+    benchmark.main(["--seeds", "7001", "--save", "smoke"], tmp_path / "runs.jsonl", tmp_path, FIX)
+    rows = [l for l in (tmp_path / "smoke.md").read_text(encoding="utf-8").splitlines() if l.startswith("|")]
+    assert {len(l.replace("\|", "").split("|")) for l in rows} == {5}

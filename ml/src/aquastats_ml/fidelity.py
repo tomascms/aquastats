@@ -1,8 +1,12 @@
-"""Fidelidade das explicações (só relatada; não decide nada nem vai para a UI).
+"""Autoconsistência do substituto (só relatada; não decide nada nem vai para a UI).
 
-Substituto LightGBM de log(mean) do v1.0.1 (horizonte dia) tendo como features os próprios valores dos seis termos
-`factors` (o export não dá os inputs dos termos). SHAP = `predict(pred_contrib=True)` do LightGBM (sem o pacote shap).
-Por rep (célula × semente): Spearman entre a ordem de mean|SHAP| e a de mean|factor| nos seis termos; devolve a mediana."""
+ATENÇÃO: NÃO é prova de que as explicações do v1 sejam fiéis. O export não traz os inputs dos termos, e como
+log(mean) = soma dos `factors`, a concordância é esperada por construção. Uma verificação real exigiria os inputs dos
+termos no export ou uma ablação por perturbação dos inputs (trabalho futuro).
+
+Substituto LightGBM de log(mean) do v1.0.1 (horizonte dia) com os seis valores de `factors` como features.
+SHAP = `predict(pred_contrib=True)` do LightGBM (sem o pacote shap). Por grupo célula × semente: Spearman entre a
+ordem de mean|SHAP| e a de mean|factor| nos seis termos; devolve a mediana dos grupos e n (nº de grupos)."""
 import json
 
 import numpy as np
