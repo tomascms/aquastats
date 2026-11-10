@@ -207,3 +207,17 @@ def test_other_h3_p_reads_sibling_result(tmp_path):
     runs.write_text(json.dumps({"seedSet": "v2dev", "experiment": "H3a", "status": "ok", "save": "v2-h3a"}) + "\n", encoding="utf-8")
     (tmp_path / "v2-h3a.json").write_text(json.dumps({"comparison": {"dm": {"p": 0.012}}}), encoding="utf-8")
     assert other_h3_p("H3b", "dev", runs, tmp_path) == 0.012 and other_h3_p("H3a", "dev", runs, tmp_path) is None
+
+
+def test_exported_prediction_without_t_tails_is_normal():
+    """"v1 sem E6" exporta df vazio (sem caudas t): quantis e PIT normais, nunca NaN (o ensaio H4 partiu aqui)."""
+    import numpy as np
+    import pandas as pd
+    from scipy.stats import norm
+
+    from aquastats_ml.h1 import v1_pred
+    df = pd.DataFrame({"id": ["a", "b"]})
+    pred = pd.DataFrame({"rep": ["a", "b"], "preditor": "v1 sem E6", "horizonte": "dia", "mean": [10.0, 20.0],
+                         "lo": np.nan, "hi": np.nan, "sd": [1.0, 2.0], "df": np.nan})
+    out = v1_pred(pred, df, "dia", "v1 sem E6")
+    assert np.allclose(out["q90"], [10 + norm.ppf(0.9), 20 + 2 * norm.ppf(0.9)]) and out[["q10", "q50", "q90"]].notna().all().all()

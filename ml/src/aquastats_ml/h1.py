@@ -29,10 +29,11 @@ def baselines() -> list:
 
 def v1_pred(pred: pd.DataFrame, df: pd.DataFrame, horizon: str, name: str = V1) -> pd.DataFrame:
     """Previsões exportadas (`name`: v1 ou ablação) alinhadas com `df`; quantis da t (q_τ = mean + sd · t_df⁻¹(τ)),
-    sd/df guardados para o PIT."""
+    sd/df guardados para o PIT; df vazio (sem caudas t) = normal."""
     v = pred[(pred["preditor"] == name) & (pred["horizonte"] == horizon)].set_index("rep").reindex(df["id"])
     v.index = df.index
     out = v[["mean", "lo", "hi", "sd", "df"]].astype(float)
+    out["df"] = out["df"].fillna(np.inf)  # df vazio = sem caudas t (ex.: "v1 sem E6"): normal, t com df = ∞
     for c, t in zip(("q10", "q50", "q90"), TAUS):
         out[c] = out["mean"] + out["sd"] * sps.t.ppf(t, out["df"])
     return out

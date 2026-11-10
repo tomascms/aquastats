@@ -485,6 +485,10 @@ tudo o que §4.5.3 fixou para H1 (amostra, alvo `timeS`, cluster atleta-na-semen
 - **MixedLM e bambi:** uma previsão que transborde (exp(log-ritmo ± z·sd) não finito) fica sem previsão e entra o
   fallback, como já acontecia com uma variância não finita.
 
+*2026-11-10, acrescento (pré-dados; nenhum critério muda):* uma previsão exportada com `df` vazio ("sem caudas t",
+`docs/ml/exportacao-tabelas.md`; é o caso de "v1 sem E6") é normal: quantis e PIT com t de df = ∞. O ensaio H4 em
+7001–7005 parou num IC com quantis em falta por causa disto, antes da correção.
+
 ## 5. Registo v2
 
 ### H1 — v1.0.1 vs baselines (desenvolvimento 7101–7115, 2026-11-10, corrida única)
