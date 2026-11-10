@@ -23,13 +23,21 @@ def day_number(df: pd.DataFrame) -> np.ndarray:
 
 
 def last_usable_day(df: pd.DataFrame, horizon: str) -> np.ndarray:
-    """Último dia cujos dados podem entrar na previsão de cada rep (porte de `lastUsableDay`, T25)."""
+    """Último dia cujos dados podem entrar na previsão de cada rep (porte de `lastUsableDay`, T25).
+    Rep e dia usam `dia - 1`: no horizonte rep isto é conservador (reps anteriores do mesmo dia ficam de fora)."""
     day = day_number(df)
     if horizon not in LEAD:
         return day - 1
     lo, hi = LEAD[horizon]
     span = hi - lo + 1
     return day - lo - ((day - lo - day.min()) % span)
+
+
+def point(out: pd.DataFrame) -> pd.DataFrame:
+    """Previsão pontual (§4.5(d)): q10 = q50 = q90 = mean, para o CRPS coincidir com o APE; lo/hi ficam NaN."""
+    for c in ("q10", "q50", "q90"):
+        out[c] = out["mean"]
+    return out
 
 
 def _empty(df: pd.DataFrame) -> pd.DataFrame:
@@ -42,7 +50,7 @@ class DeviaFazer:
     def fit_predict(self, df: pd.DataFrame, horizon: str) -> pd.DataFrame:
         out = _empty(df)
         out["mean"] = df["deviaFazer"].astype(float)
-        return out
+        return point(out)
 
 
 class MovingAverage:
@@ -57,13 +65,13 @@ class MovingAverage:
         ok = df["plausible"].astype(bool)
         # ponytail: varrimento por linha O(n·grupo); vectorizar se o harness ficar lento
         for _, g in df.groupby(self.keys, sort=False):
-            past = g[ok.loc[g.index]]
+            past = g[ok.loc[g.index]].assign(_d=lambda x: day_number(x)).sort_values(["_d", "id"])
             days, times = day_number(past), past["timeS"].to_numpy()
             for i in g.index:
                 sel = times[days <= usable[i]][-self.k :]
                 if len(sel):
                     out.loc[i, "mean"] = sel.mean()
-        return out
+        return point(out)
 
 
 class Ridge:
@@ -82,7 +90,7 @@ class Ridge:
 
     def fit_predict(self, df: pd.DataFrame, horizon: str) -> pd.DataFrame:
         out = _empty(df)
-        x = self._features(df).to_numpy()
+        feats = self._features(df)
         y = np.log(df["timeS"].to_numpy(dtype=float))
         day, usable = day_number(df), last_usable_day(df, horizon)
         ok = df["plausible"].to_numpy(dtype=bool)
@@ -90,7 +98,8 @@ class Ridge:
             train = ok & (day <= u)
             if train.sum() < self.MIN_TRAIN:
                 continue
-            m = make_pipeline(StandardScaler(), SkRidge(alpha=self.alpha)).fit(x[train], y[train])
+            cols = feats.columns[(feats[train] != 0).any()]  # categorias vistas no treino (colunas estáveis)
+            m = make_pipeline(StandardScaler(), SkRidge(alpha=self.alpha)).fit(feats.loc[train, cols], y[train])
             target = usable == u
-            out.loc[df.index[target], "mean"] = np.exp(m.predict(x[target]))
-        return out
+            out.loc[df.index[target], "mean"] = np.exp(m.predict(feats.loc[target, cols]))
+        return point(out)

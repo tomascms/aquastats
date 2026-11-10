@@ -25,12 +25,32 @@ def make_df(n_days=12, athletes=3, seed=1) -> pd.DataFrame:
 
 def test_every_rep_gets_a_prediction():
     df = make_df()
+    day1 = df.data == df.data.min()
     for model in (DeviaFazer(), MovingAverage(), Ridge()):
-        out = with_fallback(model.fit_predict(df, "dia"), df)
-        assert len(out) == df["plausible"].sum() and out["mean"].notna().all() and out["link"].isin([0, 1, 2, 3]).all()
-        assert list(out.columns[:6]) == COLS
+        pred = model.fit_predict(df, "dia")
+        out = with_fallback(pred, df)
+        assert len(out) == df["plausible"].sum() and list(out.columns[:6]) == COLS
+        empty = out["link"] == -1  # fallback vazio (§4.4): sem passado, fica NaN e conta-se
+        assert out[empty].index.isin(df[day1].index).all() and out[empty]["mean"].isna().all()
+        assert empty.sum() == (day1 & df.plausible & pred["mean"].isna()).sum()
+        rest = out[~empty]
+        assert rest["mean"].notna().all() and rest["link"].isin([0, 1, 2, 3]).all()
     assert (with_fallback(DeviaFazer().fit_predict(df, "dia"), df)["link"] == 0).any()
-    assert (with_fallback(MovingAverage().fit_predict(df, "dia"), df)["link"] == 3).any()  # 1.º dia sem passado
+    assert (with_fallback(DeviaFazer().fit_predict(df, "dia"), df)["link"] == 1).any()
+
+
+def test_point_rows_have_degenerate_quantiles_and_finite_crps():
+    df = make_df()
+    stale = DeviaFazer().fit_predict(df, "dia").assign(lo=1.0, hi=2.0, q10=1.0, q50=1.0, q90=1.0)
+    out = with_fallback(stale, df)
+    got = out[out["mean"].notna() & (out["link"] != 0)]
+    assert len(got) and all((got[c] == got["mean"]).all() for c in ("q10", "q50", "q90"))
+    assert got[["lo", "hi"]].isna().all().all()
+    y = df.loc[got.index, "timeS"]
+    crps = (2 * ((y < got.q50) - 0.5) * (got.q50 - y)).abs()  # pinball a 0,5 x 2 = |erro|: CRPS de um ponto
+    assert np.isfinite(crps - (got["mean"] - y).abs()).all() and np.allclose(crps, (got["mean"] - y).abs())
+    base = MovingAverage().fit_predict(df, "dia").dropna()
+    assert all((base[c] == base["mean"]).all() for c in ("q10", "q50", "q90"))
 
 
 def test_moving_average_uses_only_earlier_days():

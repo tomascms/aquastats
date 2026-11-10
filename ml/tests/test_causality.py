@@ -31,6 +31,7 @@ def test_causality_catches_a_peeking_model():
 
 
 def test_causality_catches_same_day_race():
+    # proxy: média do dia inclui o próprio tempo; a exportação não tem provas (races), logo não há corrida real
     assert check_causality(SameDay(), make_df(n_days=20), "dia")
 
 
