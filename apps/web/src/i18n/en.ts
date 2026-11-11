@@ -2022,5 +2022,6 @@ export const en = {
   "{faster} mais rápidas, {same} dentro, {slower} mais lentas.": "{faster} faster, {same} within, {slower} slower.",
   "{n} sessões; última {time}.": "{n} sessions; latest {time}.",
   "Não foi possível carregar a frequência cardíaca.": "Couldn't load the heart rate.",
+  "Escolhe um grupo para comparar com a referência da fase.": "Pick a group to compare with the phase reference.",
   // @@APPEND@@
 } as const;

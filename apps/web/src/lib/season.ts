@@ -86,6 +86,25 @@ function inside(iso: string, cycle: SeasonCycle): boolean {
 }
 
 /** Where a given day sits in the plan (for the calendar and the workout form). */
+/**
+ * Share of volume per band in [from, to]. With a group, only its sessions plus whole-team ones (no group).
+ * `mixed`: the total blends sessions of different groups, so one phase reference can't judge it.
+ */
+export function zoneShare(workouts: Workout[], from: string, to: string, group: string) {
+  const meters: Record<Band, number> = { easy: 0, aerobic: 0, threshold: 0, high: 0, race: 0 };
+  const groups = new Set<string>();
+  for (const workout of workouts) {
+    if (workout.date < from || workout.date > to) continue;
+    if (group && workout.groups?.length && !workout.groups.includes(group)) continue;
+    for (const item of workout.groups ?? []) groups.add(item);
+    const { bands } = workoutBands(workout);
+    for (const band of Object.keys(meters) as Band[]) meters[band] += bands[band] ?? 0;
+  }
+  const total = Object.values(meters).reduce((a, b) => a + b, 0);
+  const share = Object.fromEntries((Object.keys(meters) as Band[]).map((band) => [band, total ? (meters[band] / total) * 100 : 0])) as Record<Band, number>;
+  return { share, total, mixed: !group && groups.size > 1 };
+}
+
 export function planContext(plans: SeasonPlan[], iso: string) {
   const plan = plans.find((item) => iso >= item.start && iso <= item.end);
   if (!plan) return null;
