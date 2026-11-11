@@ -2019,5 +2019,8 @@ export const en = {
   "O atleta ainda não autorizou o registo de sono, RPE, recuperação e frequência cardíaca. Pode fazê-lo nas definições da conta.": "The athlete has not yet allowed sleep, RPE, recovery and heart rate to be recorded. They can do so in their account settings.",
   "Só a partir dos 13 anos e com a data de nascimento indicada; abaixo disso, autoriza o responsável parental.": "Only from 13 and with a birth date given; below that, a parent or guardian consents.",
   "Não há uma autorização tua para retirar.": "There is no consent of yours to withdraw.",
+  "{faster} mais rápidas, {same} dentro, {slower} mais lentas.": "{faster} faster, {same} within, {slower} slower.",
+  "{n} sessões; última {time}.": "{n} sessions; latest {time}.",
+  "Não foi possível carregar a frequência cardíaca.": "Couldn't load the heart rate.",
   // @@APPEND@@
 } as const;

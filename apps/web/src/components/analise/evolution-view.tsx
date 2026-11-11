@@ -129,7 +129,7 @@ function SessionDots({ kind }: { kind: SetKind }) {
   const x = (date: string) => 8 + ((Date.parse(date) - first) / span) * (W - 16);
   const y = (s: number) => 6 + ((s - lo) / Math.max(hi - lo, 0.01)) * (H - 12);
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="mt-2 h-12 w-full" role="img" aria-label={t("Média de cada sessão ao longo do tempo; mais rápido fica em cima.")}>
+    <svg viewBox={`0 0 ${W} ${H}`} className="mt-2 h-12 w-full" role="img" aria-label={`${t("Média de cada sessão ao longo do tempo; mais rápido fica em cima.")} ${t("{n} sessões; última {time}.", { n: kind.points.length, time: swimClock(kind.points[kind.points.length - 1].meanS) })}`}>
       {base != null ? <rect x={0} y={y(base - te)} width={W} height={Math.max(1, y(base + te) - y(base - te))} className="fill-panel-2" /> : null}
       {base != null ? <line x1={0} x2={W} y1={y(base)} y2={y(base)} className="stroke-line-strong" strokeDasharray="4 3" /> : null}
       <polyline points={kind.points.map((p) => `${x(p.date)},${y(p.meanS)}`).join(" ")} fill="none" className="stroke-line-strong" strokeWidth={1} />
