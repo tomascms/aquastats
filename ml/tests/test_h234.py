@@ -185,7 +185,7 @@ def test_h4_stops_between_ablations_in_dev(tmp_path):
     assert [o for _, o in ens["pacotes"]] == ["fica", "sai", "sai", "sai"] and ens["ablations"]["E3"]["paragemEnsaio"]
 
 
-def test_dev_refuses_out_of_order_or_stopped_before_logging(tmp_path):
+def test_dev_refuses_out_of_order_or_stopped_before_logging(tmp_path, guards_before_close):
     import json
     from aquastats_ml import benchmark
     runs = tmp_path / "runs.jsonl"
@@ -223,7 +223,7 @@ def test_exported_prediction_without_t_tails_is_normal():
     assert np.allclose(out["q90"], [10 + norm.ppf(0.9), 20 + 2 * norm.ppf(0.9)]) and out[["q10", "q50", "q90"]].notna().all().all()
 
 
-def test_h3b_not_executable_counts_as_no_gain_without_budget(tmp_path):
+def test_h3b_not_executable_counts_as_no_gain_without_budget(tmp_path, guards_before_close):
     """§4.5.5: o H3b não corre; na paragem conta como "sem ganho" e não gasta orçamento; em dev é recusado."""
     import json
     from aquastats_ml import benchmark
@@ -243,7 +243,7 @@ def test_h3b_not_executable_counts_as_no_gain_without_budget(tmp_path):
     assert len(runs.read_text(encoding="utf-8").splitlines()) == 3
 
 
-def test_aborted_dev_package_counts_as_no_gain_and_is_not_rerun(tmp_path):
+def test_aborted_dev_package_counts_as_no_gain_and_is_not_rerun(tmp_path, guards_before_close):
     """§4.5.6: pacote de dev abortado (OOM, crash) = sem ganho, fica no registo e a sequência continua; não se repete."""
     import json
     from aquastats_ml import benchmark

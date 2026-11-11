@@ -3,7 +3,8 @@ import json
 from pathlib import Path
 
 SEED_SETS = {"tune": range(7001, 7006), "dev": range(7101, 7116), "confirm": range(8001, 8016)}
-SPENT = {*range(2001, 2016), *range(4001, 4016), *range(6201, 6216)}
+# Desenvolvimento e confirmação fechados (2026-11-11): gastas por pertença, seja qual for o spec (nome, "7101-7114"…).
+SPENT = {*range(2001, 2016), *range(4001, 4016), *range(6201, 6216), *range(7101, 7116), *range(8001, 8016)}
 DEFAULT_RUNS = Path(__file__).resolve().parents[3] / "docs" / "ml" / "runs.jsonl"
 
 

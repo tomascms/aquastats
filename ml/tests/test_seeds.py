@@ -15,12 +15,23 @@ def test_refuses_spent_seeds(tmp_path):
             resolve(spent, tmp_path / "runs.jsonl")
 
 
+@pytest.mark.parametrize("spec", ["dev", "confirm", "7101", "7101-7114", "7100-7115", "8001-8015", "8015"])
+def test_closed_dev_and_confirm_are_spent_for_any_spec(tmp_path, spec):
+    with pytest.raises(ValueError, match="gastas"):
+        resolve(spec, tmp_path / "runs.jsonl")
+
+
+def test_tune_still_runs(tmp_path):
+    assert resolve("tune", tmp_path / "runs.jsonl") == list(range(7001, 7006))
+    assert resolve("7001-7005", tmp_path / "runs.jsonl") == list(range(7001, 7006))
+
+
 def _line(save, seed_set="v2confirm"):
     return json.dumps({"seedSet": seed_set, "seeds": [8001], "save": save}) + "\n"
 
 
 @pytest.mark.parametrize("spec", ["confirm", "8001-8015", "8001"])
-def test_confirm_needs_ts_export_and_runs_once(tmp_path, spec):
+def test_confirm_needs_ts_export_and_runs_once(tmp_path, spec, guards_before_close):
     runs = tmp_path / "runs.jsonl"
     with pytest.raises(ValueError, match="exportação"):  # sem registo de exportação TS ou sem ficheiro
         resolve(spec, runs)
@@ -32,7 +43,7 @@ def test_confirm_needs_ts_export_and_runs_once(tmp_path, spec):
     assert resolve("dev", runs) == list(range(7101, 7116))
 
 
-def test_export_prefix_is_exact(tmp_path):
+def test_export_prefix_is_exact(tmp_path, guards_before_close):
     runs = tmp_path / "runs.jsonl"
     runs.write_text(_line("export-ml-confirm") + _line("xexport-ml-confirm"), encoding="utf-8")
     with pytest.raises(ValueError, match="uso único"):
@@ -62,7 +73,7 @@ def test_dev_once_per_experiment(tmp_path):
     check_dev_once("H1", [7001], runs)  # ajuste pode repetir-se
 
 
-def test_benchmark_refuses_second_dev_run(tmp_path):
+def test_benchmark_refuses_second_dev_run(tmp_path, guards_before_close):
     from aquastats_ml import benchmark
     runs = tmp_path / "runs.jsonl"
     runs.write_text(json.dumps({"seedSet": "v2dev", "seeds": [7101], "save": "v2-h1", "experiment": "H1"}) + "\n", encoding="utf-8")
