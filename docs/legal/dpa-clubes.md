@@ -42,8 +42,7 @@ responsável, nos termos da [política de privacidade](https://aquastats.net/pri
 7. Notificar o Clube de uma violação de dados pessoais sem demora injustificada e, sempre que possível, em 48 horas
    após ter conhecimento dela.
 8. No fim do contrato, apagar os dados do Clube (o dono da equipa pode apagar a equipa a qualquer momento), salvo
-   obrigação legal de conservação. As cópias de recuperação desaparecem em até 7 dias
-   [confirmar] — depois de ativar o backup diário (até lá, 6 horas).
+   obrigação legal de conservação. As cópias de recuperação desaparecem em até 7 dias.
 9. Disponibilizar a informação necessária para demonstrar o cumprimento e permitir auditorias razoáveis, com aviso
    prévio de 30 dias e no máximo uma vez por ano.
 

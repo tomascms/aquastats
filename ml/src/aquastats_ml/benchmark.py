@@ -69,7 +69,7 @@ def main(argv: list[str] | None = None, runs_path: Path = DEFAULT_RUNS, results_
         raise ValueError("H3b não é executável (§4.5.5): conta como sem ganho na paragem e não gasta orçamento")
     if a.experiment not in ("", "H1") and name == "dev":
         check_order_and_stop(a.experiment, history)
-    if taken := [f"{save}{ext}" for ext in (".json", ".md") if (results_dir / f"{save}{ext}").exists()]:
+    if a.save and (taken := [f"{save}{ext}" for ext in (".json", ".md") if (results_dir / f"{save}{ext}").exists()]):
         raise ValueError(f"--save {save}: {taken[0]} já existe em {results_dir}; escolhe outro nome")  # antes do registo
     sha = data.datasheet_sha()  # leitura de ficheiro: falhar aqui não gasta sementes
     pre = runlog.record(name, seeds, save, sha, **base)
