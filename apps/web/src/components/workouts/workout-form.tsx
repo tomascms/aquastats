@@ -201,7 +201,7 @@ export function WorkoutForm({
       {/* The session as it will read on the sheet, always visible. */}
       <aside className="space-y-3 lg:sticky lg:top-6">
         <section className="rounded-xl border border-line bg-panel p-4">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-mute">{t("Treino escrito")}</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-mute">{t("Treino escrito")}</p>
           <p className="mt-1 font-display text-3xl font-bold tabular text-mist">{formatMeters(total)}</p>
           <div className="mt-3 space-y-2 font-mono text-[12px] leading-5 text-mist">
             {SECTIONS.map((type) => {
@@ -209,7 +209,7 @@ export function WorkoutForm({
               if (!lines.length) return null;
               return (
                 <div key={type}>
-                  <p className="font-sans text-[11px] font-semibold text-mute">{BLOCK_LABEL[type]}</p>
+                  <p className="font-sans text-xs font-semibold text-mute">{BLOCK_LABEL[type]}</p>
                   {lines.map((line, index) => (
                     <p key={index} style={{ paddingLeft: line.indent * 12 }}>
                       {line.text}
@@ -386,7 +386,7 @@ function SetLine({
             <button
               type="button"
               onClick={() => setMore((open) => !open)}
-              className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${more ? "bg-aqua text-white" : "border border-line text-mute hover:text-mist"}`}
+              className={`rounded-full px-2.5 py-1 text-xs font-semibold ${more ? "bg-aqua text-white" : "border border-line text-mute hover:text-mist"}`}
             >
               {extras.length ? extras.join(" · ") : t("mais")}
             </button>
@@ -462,7 +462,7 @@ function SetLine({
               ))
             : null}
           <div className="space-y-1.5">
-            <label className="flex items-center gap-1.5 text-[11px] font-semibold text-mute">
+            <label className="flex items-center gap-1.5 text-xs font-semibold text-mute">
               <input
                 type="checkbox"
                 checked={split}
@@ -496,7 +496,7 @@ function SetLine({
             </div>
           ) : null}
           {segment.reps > 1 && !split ? (
-            <button type="button" className="text-[11px] font-semibold text-pool hover:underline" onClick={() => setPerRep((open) => !open)}>
+            <button type="button" className="text-xs font-semibold text-pool hover:underline" onClick={() => setPerRep((open) => !open)}>
               {perRep ? t("Fechar repetições") : t("Mudar repetições individuais (ritmo, saída, material, estilo)")}
             </button>
           ) : null}
@@ -597,11 +597,11 @@ function PartsEditor({
         <button
           type="button"
           onClick={() => onChange((current) => setSegmentParts(current, [...(current.parts ?? []), emptyPart()]))}
-          className="text-[11px] font-semibold text-pool hover:underline"
+          className="text-xs font-semibold text-pool hover:underline"
         >
           + {t("parte")}
         </button>
-        <span className={`font-mono text-[11px] ${total === segment.distanceM ? "text-mute" : "text-coral"}`}>
+        <span className={`font-mono text-xs ${total === segment.distanceM ? "text-mute" : "text-coral"}`}>
           {t("{total}m de {distance}m", { total, distance: segment.distanceM })}
         </span>
       </div>
@@ -650,7 +650,7 @@ function Chip({ active, onClick, children, small = false }: { active: boolean; o
       type="button"
       aria-pressed={active}
       onClick={onClick}
-      className={`rounded-full font-semibold ${small ? "px-2 py-0.5 text-[11px]" : "px-3 py-1 text-xs"} ${
+      className={`rounded-full font-semibold ${small ? "px-2 py-0.5 text-xs" : "px-3 py-1 text-xs"} ${
         active ? "bg-aqua text-white" : "border border-line text-mute hover:text-mist"
       }`}
     >

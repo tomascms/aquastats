@@ -212,7 +212,7 @@ function PersonalBestTable({
       ) : (
         <>
           <PbGrid bests={bests} gender={gender} onOpen={(record) => onOpenRecord(record.id)} onOpenEvent={onOpenEvent} titleFor={() => t("Abrir análise")} />
-          <p className="px-4 py-2 text-[11px] text-mute">{t("Carrega num tempo para abrir a análise dessa prova, ou na distância para ver todas as marcas.")}</p>
+          <p className="px-4 py-2 text-xs text-mute">{t("Carrega num tempo para abrir a análise dessa prova, ou na distância para ver todas as marcas.")}</p>
         </>
       )}
     </section>
@@ -297,7 +297,7 @@ function EventBoard({
           </div>
         </div>
         <EvolutionChart records={chartRows} onSelect={onOpen} />
-        <p className="mt-2 px-1 text-[11px] text-mute">{t("Clica num ponto ou numa linha para abrir o detalhe.")}</p>
+        <p className="mt-2 px-1 text-xs text-mute">{t("Clica num ponto ou numa linha para abrir o detalhe.")}</p>
       </section>
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -338,7 +338,7 @@ function CourseList({
               >
                 <span className="min-w-0">
                   <span className="block font-display text-xl font-bold text-mist tabular">{formatRaceClock(record.timeS)}</span>
-                  <span className="block truncate text-[11px] text-mute">
+                  <span className="block truncate text-xs text-mute">
                     {formatDatePt(record.date)}
                   </span>
                 </span>

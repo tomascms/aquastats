@@ -256,7 +256,7 @@ function AthleteEvents({
       <div className="relative overflow-x-auto">
         <table className="w-full min-w-[860px] text-sm tabular">
           <thead>
-            <tr className="bg-panel-2 text-left text-[11px] font-semibold uppercase tracking-wide text-mute">
+            <tr className="bg-panel-2 text-left text-xs font-semibold uppercase tracking-wide text-mute">
               <th className="px-3 py-1.5">{t("Prova")}</th>
               <th className="px-2 py-1.5 text-right">N.º</th>
               <th className="px-2 py-1.5">{t("Dia")}</th>
@@ -295,12 +295,12 @@ function AthleteEvents({
                     <td className="px-2 py-2 text-right font-mono text-mute">{entry.eventNumber ?? "—"}</td>
                     <td className="px-2 py-2 text-mute">
                       {entry.date ? formatDatePt(entry.date).slice(0, 5) : "—"}
-                      {entry.sessionTime ? <span className="block text-[11px]">{entry.sessionTime}</span> : null}
+                      {entry.sessionTime ? <span className="block text-xs">{entry.sessionTime}</span> : null}
                     </td>
                     <td className="px-2 py-2 text-center font-mono">
                       {heatLane(entry.heat, entry.lane)}
                       {heat ? (
-                        <span className="block text-[11px] text-mute">
+                        <span className="block text-xs text-mute">
                           {clock(heat.timeS)} {placeLabel(heat.place)}
                         </span>
                       ) : null}
@@ -308,7 +308,7 @@ function AthleteEvents({
                     <td className="px-2 py-2 text-center font-mono">
                       {heatLane(entry.finalHeat, entry.finalLane)}
                       {final ? (
-                        <span className="block text-[11px] text-mute">
+                        <span className="block text-xs text-mute">
                           {clock(final.timeS)} {placeLabel(final.place)}
                         </span>
                       ) : null}
@@ -317,7 +317,7 @@ function AthleteEvents({
                       {entry.entryTimeS ? (
                         <>
                           {clock(entry.entryTimeS)}
-                          {entry.entryCourse ? <span className="ml-1 text-[11px] text-mute">({entry.entryCourse === "scm" ? "25m" : "50m"})</span> : null}
+                          {entry.entryCourse ? <span className="ml-1 text-xs text-mute">({entry.entryCourse === "scm" ? "25m" : "50m"})</span> : null}
                         </>
                       ) : (
                         "NT"
@@ -326,13 +326,13 @@ function AthleteEvents({
                     <td className="px-2 py-2 text-right font-mono text-aqua">{clock(target)}</td>
                     <td className="px-2 py-2 text-right">
                       <span className={`font-display text-lg font-bold ${best && target && best <= target ? "text-good" : "text-mist"}`}>{clock(best)}</span>
-                      {result?.reactionS ? <span className="block text-[11px] text-mute">RT {result.reactionS.toFixed(2)}</span> : null}
+                      {result?.reactionS ? <span className="block text-xs text-mute">RT {result.reactionS.toFixed(2)}</span> : null}
                     </td>
                     <td className="px-2 py-2 text-right">
                       {(final ?? heat)?.place ? (
                         <>
                           <span className="font-semibold text-mist">{placeLabel((final ?? heat)?.place)}</span>
-                          {(final ?? heat)?.category ? <span className="block text-[11px] text-mute">{(final ?? heat)?.category}</span> : null}
+                          {(final ?? heat)?.category ? <span className="block text-xs text-mute">{(final ?? heat)?.category}</span> : null}
                         </>
                       ) : (
                         "—"
@@ -342,7 +342,7 @@ function AthleteEvents({
                       {pb ? (
                         <>
                           {clock(pb.timeS)}
-                          {best && Math.abs(best - pb.timeS) < 0.005 ? <span className="ml-1 rounded bg-good-soft px-1 text-[10px] font-bold text-good">RP</span> : null}
+                          {best && Math.abs(best - pb.timeS) < 0.005 ? <span className="ml-1 rounded bg-good-soft px-1 text-xs font-bold text-good">RP</span> : null}
                         </>
                       ) : (
                         "—"
@@ -456,7 +456,7 @@ function EntryForm({
   }
 
   const field = "field h-9 py-1 text-sm";
-  const small = "text-[11px] font-semibold text-mute";
+  const small = "text-xs font-semibold text-mute";
   return (
     <form
       className="grid gap-2 sm:grid-cols-4 lg:grid-cols-8"

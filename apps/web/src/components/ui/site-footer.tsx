@@ -27,7 +27,7 @@ export function SiteFooter({ contact }: { contact: string }) {
           </a>
         ) : null}
       </nav>
-      <p className="mt-3 text-center text-[11px] text-mute">
+      <p className="mt-3 text-center text-xs text-mute">
         {t("Aquastats não cobra neste lançamento e nunca guarda números de cartão.")}
       </p>
     </footer>

@@ -92,7 +92,7 @@ function BlockTimes({ block, logs }: { block: WorkoutBlock; logs: TimeLog[] }) {
         if (!roundGroups.length) return null;
         return (
           <div key={round} className={rounds > 1 ? "space-y-2 border-l-2 border-line pl-3" : "space-y-2"}>
-            {rounds > 1 ? <p className="text-[11px] font-semibold uppercase tracking-wide text-mute">{t("Série {n}", { n: round })}</p> : null}
+            {rounds > 1 ? <p className="text-xs font-semibold uppercase tracking-wide text-mute">{t("Série {n}", { n: round })}</p> : null}
             {roundGroups.map(({ segment, segmentIndex }) => {
               const start = perRoundSegments.find((item) => item.segmentIndex === segmentIndex)!.startInner;
               const stroke = segment.stroke && segment.stroke !== "free" ? WORKOUT_STROKE_LABEL[segment.stroke] : "";

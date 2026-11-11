@@ -41,9 +41,9 @@ export function SwimRankingsCard({ athlete, role }: { athlete: Athlete; role: "c
   return (
     <section className="overflow-hidden rounded-xl border border-line bg-panel">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-panel-2 px-4 py-2">
-        <h2 className="text-[11px] font-semibold uppercase tracking-wide text-mute">{t("Recordes pessoais")}</h2>
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-mute">{t("Recordes pessoais")}</h2>
         {athlete.swimrankingsSyncedAt ? (
-          <span className="text-[11px] text-mute">{t("atualizado a {date}", { date: formatDatePt(athlete.swimrankingsSyncedAt.slice(0, 10)) })}</span>
+          <span className="text-xs text-mute">{t("atualizado a {date}", { date: formatDatePt(athlete.swimrankingsSyncedAt.slice(0, 10)) })}</span>
         ) : null}
       </header>
       <div className="space-y-3 px-4 py-3">

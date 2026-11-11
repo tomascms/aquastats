@@ -64,7 +64,7 @@ export function PersonalBests({ athlete, role }: { athlete: Athlete; role: "coac
       {detailFor ? (
         <RecordDetails key={detailFor.id} athlete={athlete} record={detailFor} role={role} onClose={() => setDetailFor(null)} />
       ) : null}
-      <p className="px-4 py-2 text-[11px] text-mute">
+      <p className="px-4 py-2 text-xs text-mute">
         {role === "coach"
           ? t("Carrega num tempo para ver ou juntar os detalhes da prova (reação, 15 m, subaquático, parciais…). SR = tempo vindo do SwimRankings.")
           : t("Carrega num tempo para ver os detalhes da prova, se o treinador já os tiver adicionado. SR = tempo vindo do SwimRankings.")}
@@ -101,7 +101,7 @@ export function PbGrid({
     <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={t("Recordes pessoais")}>
       <table className="w-full min-w-[560px] text-sm tabular">
         <thead>
-          <tr className="bg-panel-2 text-[11px] font-semibold uppercase tracking-wide text-mute">
+          <tr className="bg-panel-2 text-xs font-semibold uppercase tracking-wide text-mute">
             <th className="px-4 py-1.5 text-left">{t("Prova")}</th>
             {COURSES.map((course) => (
               <th key={course} colSpan={3} className="border-l border-line px-3 py-1.5 text-center">

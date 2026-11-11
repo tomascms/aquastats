@@ -42,7 +42,7 @@ export function WellnessCalendar({ athlete, editable }: { athlete: Athlete; edit
     <section className="overflow-hidden rounded-xl border border-line bg-panel">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-panel-2 px-4 py-2">
         <div>
-          <h2 className="text-[11px] font-semibold uppercase tracking-wide text-mute">{t("Sono, ginásio e recuperação")}</h2>
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-mute">{t("Sono, ginásio e recuperação")}</h2>
           <p className={`text-xs ${missing ? "font-semibold text-coral" : "text-good"}`}>
             {missing ? t("{count} dias sem registo este mês", { count: missing }) : t("Mês completo")}
           </p>
@@ -97,7 +97,7 @@ export function WellnessCalendar({ athlete, editable }: { athlete: Athlete; edit
         })}
       </div>
 
-      <p className="px-4 py-1.5 text-[11px] text-mute">{t("h = horas de sono · F/M/E = ginásio (força, mobilidade, explosão) · ponto = recuperação (vermelho cansado, verde fresco) · E = esforço do treino (0–10)")}</p>
+      <p className="px-4 py-1.5 text-xs text-mute">{t("h = horas de sono · F/M/E = ginásio (força, mobilidade, explosão) · ponto = recuperação (vermelho cansado, verde fresco) · E = esforço do treino (0–10)")}</p>
 
       {editable && selected ? (
         <DayForm key={selected} athlete={athlete} date={selected} entry={byDay.get(selected)} onDone={(next) => setSelected(next)} />

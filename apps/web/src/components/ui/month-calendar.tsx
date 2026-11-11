@@ -90,7 +90,7 @@ export function MonthCalendar({
           );
         })}
       </div>
-      <p className="mt-3 text-[11px] text-mute">{t("Ponto = treino. Dias a vermelho = competição.")}</p>
+      <p className="mt-3 text-xs text-mute">{t("Ponto = treino. Dias a vermelho = competição.")}</p>
     </section>
   );
 }

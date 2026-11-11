@@ -493,13 +493,13 @@ export function MatrixScreen() {
         </button>
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-sm font-medium">{displayTitle(workout.title)}</h1>
-          <p className="text-[11px] text-mute">
+          <p className="text-xs text-mute">
             {workout.course === "scm" || workout.course === "lcm" ? `${COURSE_LABEL[workout.course]} · ` : ""}
             {t("{count} na água", { count: present.length })} ·{" "}
             {t("{done}/{total} tempos", { done: filled, total: present.length * requiredReps || 0 })}
           </p>
         </div>
-        {saved ? <span className="text-[11px] font-semibold text-aqua">{saved}</span> : null}
+        {saved ? <span className="text-xs font-semibold text-aqua">{saved}</span> : null}
         <button
           type="button"
           onClick={() => void flushTimes()}
@@ -577,7 +577,7 @@ export function MatrixScreen() {
       )}
 
       {block.betweenRounds && rounds > 1 && (
-        <p className="px-3 pb-2 text-[11px] text-mute">
+        <p className="px-3 pb-2 text-xs text-mute">
           {block.betweenRounds.afterEach
             ? t("Suave no fim de cada série: {distance}m", { distance: formatDistance(block.betweenRounds.distanceM) })
             : t("Suave entre séries: {distance}m", { distance: formatDistance(block.betweenRounds.distanceM) })}
@@ -585,7 +585,7 @@ export function MatrixScreen() {
       )}
 
       {!timesAllowed && (
-        <p className="px-3 pb-2 text-[11px] text-mute">{t("Aquecimento e soltar não têm tempos registados.")}</p>
+        <p className="px-3 pb-2 text-xs text-mute">{t("Aquecimento e soltar não têm tempos registados.")}</p>
       )}
 
       <div className="matrix-scroll min-h-0 flex-1 overflow-auto px-2 pb-2">
@@ -602,17 +602,17 @@ export function MatrixScreen() {
           </button>
           {inners.map((item) => (
             <div key={item.index} className="px-1 py-1 text-center">
-              <p className="font-mono text-[11px] text-mute">
+              <p className="font-mono text-xs text-mute">
                 {item.index + 1}
                 <span> · {formatDistance(item.distanceM)}m</span>
               </p>
               {item.parts?.length ? (
                 <p className="text-[9px] font-semibold leading-tight text-sand">{formatParts(item.parts)}</p>
               ) : (
-                <p className="text-[10px] font-semibold text-sand">{INTENSITY_LABEL[item.intensity]}</p>
+                <p className="text-xs font-semibold text-sand">{INTENSITY_LABEL[item.intensity]}</p>
               )}
               {!timesAllowed || !needsClockTime(item.intensity, block.type) ? <p className="text-[9px] text-mute">{t("sem tempo")}</p> : null}
-              <p className="font-mono text-[10px] text-aqua">
+              <p className="font-mono text-xs text-aqua">
                 {block.noSendOff ? "—" : formatSendOff(item.sendOffSeconds)}
               </p>
               {item.fromBlock && (
@@ -836,7 +836,7 @@ function Row({
         ) : null}
         <p className="min-w-0 flex-1 truncate text-[13px] font-semibold leading-tight">{name}</p>
         {hr?.maxHr ? (
-          <span className="shrink-0 font-mono text-[10px] text-coral" title={t("Frequência cardíaca máxima do treino")}>
+          <span className="shrink-0 font-mono text-xs text-coral" title={t("Frequência cardíaca máxima do treino")}>
             ♥{hr.maxHr}
           </span>
         ) : null}
