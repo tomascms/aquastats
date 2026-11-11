@@ -33,6 +33,12 @@ def create_backup_branch(now: datetime, client: httpx.Client | None = None) -> d
                          headers={"Authorization": f"Bearer {s.neon_api_key}"})
     except httpx.HTTPError as exc:
         raise BackupError("neon unreachable") from exc
+    finally:
+        if client is None:
+            http.close()
     if resp.status_code >= 300:
         raise BackupError(f"neon {resp.status_code}")  # never echo the response body
-    return resp.json()
+    try:
+        return resp.json()
+    except ValueError as exc:
+        raise BackupError("neon bad response") from exc

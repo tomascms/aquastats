@@ -58,3 +58,14 @@ def test_route_returns_branch_name():
          patch.object(backup, "create_backup_branch", return_value={"branch": {"name": "backup-20261109"}}):
         r = TestClient(app).post(url, headers={"Origin": "http://127.0.0.1:3000", "x-cron-key": CRON})
     assert r.status_code == 200 and r.json() == {"branch": "backup-20261109"}
+
+
+def test_non_json_answer_is_a_backup_error():
+    h = lambda r: httpx.Response(201, text="<html>")
+    with patch.object(backup, "get_settings", return_value=CFG):
+        try:
+            backup.create_backup_branch(datetime(2026, 11, 9, tzinfo=timezone.utc), httpx.Client(transport=httpx.MockTransport(h)))
+        except backup.BackupError as exc:
+            assert str(exc) == "neon bad response"
+        else:
+            raise AssertionError
