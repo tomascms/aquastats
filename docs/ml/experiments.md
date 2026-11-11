@@ -648,3 +648,17 @@ O código (`h234.stop_reason` sobre `history_from_runs` de `v2dev`) dá
 
 **2 pacotes seguidos sem ganho → parar; H4 não corre.** Não há candidato v2 (`choose_candidate`: nenhum ganho em
 H2/H3 e nenhum H4). As sementes 8001–8015 não são usadas. O v1.0.1 continua a ser o modelo em produção.
+
+### Confirmação v2: sem candidato, só H1 (2026-11-11, nota antes da exportação)
+
+Não há candidato v2 para congelar (paragem acima). Pelo pré-registo (§4.4: «Sem candidato → confirma-se só H1»), a
+confirmação em 8001–8015 avalia só a afirmação H1: v1.0.1 vs "devia fazer", média móvel k = 5 e ridge. O avaliador é
+`ml/src/aquastats_ml/h1.py` sem alterações, com os critérios de §4.5 e §4.5.3, ridge α = 100 (afinado só em
+7001–7005), B = 2000 e `default_rng(0)`; nenhum código que mexa nos números muda. O harness fica congelado no commit
+desta nota.
+
+Corrige-se a penúltima frase da secção acima («As sementes 8001–8015 não são usadas»): pelo §4.4 só ficariam por
+gastar se H1 tivesse falhado; H1 foi aceite, por isso são usadas **uma vez**, nesta confirmação. É uma exportação TS
+(`export-synthetic.ts --ml --seeds confirm --confirm-once`) e uma avaliação
+(`python -m aquastats_ml.benchmark --seeds confirm --experiment H1 --save confirmacao-v2`). O resultado relata-se
+passe ou falhe. Uma corrida abortada conta como gasta e não se repete.
