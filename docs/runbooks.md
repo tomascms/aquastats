@@ -200,7 +200,8 @@ para quando se mexer nessa página. O token expira e só dá acesso à decisão 
 `POST /api/v1/auth/internal/retention` avisa por email as contas a 30 dias de fazer 3 anos sem uso e apaga, pelo
 fluxo de eliminar conta, as avisadas há 30 dias que não voltaram a entrar. Um treinador com atletas na equipa não
 é apagado (fica no registo como `retention: account ... kept`) e volta a ser tentado 30 dias depois, não todos os dias.
-Uma conta sem email nunca é avisada, por isso nunca é apagada. Sem `CRON_SECRET` (≥ 32 caracteres) o endpoint
+Uma conta sem email nunca é avisada, por isso nunca é apagada por esta regra: são contas geridas pelo treinador, que
+seguem o ciclo de vida da equipa (apagadas com o atleta ou a equipa), não a inatividade [confirmar]. Sem `CRON_SECRET` (≥ 32 caracteres) o endpoint
 responde 404. Corre uma vez por dia no Cloud Scheduler (3 jobs grátis por conta de faturação):
 
 ```bash

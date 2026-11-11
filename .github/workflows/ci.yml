@@ -32,6 +32,7 @@ jobs:
           filters: |
             api:
               - 'apps/api/**'
+              - 'apps/web/src/lib/ml/models.ts'  # read by tests/test_predictions.py (ledger allow-list)
               - '.github/workflows/ci.yml'
             web:
               - 'apps/web/**'
