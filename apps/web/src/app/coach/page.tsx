@@ -359,7 +359,7 @@ function WeekStrip({
           </div>
         </dl>
       </header>
-      <ol className="grid grid-cols-7 divide-x divide-line overflow-x-auto">
+      <ol className="grid grid-cols-[repeat(7,minmax(92px,1fr))] divide-x divide-line overflow-x-auto">
         {perDay.map((day, index) => {
           const isSelected = day.iso === selected;
           const isToday = day.iso === today;
