@@ -1,6 +1,5 @@
 import { BANDS, type Band, type PhaseKind } from "./season";
 import { isPlausibleRep, type TrainingRep } from "./training-context";
-import type { Intensity } from "./types";
 
 /*
  * Swimming indicators for the coach (docs/natacao/indicadores.md: definition, formula, source, limits).
@@ -39,17 +38,6 @@ export const strokeRate = (cycles: number, timeS: number) => (timeS > 0 ? (cycle
 
 /** % slower than the athlete's best (0 = equal to the best). */
 export const pctOfBest = (timeS: number, bestS: number) => (timeS / bestS - 1) * 100;
-
-/** Six levels by World Aquatics points (referencias §1.6). */
-export const LEVEL_POINTS: { level: string; from: number }[] = [
-  { level: "Elite mundial", from: 870 },
-  { level: "Internacional", from: 750 },
-  { level: "Nacional absoluto", from: 600 },
-  { level: "Nacional jovem", from: 450 },
-  { level: "Regional", from: 300 },
-  { level: "Iniciação", from: 0 },
-];
-export const levelOfPoints = (points: number) => LEVEL_POINTS.find((item) => points >= item.from)!.level;
 
 /** Change of the latest value against the mean of the previous ones (%), and whether it exceeds the noise. */
 export function trend(latest: number, previous: number[], noisePct: number): { pct: number; real: boolean } | null {
@@ -190,14 +178,4 @@ export function fractionsFromSplits(splits: { atM: number; mm: number; ss: numbe
   const cum = at50.map((s) => s.mm * 60 + s.ss + s.cc / 100);
   const total = cum[cum.length - 1];
   return cum.map((c, i) => (c - (i ? cum[i - 1] : 0)) / total);
-}
-
-/** Target time per 50 m and cumulative, for a target final time. */
-export function splitPlan(targetS: number, fractions: number[]): { atM: number; lapS: number; cumulativeS: number }[] {
-  let cumulative = 0;
-  return fractions.map((f, i) => {
-    const lapS = targetS * f;
-    cumulative += lapS;
-    return { atM: (i + 1) * 50, lapS, cumulativeS: cumulative };
-  });
 }

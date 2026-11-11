@@ -237,7 +237,7 @@ function CoachCalendar() {
                     {workout.course && (workout.course === "scm" || workout.course === "lcm") ? ` · ${COURSE_LABEL[workout.course]}` : ""} · {formatMeters(workoutMeters(workout))} ·{" "}
                     {t("{count} na água", { count: workout.athleteIds.length })}
                   </p>
-                  <p className="mt-2 font-mono text-[11px] text-aqua">{workout.blocks.map((block) => formatSet(block)).join(" · ")}</p>
+                  <p className="mt-2 font-mono text-xs text-aqua">{workout.blocks.map((block) => formatSet(block)).join(" · ")}</p>
                   <div className="mt-3 grid grid-cols-3 gap-2">
                     <Link href={`/coach/workouts/${workout.id}`} className="btn-primary h-10">
                       {t("Ver")}
@@ -359,7 +359,7 @@ function WeekStrip({
           </div>
         </dl>
       </header>
-      <ol className="grid grid-cols-7 divide-x divide-line overflow-x-auto">
+      <ol className="grid grid-cols-[repeat(7,minmax(92px,1fr))] divide-x divide-line overflow-x-auto">
         {perDay.map((day, index) => {
           const isSelected = day.iso === selected;
           const isToday = day.iso === today;

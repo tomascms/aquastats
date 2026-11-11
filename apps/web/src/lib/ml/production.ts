@@ -1,17 +1,16 @@
 import { tx } from "@/i18n";
 import { annotateTrainingReps, isPlausibleRep, type TrainingRep } from "../training-context";
 import { groupKey, predictTrainingTargets, type TrainingTarget } from "../training-prediction";
-import { raceRecords } from "../rankings";
 import { flattenInner, needsClockTime } from "../set";
 import { hasClockTime } from "../swim-time";
-import type { Athlete, Competition, MeetEntry, MeetResult, RaceSession, Stroke, TimeLog, Workout } from "../types";
+import type { Athlete, Stroke, TimeLog, Workout } from "../types";
 import { dayNumber, entryLoad, isPlanned, plannedSets, type AthleteInfo, type Prediction, type RaceResult, type TeamData } from "./backtest";
 import type { TeamForecast } from "./forecaster";
 import { runV1Pipeline } from "./pipeline";
 import type { AthleteFilter } from "./state-model";
 import { type Suspect } from "./quality";
 import { DEFAULT_OPTIONS, type ForecastTerms } from "./state-model";
-import { V1_OPTIONS, V1_VERSION } from "./v1";
+import { V1_OPTIONS } from "./v1";
 
 /*
  * What the app runs. Two models side by side:
@@ -24,16 +23,8 @@ import { V1_OPTIONS, V1_VERSION } from "./v1";
  * the real predictions reconciled in the ledger (ledger.ts → promotionReport).
  */
 
-export const MODELS = {
-  /** Band = ±1 residual SD: about 68 % nominal. */
-  atual: { id: "atual", version: "1", label: "Modelo atual", nominal: 0.6826894921370859 },
-  /** The frozen v1.0 (v1.ts): a new version is a new series in the ledger. */
-  estado: { id: "estado", version: V1_VERSION, label: "Modelo de estado", nominal: 0.8 },
-} as const;
-export type ModelId = keyof typeof MODELS;
-
-export const CHAMPION: ModelId = process.env.NEXT_PUBLIC_ML_CHAMPION === "estado" ? "estado" : "atual";
-export const CHALLENGER: ModelId = CHAMPION === "atual" ? "estado" : "atual";
+export { CHALLENGER, CHAMPION, MODELS, type ModelId } from "./models";
+import type { ModelId } from "./models";
 
 export type Factor = { key: "new" | "form" | "return" | "day" | "set"; pct: number };
 
@@ -99,15 +90,6 @@ export type AppTeam = { team: TeamData; planned: TrainingRep[] };
  * The team as the models see it: every athlete's annotated reps (the models learn from the whole
  * team) plus, for `plan`, the reps still to be swum, as planned rows (time NaN).
  */
-/** Races the site knows (competition results and personal bests), in the model's shape. */
-export function siteRaces(athletes: Athlete[], data: { competitions?: Competition[]; meetEntries?: MeetEntry[]; meetResults?: MeetResult[]; raceSessions?: RaceSession[] }): RaceResult[] {
-  return athletes.flatMap((athlete) =>
-    raceRecords(data.competitions ?? [], data.meetEntries ?? [], data.meetResults ?? [], data.raceSessions ?? [], athlete.id, athlete.seedRecords ?? [])
-      .filter((record) => record.timeS > 0 && record.date)
-      .map((record) => ({ athleteId: athlete.id, date: record.date, distanceM: record.distanceM, stroke: record.stroke, course: record.course, timeS: record.timeS })),
-  );
-}
-
 export function appTeam(athletes: Athlete[], workouts: Workout[], timeLogs: TimeLog[], plan: Workout[] = [], races: RaceResult[] = []): AppTeam {
   const rows = new Map<string, TrainingRep[]>();
   const infos = new Map<string, AthleteInfo>();
@@ -149,7 +131,7 @@ function factorsOf(forecast: TeamForecast): Factor[] {
   const out: Factor[] = [];
   if (forecast.newFactors > 0) out.push({ key: "new", pct: 0 });
   const candidates: Factor[] = [
-    { key: "form", pct: pct(forecast.formDelta) },
+    { key: "form", pct: pct(terms.form) },
     { key: "return", pct: pct(terms.returnDeficit) },
     { key: "day", pct: pct(terms.day) },
     { key: "set", pct: pct(terms.set) },

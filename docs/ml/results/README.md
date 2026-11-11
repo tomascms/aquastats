@@ -35,3 +35,7 @@ Saídas geradas pelo harness ([../harness.md](../harness.md)), guardadas tal com
 | [final-campeao-vs-atual.md](final-campeao-vs-atual.md) | modelo de estado + qualidade + conformal vs modelo atual (sementes de teste, gerador 2.0) | [json](final-campeao-vs-atual.json) |
 | [regimes-fase2.md](regimes-fase2.md) | Regimes — campeão da Fase 2 vs referências | [json](regimes-fase2.json) |
 | [v1-vs-modelo-atual-dev.md](v1-vs-modelo-atual-dev.md) | v1.0 + qualidade + conformal vs modelo atual (sementes de desenvolvimento 3001–3015, gerador 3.0) | [json](v1-vs-modelo-atual-dev.json) |
+| [confirmacao-v2.md](confirmacao-v2.md) | v2 sem candidato — confirmação única só de H1 (sementes 8001–8015) — passa | [json](confirmacao-v2.json) |
+| [v2-h1.md](v2-h1.md) | v2 H1 — v1.0.1 vs referências (sementes dev 7101–7115) — aceite | [json](v2-h1.json) |
+| [v2-h2.md](v2-h2.md) | v2 H2 — LightGBM quantis + CQR (dev) — rejeitada | [json](v2-h2.json) |
+| [v2-h3a.md](v2-h3a.md) | v2 H3a — MixedLM efeitos cruzados (dev) — rejeitada | [json](v2-h3a.json) |

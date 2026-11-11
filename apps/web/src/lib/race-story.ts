@@ -3,9 +3,10 @@ import type { Msg } from "./coach-analysis";
 import { addDays } from "./dates";
 import { gapPct, isNoise, stateOf, type ExplainedRep, type RepState } from "./explained-times";
 import { referenceFractions } from "./indicators";
-import { workoutMeters, type RaceRecord } from "./rankings";
+import { athleteMetersBetween } from "./load";
+import type { RaceRecord } from "./rankings";
 import type { TrainingRep } from "./training-context";
-import type { SplitTime, Stroke, WellnessEntry, Workout } from "./types";
+import type { AttendanceSession, SplitTime, Stroke, WellnessEntry, Workout } from "./types";
 
 /*
  * What a race says against the training before it, in a coach's words (docs/natacao/indicadores.md).
@@ -73,9 +74,9 @@ export type LeadIn = {
   breakDays: number | null;
 };
 
-export function leadIn(date: string, athleteId: string, workouts: Workout[], wellness: WellnessEntry[]): LeadIn {
+export function leadIn(date: string, athleteId: string, workouts: Workout[], wellness: WellnessEntry[], attendance: AttendanceSession[] = []): LeadIn {
   const mine = workouts.filter((workout) => workout.athleteIds.includes(athleteId) && workout.date < date);
-  const km = (from: string, to: string) => mine.filter((workout) => workout.date >= from && workout.date <= to).reduce((sum, workout) => sum + workoutMeters(workout), 0) / 1000;
+  const km = (from: string, to: string) => athleteMetersBetween(mine, athleteId, attendance, from, to) / 1000;
   const weekKm = km(addDays(date, -7), addDays(date, -1));
   const lastTwoKm = km(addDays(date, -14), addDays(date, -1)) / 2;
   const baseKm = km(addDays(date, -42), addDays(date, -15)) / 4;

@@ -8,7 +8,7 @@ const H2 = "pt-2 text-xl font-semibold tracking-tight";
 const LIST = "list-disc space-y-1 pl-5 text-mute";
 const NOTE = "rounded-lg border border-line bg-aqua-soft px-3 py-2 text-mist";
 // Same date as TERMS_VERSION in apps/api/src/app/domain/privacy.py.
-const UPDATED = new Date("2026-10-20T12:00:00");
+const UPDATED = new Date("2026-11-09T12:00:00");
 const CNPD = "https://www.cnpd.pt";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -28,7 +28,7 @@ export default async function PrivacyPage() {
         <p className={NOTE}>Draft: this text must be reviewed by a lawyer before it is final. The Portuguese version prevails.</p>
         <p>
           This policy explains which personal data Aquastats processes, why, on what legal basis, for how long and
-          how to exercise your rights. Version 2026-10-20.
+          how to exercise your rights. Version 2026-11-09.
         </p>
 
         <h2 className={H2}>Who is responsible</h2>
@@ -54,7 +54,10 @@ export default async function PrivacyPage() {
         <h2 className={H2}>Purposes and legal bases</h2>
         <ul className={LIST}>
           <li>Providing the app (account, team, training, results): performance of the contract — the terms (GDPR art. 6(1)(b)).</li>
-          <li>Health and wellbeing data: explicit consent (art. 9(2)(a)), which you can withdraw at any time.</li>
+          <li>
+            Health and wellbeing data: explicit consent (art. 9(2)(a)), separate from the terms, which you can withdraw at any
+            time — given by you from 13, by a parent or guardian below that. With no known birth date, we store none of it.
+          </li>
           <li>Security, abuse prevention and keeping logs: legitimate interest in protecting the service and its users (art. 6(1)(f)).</li>
           <li>Account emails (confirmation, password reset, inactivity warning): performance of the contract.</li>
           <li>
@@ -95,7 +98,8 @@ export default async function PrivacyPage() {
           <li>When you delete the account, all your data is deleted at once, with no anonymised copies.</li>
           <li>Health and wellbeing data of a child under 13: until consent is withdrawn.</li>
           <li>Single-use links: 30 minutes (password), 24 hours (email confirmation), 7 days (consent request).</li>
-          <li>Server logs: up to 30 days. Database recovery history: up to 7 days.</li>
+          <li>Server logs, expired tokens and IP addresses in the activity log: up to 30 days. Database recovery history: up to 7 days.</li>
+          <li>Athletes without an account created by the club: deleted after 3 years without activity, warning the coach 30 days before.</li>
           <li>Coach account requests: until they are decided.</li>
         </ul>
 
@@ -133,7 +137,7 @@ export default async function PrivacyPage() {
       <p className={NOTE}>Rascunho: este texto deve ser revisto por um jurista antes de ser considerado final.</p>
       <p>
         Esta política explica que dados pessoais a Aquastats trata, para quê, com que fundamento, durante quanto tempo e
-        como exerces os teus direitos. Versão 2026-10-20.
+        como exerces os teus direitos. Versão 2026-11-09.
       </p>
 
       <h2 className={H2}>Quem é o responsável</h2>
@@ -160,7 +164,11 @@ export default async function PrivacyPage() {
       <h2 className={H2}>Finalidades e fundamentos</h2>
       <ul className={LIST}>
         <li>Prestar o serviço (conta, equipa, treino, resultados): execução do contrato — os termos (RGPD, art. 6.º, n.º 1, al. b).</li>
-        <li>Dados de saúde e bem-estar: consentimento explícito (art. 9.º, n.º 2, al. a), que podes retirar a qualquer momento.</li>
+        <li>
+          Dados de saúde e bem-estar: consentimento explícito (art. 9.º, n.º 2, al. a), separado dos termos e que podes retirar
+          a qualquer momento — dado por ti a partir dos 13 anos, pelo responsável parental abaixo disso. Sem data de nascimento
+          conhecida, não guardamos estes dados.
+        </li>
         <li>Segurança, prevenção de abusos e registos: interesse legítimo em proteger o serviço e quem o usa (art. 6.º, n.º 1, al. f).</li>
         <li>Emails da conta (confirmação, repor palavra-passe, aviso de inatividade): execução do contrato.</li>
         <li>
@@ -202,7 +210,11 @@ export default async function PrivacyPage() {
         <li>Quando apagas a conta, todos os teus dados são apagados logo, sem cópias anonimizadas.</li>
         <li>Dados de saúde e bem-estar de um menor de 13 anos: até a autorização ser retirada.</li>
         <li>Links de uso único: 30 minutos (palavra-passe), 24 horas (confirmar email), 7 dias (pedido de autorização).</li>
-        <li>Registos do servidor: até 30 dias. Histórico de recuperação da base de dados: até 7 dias.</li>
+        <li>
+          Registos do servidor, tokens expirados e endereços IP do registo de atividade: até 30 dias. Histórico de recuperação
+          da base de dados: até 7 dias.
+        </li>
+        <li>Atletas sem conta criados pelo clube: apagados após 3 anos sem atividade, com aviso ao treinador 30 dias antes.</li>
         <li>Pedidos de conta de treinador: até serem decididos.</li>
       </ul>
 

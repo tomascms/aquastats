@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import secrets
 import time
 from datetime import date, datetime, timedelta, timezone
@@ -16,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from ..core.client import stored_ip
 from ..core.config import get_settings
-from ..core.db import get_auth_session
+from ..core.db import commit_on_error, get_auth_session
 from ..schemas import ChangePasswordBody, DeleteAccountBody, parse_body
 from ..core.google_identity import verify_google_id_token
 from ..core.google_oauth import (
@@ -55,6 +56,7 @@ from ..domain.identity import (
     home_path,
     invite_next_path,
     issue_session,
+    check_can_join,
     join_team,
     LOGIN_FAILED,
     lock_or_fail,
@@ -70,9 +72,10 @@ from ..domain.identity import (
     team_by_join_code,
 )
 from ..domain.models import Athlete, EmailVerificationToken, OAuthAccount, PasswordResetToken, Profile, RefreshToken, Team, User
-from ..domain import privacy
+from ..domain import backup, privacy
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
+log = logging.getLogger("aquastats.auth")
 
 
 def _finish_oauth(session: Session, request: Request, *, provider: str, provider_id: str, email: str | None, name: str, verified: bool, invite: str = "") -> tuple[User, str]:
@@ -265,7 +268,9 @@ def google_login(body: dict, request: Request, response: Response, session: Sess
     invite = remember_invite(response, _body_invite(body) or request.cookies.get(INVITE_COOKIE))
     try:
         google = verify_google_id_token(str(body.get("credential") or ""), client_id)
-    except Exception:
+    except Exception as exc:
+        # Only the exception type: its message can carry the token or the email. A wrong client id shows up here.
+        log.warning("google id token rejected: %s", type(exc).__name__)
         raise HTTPException(status_code=401, detail="Google recusou o login. Tenta outra vez.")
     email = normalize_email(str(google.get("email") or ""))
     name = str(google.get("name") or email or "Utilizador").strip()
@@ -308,7 +313,7 @@ def _send_signup_confirmation(session: Session, user: User) -> str | None:
 
 
 def _terms_and_birth(body: dict, own_email: str | None, *, birth_required: bool) -> tuple[date | None, str]:
-    """Validated before any write (an HTTPException still commits the session)."""
+    """Validated before any write or email (an HTTPException rolls the request back, but not a sent email)."""
     if not body.get("acceptTerms"):
         raise HTTPException(status_code=400, detail="Aceita os termos e a política de privacidade para continuar.")
     if not birth_required and not body.get("birthDate"):
@@ -369,6 +374,8 @@ def register(body: dict, request: Request, response: Response, session: Session 
             return payload
     privacy.accept_terms(user)
     guardian_link = privacy.declare_birth(session, user, birth, guardian)
+    if body.get("healthConsent") is True and not privacy.needs_guardian(birth):
+        privacy.set_health_consent(session, user, True)
     confirm = _send_signup_confirmation(session, user)
     if confirm:
         payload["confirmUrl"] = confirm
@@ -393,6 +400,7 @@ def login(body: dict, request: Request, response: Response, session: Session = D
         verify_password(password, None)
         raise HTTPException(status_code=401, detail=LOGIN_FAILED)
     if not verify_password(password, user.password_hash):
+        commit_on_error(session)  # the failure count must survive the 401
         lock_or_fail(user, ip)
     if not user.is_verified:
         raise HTTPException(status_code=403, detail="Confirma o email antes de entrar.")
@@ -521,7 +529,12 @@ def _swimmer_basics(session: Session, user: User, body: dict) -> str | None:
     birth, guardian = _terms_and_birth(checked, user.email, birth_required=needs_birth)
     if not user.terms_accepted_at:
         privacy.accept_terms(user)
-    return privacy.declare_birth(session, user, birth, guardian) if needs_birth else None
+    if not needs_birth:
+        return None
+    link = privacy.declare_birth(session, user, birth, guardian)
+    if body.get("healthConsent") is True and not privacy.needs_guardian(birth):
+        privacy.set_health_consent(session, user, True)
+    return link
 
 
 @router.get("/join/{code}")
@@ -546,6 +559,7 @@ def accept_join(
     user: User = Depends(require_user),
     session: Session = Depends(get_auth_session),
 ):
+    check_can_join(session, user, code)  # every refusal before _swimmer_basics, which may email the guardian
     guardian_link = _swimmer_basics(session, user, body) if user.role in {"pending", "swimmer"} else None
     path = join_team(session, user, code, request)
     session.flush()
@@ -642,6 +656,7 @@ def delete_account(body: dict, request: Request, response: Response, session: Se
     delete_user_account(session, user, request)
     revoke_user_sessions(session, user.id)
     clear_auth_cookies(response)
+    response.headers["Clear-Site-Data"] = '"cache"'  # as on logout: no cached snapshot outlives the account
     return {"ok": True, "next": "/"}
 
 
@@ -661,6 +676,8 @@ def logout(request: Request, response: Response, session: Session = Depends(get_
         except (KeyError, ValueError):
             pass
     clear_auth_cookies(response)
+    # The snapshot may sit in the browser's HTTP cache (ETag revalidation): it must not outlive the session.
+    response.headers["Clear-Site-Data"] = '"cache"'
     return {"ok": True}
 
 
@@ -707,10 +724,11 @@ def me(request: Request, session: Session = Depends(get_auth_session)):
         # Same rule as _swimmer_basics: a birth date is asked once, before joining a team.
         "needsBirthDate": not (profile and profile.date_of_birth) and not session.get(privacy.ParentalConsent, user.id),
         "birthDate": (athlete.date_of_birth if athlete else None) or (profile.date_of_birth if profile else None),
-        # "not_required", "missing", "pending", "granted" or "withdrawn" (parental consent for health data).
+        # "not_required", "missing", "pending", "granted", "withdrawn" or "health_missing" (health data).
         "consent": privacy.consent_state(
-            session, user.id, (athlete.date_of_birth if athlete else None) or (profile.date_of_birth if profile else None)
+            session, user.id, (athlete.date_of_birth if athlete else None) or (profile.date_of_birth if profile else None), user
         ),
+        "healthConsent": bool(user.health_consent_at),
     }
 
 
@@ -731,14 +749,38 @@ def ask_guardian(body: dict, request: Request, session: Session = Depends(get_au
     return {"ok": True, "status": "pending", **({"guardianUrl": link} if link else {})}
 
 
-@router.get("/guardian/{token}")
-def guardian_view(token: str, session: Session = Depends(get_auth_session)):
-    return privacy.guardian_view(session, clean_text(token, 600))
+# The guardian's token travels in the body, never in the path (paths end up in logs).
+@router.post("/guardian/view")
+def guardian_view(body: dict, session: Session = Depends(get_auth_session)):
+    return privacy.guardian_view(session, clean_text(str(body.get("token") or ""), 600))
 
 
-@router.post("/guardian/{token}")
-def guardian_decide(token: str, body: dict, session: Session = Depends(get_auth_session)):
-    return privacy.guardian_decide(session, clean_text(token, 600), str(body.get("decision") or ""))
+@router.post("/guardian/decide")
+def guardian_decide(body: dict, session: Session = Depends(get_auth_session)):
+    token = clean_text(str(body.get("token") or ""), 600)
+    return privacy.guardian_decide(session, token, str(body.get("decision") or ""))
+
+
+@router.put("/health-consent")
+def health_consent(body: dict, request: Request, session: Session = Depends(get_auth_session)):
+    """From 13: the athlete authorises (or withdraws) their own health data. Withdrawing deletes it."""
+    payload = current_user_payload(request)
+    user = session.get(User, payload["sub"])
+    if not user or not user.is_active or user.deleted_at or not token_is_current(payload, user):
+        raise HTTPException(status_code=401, detail="Sessão inválida.")
+    grant = body.get("grant") is True
+    # The same birth date as /me and the wellness gate: the athlete row first (a coach may have set it), then the profile.
+    team_id, _ = membership(session, user.id)
+    athlete = session.scalar(
+        select(Athlete).where(Athlete.user_id == user.id, Athlete.team_id == team_id, Athlete.deleted_at.is_(None))
+    ) if team_id else None
+    profile = session.get(Profile, user.id)
+    birth = (athlete.date_of_birth if athlete else None) or (profile.date_of_birth if profile else None)
+    if grant and privacy.consent_state(session, user.id, birth, user) not in {"health_missing", "granted"}:
+        raise HTTPException(status_code=409, detail="Só a partir dos 13 anos e com a data de nascimento indicada; abaixo disso, autoriza o responsável parental.")
+    if not grant and not user.health_consent_at:  # under 13 the guardian withdraws, through their link
+        raise HTTPException(status_code=409, detail="Não há uma autorização tua para retirar.")
+    return {"ok": True, "status": privacy.set_health_consent(session, user, grant)}
 
 
 @router.get("/export")
@@ -760,3 +802,15 @@ def retention_job(request: Request, dry: bool = False, session: Session = Depend
     if not privacy.cron_allowed(request.headers.get("x-cron-key")):
         raise HTTPException(status_code=404)
     return privacy.run_retention(session, dry_run=dry)
+
+
+@router.post("/internal/backup-branch", include_in_schema=False)
+def backup_branch_job(request: Request):
+    """Daily, from Cloud Scheduler (docs/runbooks.md): Neon branch of production, kept 7 days."""
+    if not privacy.cron_allowed(request.headers.get("x-cron-key")) or not backup.backup_configured():
+        raise HTTPException(status_code=404)
+    try:
+        out = backup.create_backup_branch(datetime.now(timezone.utc))
+    except backup.BackupError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+    return {"branch": out.get("branch", {}).get("name", "")}

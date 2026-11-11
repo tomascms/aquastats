@@ -93,8 +93,8 @@ export function SwimKeyboard({
   return (
     <section className="safe-bottom border-t border-line bg-ink-2/95 px-2 pt-2 backdrop-blur-md" aria-label={t("Teclado de tempos")}>
       <div className="mb-1.5 flex items-center gap-2">
-        <div className="min-w-0 flex-1 truncate text-[11px] font-semibold text-mist">{athleteName}</div>
-        <div className="min-w-0 flex-1 truncate text-center text-[10px] text-mute">{repLabel}</div>
+        <div className="min-w-0 flex-1 truncate text-xs font-semibold text-mist">{athleteName}</div>
+        <div className="min-w-0 flex-1 truncate text-center text-xs text-mute">{repLabel}</div>
         <button type="button" onClick={onToggleCollapse} className="min-h-11 shrink-0 rounded-md border border-line bg-panel px-3 text-[13px] font-semibold text-mute">
           {t("Esconder")}
         </button>
@@ -118,7 +118,7 @@ export function SwimKeyboard({
                     key={item}
                     type="button"
                     onClick={() => onStroke(item)}
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                    className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
                       stroke === item ? "bg-aqua text-ink" : "border border-line text-mute"
                     }`}
                   >
@@ -138,7 +138,7 @@ export function SwimKeyboard({
                         setPicker(false);
                         onSplit(mark.atM);
                       }}
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                      className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
                         activeSplit != null && Math.abs(activeSplit - mark.atM) < 0.05
                           ? "bg-aqua text-white"
                           : "border border-line text-mute"
@@ -153,7 +153,7 @@ export function SwimKeyboard({
                       setPicker(false);
                       onSplit(null);
                     }}
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                    className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
                       activeSplit == null ? "bg-aqua text-ink" : "border border-line text-mute"
                     }`}
                   >
@@ -168,7 +168,7 @@ export function SwimKeyboard({
                     aria-label={t("Parciais")}
                   >
                     <IconPlus className="h-3 w-3" />
-                    <span className="text-[10px] font-semibold">+</span>
+                    <span className="text-xs font-semibold">+</span>
                   </button>
                 </div>
                 {picker && (
@@ -181,7 +181,7 @@ export function SwimKeyboard({
                             key={mark.atM}
                             type="button"
                             onClick={() => onToggleSplit(mark.atM)}
-                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                            className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
                               on ? "bg-aqua text-white" : "border border-line text-mute"
                             }`}
                           >

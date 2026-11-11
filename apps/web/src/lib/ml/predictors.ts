@@ -105,6 +105,7 @@ export function stateModelPredictor(options: StateModelOptions = DEFAULT_OPTIONS
           nominal: 0.8,
           sd: forecast.meanS * forecast.logSd,
           pBreakBy: forecast.pBreakBy,
+          terms: forecast.terms,
         });
       }
       return out;

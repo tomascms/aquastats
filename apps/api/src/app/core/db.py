@@ -72,14 +72,23 @@ auth_engine = _engine(get_settings().auth_database_url, pool_size=2, max_overflo
 AuthSessionLocal = sessionmaker(bind=auth_engine, autoflush=False, autocommit=False) if auth_engine else None
 
 
+def commit_on_error(session) -> None:
+    """The 4xx this request is about to raise keeps its writes (a failed sign-in count, a revoked token family).
+    Without this call an HTTPException rolls the request back, so nothing half-done is saved."""
+    session.info["commit_on_error"] = True
+
+
 def _session_lifecycle(session):
     try:
         yield session
         session.commit()
     except HTTPException:
-        try:
-            session.commit()
-        except Exception:
+        if session.info.get("commit_on_error"):
+            try:
+                session.commit()
+            except Exception:
+                session.rollback()
+        else:
             session.rollback()
         raise
     except Exception:

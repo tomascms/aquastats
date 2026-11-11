@@ -37,7 +37,7 @@ def test_coach_daily_flow(api_engine, client_for, team):
     ok(coach.put("/api/v1/times", json={**time, "cc": 20}, headers=key()))  # edit
     assert ok(coach.put("/api/v1/times", json={**time, "ss": 0, "cc": 0}, headers=key()))["deleted"] is True
 
-    prediction = {"model": "estado", "modelVersion": "1.0", "role": "champion", "horizon": "day",
+    prediction = {"model": "estado", "modelVersion": "1.0.1", "role": "champion", "horizon": "day",
                   "items": [{"athleteId": athletes[1], "workoutId": workout["id"], "blockId": "w1", "repNumber": 2,
                              "targetDate": today, "meanS": 32.1, "loS": 31.0, "hiS": 33.5, "nominal": 0.8}]}
     counts = ok(coach.post("/api/v1/predictions", json=prediction, headers=key()))

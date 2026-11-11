@@ -1,8 +1,7 @@
 import type { MessageKey } from "@/i18n";
-import { addDays, weekStartMonday } from "./dates";
-import { workoutMeters } from "./rankings";
+import { weekStartMonday } from "./dates";
 import { betweenRoundsCount, flattenInner } from "./set";
-import type { Competition, Intensity, SeasonCycle, SeasonPlan, Workout } from "./types";
+import type { Intensity, SeasonCycle, SeasonPlan, Workout } from "./types";
 
 /*
  * Season planning on top of what already exists: realised volume, intensity and load come from
@@ -82,70 +81,8 @@ export function workoutBands(workout: Workout): { bands: Record<Band, number>; l
   return { bands, load: load / 1000 };
 }
 
-export type PlanWeek = {
-  index: number;
-  start: string;
-  end: string;
-  macro?: SeasonCycle;
-  meso?: SeasonCycle;
-  planned: number;
-  realized: number;
-  sessions: number;
-  bands: Record<Band, number>;
-  load: number;
-  /** Acute:chronic load ratio against the previous 4 weeks (null without history). */
-  acwr: number | null;
-  competitions: { competition: Competition; priority: string }[];
-  tests: SeasonPlan["tests"];
-};
-
 function inside(iso: string, cycle: SeasonCycle): boolean {
   return iso >= cycle.start && iso <= cycle.end;
-}
-
-export function planWeeks(plan: SeasonPlan, workouts: Workout[], competitions: Competition[]): PlanWeek[] {
-  const first = weekStartMonday(plan.start);
-  const weeks: PlanWeek[] = [];
-  for (let index = 0, start = first; start <= plan.end && index < 60; index += 1, start = addDays(start, 7)) {
-    const end = addDays(start, 6);
-    const mid = addDays(start, 3);
-    const inWeek = workouts.filter((workout) => workout.date >= start && workout.date <= end);
-    const bands: Record<Band, number> = { easy: 0, aerobic: 0, threshold: 0, high: 0, race: 0 };
-    let load = 0;
-    for (const workout of inWeek) {
-      const split = workoutBands(workout);
-      (Object.keys(bands) as Band[]).forEach((band) => (bands[band] += split.bands[band]));
-      load += split.load;
-    }
-    weeks.push({
-      index,
-      start,
-      end,
-      macro: plan.macros.find((cycle) => inside(mid, cycle)),
-      meso: plan.mesos.find((cycle) => inside(mid, cycle)),
-      planned: plan.weeklyVolumes.find((item) => item.week === index)?.meters ?? 0,
-      realized: inWeek.reduce((sum, workout) => sum + workoutMeters(workout), 0),
-      sessions: inWeek.length,
-      bands,
-      load,
-      acwr: null,
-      competitions: plan.competitions
-        .map((event) => ({ event, competition: competitions.find((item) => item.id === event.id) }))
-        .filter((item): item is { event: (typeof plan.competitions)[number]; competition: Competition } =>
-          Boolean(item.competition && item.competition.date >= start && item.competition.date <= end),
-        )
-        .map((item) => ({ competition: item.competition, priority: item.event.type || "B" })),
-      tests: plan.tests.filter((test) => test.date >= start && test.date <= end),
-    });
-  }
-  weeks.forEach((week, index) => {
-    const previous = weeks.slice(Math.max(0, index - 4), index).filter((item) => item.load > 0);
-    if (previous.length >= 2 && week.load > 0) {
-      const chronic = previous.reduce((sum, item) => sum + item.load, 0) / previous.length;
-      week.acwr = chronic > 0 ? week.load / chronic : null;
-    }
-  });
-  return weeks;
 }
 
 /** Where a given day sits in the plan (for the calendar and the workout form). */
@@ -163,21 +100,20 @@ export function planContext(plans: SeasonPlan[], iso: string) {
 }
 
 /**
- * Classic step taper before an A meet: each of the last `weeks` weeks keeps `(1 − drop)^n`
- * of the reference volume (the last full week before the taper).
+ * Share of volume per band in [from, to]. With a group, only its sessions plus whole-team ones (no group).
+ * `mixed`: the total blends sessions of different groups, so one phase reference can't judge it.
  */
-export function taperVolumes(weeks: PlanWeek[], meetDate: string, taperWeeks: number, dropPct: number): { week: number; meters: number }[] {
-  const meetWeek = weeks.find((week) => meetDate >= week.start && meetDate <= week.end);
-  if (!meetWeek) return [];
-  const firstTaper = meetWeek.index - taperWeeks + 1;
-  const reference = weeks.find((week) => week.index === firstTaper - 1);
-  const base = reference?.planned || reference?.realized || 0;
-  if (!base) return [];
-  const out: { week: number; meters: number }[] = [];
-  for (let step = 1; step <= taperWeeks; step += 1) {
-    const index = firstTaper + step - 1;
-    if (index < 0) continue;
-    out.push({ week: index, meters: Math.round((base * Math.pow(1 - dropPct / 100, step)) / 100) * 100 });
+export function zoneShare(workouts: Workout[], from: string, to: string, group: string) {
+  const meters: Record<Band, number> = { easy: 0, aerobic: 0, threshold: 0, high: 0, race: 0 };
+  const groups = new Set<string>();
+  for (const workout of workouts) {
+    if (workout.date < from || workout.date > to) continue;
+    if (group && workout.groups?.length && !workout.groups.includes(group)) continue;
+    for (const item of workout.groups ?? []) groups.add(item);
+    const { bands } = workoutBands(workout);
+    for (const band of Object.keys(meters) as Band[]) meters[band] += bands[band] ?? 0;
   }
-  return out;
+  const total = Object.values(meters).reduce((a, b) => a + b, 0);
+  const share = Object.fromEntries((Object.keys(meters) as Band[]).map((band) => [band, total ? (meters[band] / total) * 100 : 0])) as Record<Band, number>;
+  return { share, total, mixed: !group && groups.size > 1 };
 }

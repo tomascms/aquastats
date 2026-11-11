@@ -1,7 +1,7 @@
 # Acordo de tratamento de dados (modelo para clubes)
 
 > **Rascunho: este texto deve ser revisto por um jurista antes de ser assinado.** Modelo ao abrigo do art. 28.º do
-> RGPD. Versão 2026-10-20. English version: [dpa-clubs.en.md](dpa-clubs.en.md).
+> RGPD. Versão 2026-11-09. English version: [dpa-clubs.en.md](dpa-clubs.en.md).
 
 Entre:
 

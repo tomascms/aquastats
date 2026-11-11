@@ -43,7 +43,7 @@ def test_under_13_without_consent_stores_no_health_data():
             privacy.require_health_consent(_session(row), "u1", _years_ago(10))
     granted = SimpleNamespace(birth_date=_years_ago(10), status="granted")
     privacy.require_health_consent(_session(granted), "u1", _years_ago(10))
-    privacy.require_health_consent(_session(), "u1", _years_ago(20))
+    privacy.require_health_consent(_session(), "u1", _years_ago(20), SimpleNamespace(health_consent_at=datetime.now(timezone.utc)))
 
 
 def test_editing_the_profile_birth_date_does_not_lift_the_block():
@@ -51,9 +51,80 @@ def test_editing_the_profile_birth_date_does_not_lift_the_block():
     assert privacy.consent_state(_session(row), "u1", _years_ago(30)) == "pending"
 
 
-def test_turning_13_lifts_the_block():
+def test_turning_13_lifts_the_parental_block():
     row = SimpleNamespace(birth_date=_years_ago(13), status="pending")
-    assert privacy.consent_state(_session(row), "u1", None) == "not_required"
+    own = SimpleNamespace(health_consent_at=datetime.now(timezone.utc))
+    assert privacy.consent_state(_session(row), "u1", None, own) == "granted"
+
+
+def test_unknown_birth_date_blocks_health_data():
+    assert privacy.consent_state(_session(), "u1", None) == "missing"
+    with pytest.raises(HTTPException):
+        privacy.require_health_consent(_session(), None, None)
+
+
+def test_from_13_health_needs_its_own_consent():
+    adult = SimpleNamespace(health_consent_at=None)
+    assert privacy.consent_state(_session(), "u1", _years_ago(20), adult) == "health_missing"
+    with pytest.raises(HTTPException):
+        privacy.require_health_consent(_session(), "u1", _years_ago(20), adult)
+    adult.health_consent_at = datetime.now(timezone.utc)
+    privacy.require_health_consent(_session(), "u1", _years_ago(20), adult)
+
+
+def test_club_athlete_without_account_over_13_is_not_blocked():
+    assert privacy.consent_state(_session(), None, _years_ago(15)) == "not_required"
+
+
+def test_grant_rotates_the_nonce():
+    row = SimpleNamespace(user_id="11111111-1111-1111-1111-111111111111", nonce="n1", status="pending", birth_date=_years_ago(10))
+    session = _session(row)
+    token = privacy.guardian_token(row, datetime.now(timezone.utc) + timedelta(days=7))
+    result = privacy.guardian_decide(session, token, "grant")
+    assert result["status"] == "granted" and row.nonce != "n1"
+    with pytest.raises(HTTPException):  # the request link stops working once used
+        privacy._read_token(session, token)
+    assert privacy._read_token(session, result["token"]) is row  # the page keeps a link to withdraw
+
+
+def test_mail_failure_logs_only_the_domain(caplog, monkeypatch):
+    import logging
+    import smtplib
+
+    from app.core import mail
+
+    settings = SimpleNamespace(mail_from="a@aquastats.test", smtp_host="smtp.test", smtp_port=587, smtp_user="u", smtp_password="p", contact_email="", app_url="https://aquastats.test")
+    monkeypatch.setattr(mail, "get_settings", lambda: settings)
+
+    def refuse(*_a, **_k):
+        raise smtplib.SMTPRecipientsRefused({"maria.silva@example.test": (550, b"no")})
+
+    monkeypatch.setattr(mail.smtplib, "SMTP", refuse)
+    with caplog.at_level(logging.WARNING, logger="aquastats.mail"):
+        assert mail.send_mail("maria.silva@example.test", "s", "t") is False
+    logged = caplog.text
+    assert "example.test" in logged and "maria.silva" not in logged
+
+
+def test_join_code_is_masked_in_the_request_log(caplog):
+    import logging
+
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.core.http_security import RequestIdMiddleware
+
+    app = FastAPI()
+    app.add_middleware(RequestIdMiddleware)
+
+    @app.get("/api/v1/auth/join/{code}/details")
+    def details(code: str):
+        return {"ok": True}
+
+    with caplog.at_level(logging.INFO, logger="aquastats.request"):
+        TestClient(app).get("/api/v1/auth/join/SECRETCODE/details")
+    record = next(r for r in caplog.records if r.name == "aquastats.request")
+    assert record.fields["path"] == "/api/v1/auth/join/:code/details"
 
 
 def test_guardian_link_is_signed_and_bound_to_the_latest_request():

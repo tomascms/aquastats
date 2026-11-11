@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import { COACH, signIn } from "./helpers";
 
 // Públicas: não precisam de sessão.
 for (const path of ["/privacidade", "/termos"]) {
@@ -22,4 +23,19 @@ test("/entrar sem violações label, duplicate-id e color-contrast", async ({ pa
     .exclude("iframe") // widget Turnstile (origem externa)
     .analyze();
   expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+});
+
+test("coach: Hoje e matriz sem violações label, duplicate-id e color-contrast", async ({ page }) => {
+  await signIn(page, COACH);
+  await expect(page.getByRole("heading", { name: "Hoje" })).toBeVisible();
+  const data = (await (await page.request.get("/api/v1/snapshot")).json()) as { workouts: { id: string; date: string }[] };
+  const latest = data.workouts.sort((a, b) => b.date.localeCompare(a.date))[0];
+  for (const target of ["/coach", `/coach/workouts/${latest.id}`]) {
+    await page.goto(target);
+    await page.locator("main").first().waitFor();
+    const { violations } = await new AxeBuilder({ page })
+      .withRules(["label", "duplicate-id", "duplicate-id-aria", "color-contrast"])
+      .analyze();
+    expect(violations.map((v) => `${target} ${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+  }
 });

@@ -29,7 +29,7 @@ export function PasswordStrength({ password }: { password: string }) {
       <div className="h-1.5 overflow-hidden rounded-full bg-panel-2">
         <div className={`h-full rounded-full transition-all ${color}`} style={{ width }} />
       </div>
-      <p className="text-[11px] text-mute">
+      <p className="text-xs text-mute">
         {t("Força:")} <span className="font-medium text-mist">{label}</span>
         {password.length < 12 ? ` · ${t("mínimo 12, letras e números")}` : null}
       </p>

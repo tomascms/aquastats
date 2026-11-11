@@ -467,7 +467,7 @@ export function RaceResultSheet({
         </div>
       </div>
 
-      <p className="text-[11px] text-mute">
+      <p className="text-xs text-mute">
         {t("Piscina de {course}", { course: `${pool} m` })}
         {entry.distanceM > pool ? ` · ${t("viragem a cada {pool} m", { pool })}` : ` · ${t("sem viragem")}`}.{" "}
         {detailed
@@ -478,7 +478,7 @@ export function RaceResultSheet({
       {readOnly ? null : (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-panel-2 px-3 py-2">
           <div className="flex min-w-48 flex-1 items-center gap-2">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-mute">{t("Preenchido")}</span>
+            <span className="text-xs font-semibold uppercase tracking-wide text-mute">{t("Preenchido")}</span>
             <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-line">
               <span
                 className={`block h-full rounded-full ${completeness.filled === completeness.total ? "bg-good" : "bg-pool"}`}

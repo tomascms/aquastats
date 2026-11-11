@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { flushQueuedPredictions, healthAlerts, recordOrQueue, type LedgerItem, type Outcome } from "./ledger";
+import { MODELS } from "./production";
+import { MODELS as LIGHT_MODELS } from "./models";
+import { V1_VERSION } from "./v1";
+import { flushQueuedPredictions, healthAlerts, ledgerReport, persistentAlerts, promotionReport, recordOrQueue, type LedgerEntry, type LedgerItem, type Outcome } from "./ledger";
+import type { TimeLog } from "../types";
 
 const item: LedgerItem = {
   athleteId: "a",
@@ -74,6 +78,18 @@ describe("ledger offline queue", () => {
     assert.equal(storage.getItem("aq_ledger_queue"), null);
   });
 
+  it("sends a queued batch under the version that made it, not the current one", async () => {
+    offline();
+    await recordOrQueue("estado", "challenger", [item]);
+    const queued = JSON.parse(storage.getItem("aq_ledger_queue")!);
+    assert.equal(queued[0].modelVersion, LIGHT_MODELS.estado.version);
+    queued[0].modelVersion = "0.9.0"; // as if the app updated while the batch waited
+    storage.setItem("aq_ledger_queue", JSON.stringify(queued));
+    online();
+    assert.equal(await flushQueuedPredictions(), 1);
+    assert.match(calls[0], /"modelVersion":"0\.9\.0"/);
+  });
+
   it("keeps a batch queued while the network is still down", async () => {
     offline();
     await recordOrQueue("atual", "champion", [item]);
@@ -89,7 +105,7 @@ describe("health alerts (what would justify reverting the shown model)", () => {
     for (let w = 0; w < weeks; w += 1) {
       for (let i = 0; i < perWeek; i += 1) {
         const { errorPct, inside } = at(w, i);
-        out.push({ id: `${w}-${i}`, athleteId: "a", model: "estado", date: week(w, i), repKey: `${w}-${i}`, meanS: 30, loS: 29, hiS: 31, sdS: 0.8, actualS: 30, errorPct, inside, crpsPct: null, logId: `${w}-${i}` });
+        out.push({ id: `${w}-${i}`, athleteId: "a", model: "estado", modelKey: "estado@1.0.1", date: week(w, i), repKey: `${w}-${i}`, meanS: 30, loS: 29, hiS: 31, sdS: 0.8, actualS: 30, errorPct, inside, crpsPct: null, logId: `${w}-${i}` });
       }
     }
     return out;
@@ -116,4 +132,66 @@ describe("health alerts (what would justify reverting the shown model)", () => {
     const alerts = healthAlerts(make(12, 20, (w, i) => (w >= 8 ? { errorPct: (i % 2 ? 1 : -1) * 2.2, inside: i % 5 !== 0 } : healthy(w, i))), 0.8);
     assert.ok(alerts.some((alert) => alert.kind === "drift"));
   });
+  it("an alert needs two windows in a row", () => {
+    // make() gives every rep its own workout: 80 sessions per 4-week window, well above HEALTH.minSessions.
+    const biasOnlyLastWeek = make(12, 20, (w, i) => (w === 11 ? { errorPct: 6, inside: true } : healthy(w, i)));
+    const biasLastTwoWeeks = make(12, 20, (w, i) => (w >= 10 ? { errorPct: 6, inside: true } : healthy(w, i)));
+    assert.ok(healthAlerts(biasOnlyLastWeek, 0.8).some((alert) => alert.kind === "bias"), "one window alone would alert");
+    assert.deepEqual(persistentAlerts(biasOnlyLastWeek, 0.8), []);
+    assert.equal(persistentAlerts(biasLastTwoWeeks, 0.8)[0].kind, "bias");
+  });
+
+  it("bias significance counts sessions, not reps", () => {
+    // 60 reps in 2 workouts, both slow but by very different amounts: 2 sessions are no evidence.
+    const reps: Outcome[] = Array.from({ length: 60 }, (_, i) => {
+      const workout = i < 30 ? "w1" : "w2";
+      const errorPct = (i < 30 ? 4 : 0.5) + (i % 3) * 0.1;
+      return { id: `${i}`, athleteId: "a", model: "estado", modelKey: "estado@1.0.1", date: week(0, i), repKey: `${workout}|b|a|${i}`, meanS: 30, loS: 29, hiS: 31, sdS: 0.8, actualS: 30, errorPct, inside: true, crpsPct: null, logId: `${i}` };
+    });
+    assert.ok(!healthAlerts(reps, 0.8).some((alert) => alert.kind === "bias"));
+  });
+
+  const sessions = (count: number, errorOf: (session: number) => number) =>
+    Array.from({ length: 60 }, (_, i): Outcome => {
+      const session = i % count;
+      return { id: `${i}`, athleteId: "a", model: "estado", modelKey: "estado@1.0.1", date: week(0, i), repKey: `w${session}|b|a|${i}`, meanS: 30, loS: 29, hiS: 31, sdS: 0.8, actualS: 30, errorPct: errorOf(session), inside: true, crpsPct: null, logId: `${i}` };
+    });
+  const biasOf = (list: Outcome[]) => healthAlerts(list, 0.8).find((alert) => alert.kind === "bias");
+
+  it("one or two sessions, however consistent, never make a bias alert", () => {
+    assert.equal(biasOf(sessions(1, () => 2)), undefined);
+    assert.equal(biasOf(sessions(2, () => 2)), undefined);
+  });
+
+  it("flags a bias that holds over enough sessions, counting sessions", () => {
+    const alert = biasOf(sessions(10, (session) => 2 + (session % 3) * 0.1));
+    assert.ok(alert && alert.kind === "bias");
+    assert.equal(alert.n, 10);
+  });
+});
+
+describe("ledger report by model@version", () => {
+  const logs: TimeLog[] = Array.from({ length: 5 }, (_, i) => ({ id: `l${i}`, workoutId: "w", blockId: "b", athleteId: "a", repNumber: i + 1, mm: 0, ss: 30, cc: 0, splits: [], stroke: "", pending: false, recordedAt: "" }));
+  const entries = (model: string, modelVersion: string): LedgerEntry[] =>
+    logs.map((log, i) => ({ ...item, id: `${model}${modelVersion}${i}`, workoutId: "w", blockId: "b", repNumber: log.repNumber, model, modelVersion, role: "challenger", horizon: "day", predictedAt: "" }));
+
+  it("keeps model versions apart", () => {
+    const r = ledgerReport([...entries("estado", "1.0.1"), ...entries("estado", "2.0")], logs);
+    assert.deepEqual(r.map((x) => x.modelKey).sort(), ["estado@1.0.1", "estado@2.0"]);
+    assert.ok(r.every((x) => x.record.n === 5 && x.nominal === 0.8));
+  });
+
+  it("promotion pairs only the same version", () => {
+    const outcome = (modelKey: string, k: number): Outcome => ({ id: `${modelKey}${k}`, athleteId: "a", model: modelKey.split("@")[0], modelKey, date: "2026-01-05", repKey: `k${k}`, meanS: 30, loS: 29, hiS: 31, sdS: 0.5, actualS: 30, errorPct: 1, inside: true, crpsPct: null, logId: `l${k}` });
+    const champion = `${MODELS.atual.id}@${MODELS.atual.version}`;
+    const outcomes = Array.from({ length: 10 }, (_, k) => [outcome(champion, k), outcome("estado@2.0", k)]).flat();
+    assert.equal(promotionReport(outcomes, "atual", "estado").paired, 0);
+    outcomes.push(outcome(`estado@${MODELS.estado.version}`, 0));
+    assert.equal(promotionReport(outcomes, "atual", "estado").paired, 1);
+  });
+});
+
+it("models.ts keeps the frozen v1 version (it can't import v1.ts without loading the model)", () => {
+  assert.equal(LIGHT_MODELS.estado.version, V1_VERSION);
+  assert.equal(MODELS, LIGHT_MODELS);
 });

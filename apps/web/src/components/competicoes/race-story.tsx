@@ -23,7 +23,7 @@ const seconds = (result?: MeetResult) => (result && (result.mm || result.ss || r
 /** One card per swum event: the result in a sentence, how the athlete came in, training vs race, splits, and against the best. */
 export function RaceStories({ meet, athlete, entries, results }: { meet: Competition; athlete: Athlete; entries: MeetEntry[]; results: MeetResult[] }) {
   const t = useT();
-  const { workouts, timeLogs, competitions, meetEntries, meetResults, raceSessions } = useAppState();
+  const { workouts, timeLogs, competitions, meetEntries, meetResults, raceSessions, attendance } = useAppState();
 
   const stories = useMemo(() => {
     const swum = entries.map((entry) => ({ entry, result: results.find((item) => item.entryId === entry.id) })).filter((item) => seconds(item.result) != null);
@@ -41,7 +41,7 @@ export function RaceStories({ meet, athlete, entries, results }: { meet: Competi
       const timeS = seconds(result)!;
       const event = formatEvent(entry.distanceM, entry.stroke);
       const pb = bestBefore(records, entry.stroke, entry.distanceM, meet.course, date, entry.id);
-      const here = leadIn(date, athlete.id, workouts, wellness);
+      const here = leadIn(date, athlete.id, workouts, wellness, attendance);
       const best =
         records
           .filter((record) => record.stroke === entry.stroke && record.distanceM === entry.distanceM && record.course === meet.course && record.entryId !== entry.id && record.timeS > 0 && record.date)
@@ -55,10 +55,10 @@ export function RaceStories({ meet, athlete, entries, results }: { meet: Competi
         pace: paceCheck(reps, date, entry.stroke, meet.course, entry.distanceM, timeS),
         splits: readSplits(laps50(result!.splits, entry.distanceM, timeS), pb, entry.distanceM),
         lapsOnly: laps50(result!.splits, entry.distanceM, timeS),
-        best: best && best.timeS < timeS ? { record: best, diffs: vsBest(here, leadIn(best.date, athlete.id, workouts, wellness)) } : null,
+        best: best && best.timeS < timeS ? { record: best, diffs: vsBest(here, leadIn(best.date, athlete.id, workouts, wellness, attendance)) } : null,
       };
     });
-  }, [meet, athlete, entries, results, workouts, timeLogs, competitions, meetEntries, meetResults, raceSessions]);
+  }, [meet, athlete, entries, results, workouts, timeLogs, competitions, meetEntries, meetResults, raceSessions, attendance]);
 
   if (!stories.length) return null;
   return (

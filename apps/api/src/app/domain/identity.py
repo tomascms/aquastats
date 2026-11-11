@@ -12,6 +12,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from ..core.client import stored_ip
 from ..core.config import get_settings
 from ..core.sessions import issue_refresh, set_auth_cookies, sign_access
+from .athlete_transfer import left_behind_by
 from .models import (
     Athlete,
     AttendanceSession,
@@ -193,37 +194,35 @@ def _copy_profile_to_athlete(session: Session, user: User, athlete: Athlete) -> 
     athlete.extra = extra
 
 
-def join_team(session: Session, user: User, code: str, request: Request) -> str:
+def check_can_join(session: Session, user: User, code: str) -> tuple[Team, TeamMember | None]:
+    """Every refusal of join_team, with no write: called before anything that sends an email (a guardian request
+    sent for a join that then fails would point at a request the rollback removed)."""
     team = team_by_join_code(session, code)
     if user.role == "coach":
         raise HTTPException(status_code=409, detail="Uma conta de treinador não pode entrar como atleta.")
     member = session.scalar(select(TeamMember).where(TeamMember.user_id == user.id))
-    if member:
-        if member.team_id == team.id:
-            return "/swimmer"
+    if member and member.team_id != team.id:
         raise HTTPException(status_code=409, detail="Esta conta já está noutra equipa. Sai da equipa actual primeiro.")
+    if not member and user.role not in ("pending", "swimmer"):
+        raise HTTPException(status_code=409, detail="Esta conta não pode entrar como atleta.")
+    return team, member
+
+
+def join_team(session: Session, user: User, code: str, request: Request) -> str:
+    team, member = check_can_join(session, user, code)
+    if member:
+        return "/swimmer"
     stamp = now()
     if user.role == "pending":
         user.role = "swimmer"
         user.updated_at = stamp
-    elif user.role != "swimmer":
-        raise HTTPException(status_code=409, detail="Esta conta não pode entrar como atleta.")
     profile = session.get(Profile, user.id)
     name = (profile.full_name if profile else None) or (user.email or "Atleta")
     athlete = session.scalar(
         select(Athlete).where(Athlete.user_id == user.id, Athlete.team_id == team.id, Athlete.deleted_at.is_(None))
     )
     if not athlete:
-        alumni = next(
-            (
-                row
-                for row in session.scalars(
-                    select(Athlete).where(Athlete.team_id == team.id, Athlete.deleted_at.is_not(None))
-                ).all()
-                if (row.extra or {}).get("formerUserId") == str(user.id)
-            ),
-            None,
-        )
+        alumni = session.scalars(left_behind_by(user.id).where(Athlete.team_id == team.id)).first()
         if alumni:
             alumni.user_id = user.id
             alumni.deleted_at = None
@@ -385,9 +384,8 @@ def delete_user_account(session: Session, user: User, request: Request) -> None:
 
     for athlete in session.scalars(select(Athlete).where(Athlete.user_id == user.id)).all():
         _purge_athlete(session, athlete.team_id, athlete)
-    for athlete in session.scalars(select(Athlete).where(Athlete.deleted_at.is_not(None))).all():
-        if (athlete.extra or {}).get("formerUserId") == str(user.id):
-            _purge_athlete(session, athlete.team_id, athlete)
+    for athlete in session.scalars(left_behind_by(user.id)).all():
+        _purge_athlete(session, athlete.team_id, athlete)
 
     _hand_over(session, user.id)
     for model in (TeamMember, RefreshToken, PasswordResetToken, EmailVerificationToken, IdempotencyKey, OAuthAccount, AuditLog):

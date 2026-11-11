@@ -92,7 +92,7 @@ def test_a_future_device_clock_is_capped_at_server_time(setup, admin_engine):
 
 def test_two_tabs_recording_the_same_predictions_never_fail(setup, admin_engine, api_engine, client_for):
     team, _, cell = setup
-    body = {"model": "estado", "modelVersion": "1.0", "role": "champion", "horizon": "day",
+    body = {"model": "estado", "modelVersion": "1.0.1", "role": "champion", "horizon": "day",
             "items": [{"athleteId": cell["athleteId"], "workoutId": cell["workoutId"], "blockId": "p1", "repNumber": 1,
                        "targetDate": datetime.now(timezone.utc).date().isoformat(), "meanS": 30.0}]}
     results, barrier = [], threading.Barrier(6)

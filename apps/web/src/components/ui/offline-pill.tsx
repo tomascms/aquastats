@@ -23,7 +23,7 @@ export function OfflinePill({ compact = false }: { compact?: boolean }) {
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 self-start rounded-full py-1 text-[11px] font-semibold ${
+      className={`inline-flex items-center gap-1.5 self-start rounded-full py-1 text-xs font-semibold ${
         quiet ? "px-1.5" : "px-2.5"
       } ${online ? "bg-good-soft text-good" : "bg-[#fdecea] text-coral"}`}
       title={pending > 0 ? t("{count} tempos por sincronizar", { count: pending }) : quiet ? label : undefined}

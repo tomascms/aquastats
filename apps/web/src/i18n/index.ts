@@ -72,6 +72,11 @@ export function translateDynamic(locale: Locale, text: string, vars?: MessageVar
  * The browser sets it from LocaleProvider before any child renders. Store data only loads in the
  * browser, so data-driven labels never render during SSR; static text in components uses useT(),
  * which reads React context and is therefore request-safe on the server.
+ *
+ * RULE: never call tx(), localizedMap/localizedList reads or anything that uses them in code that runs on
+ * the server (server components, metadata, SSR of a client component's first render with data). On the
+ * Worker, concurrent requests share this module: the value can be the neighbouring request's locale.
+ * Server code must take the locale from the request (cookie / Accept-Language) and pass it explicitly.
  */
 let activeLocale: Locale = DEFAULT_LOCALE;
 

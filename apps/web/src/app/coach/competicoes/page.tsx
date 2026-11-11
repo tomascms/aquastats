@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { MeetFilesDrop } from "@/components/competicoes/meet-files-drop";
 import { ConfirmButton } from "@/components/ui/confirm-button";
+import { HistoryStatus } from "@/components/ui/history-status";
 import { COURSE_LABEL, formatDateRange } from "@/lib/labels";
 import { intlLocale } from "@/i18n";
 import { todayIso } from "@/lib/dates";
@@ -28,7 +29,7 @@ export default function CompeticoesPage() {
 
       {/* Past meets arrive with the older history: no "nothing here" before it does. */}
       {competitions.length === 0 && !historyLoaded ? (
-        <p className="text-sm text-mute" role="status">{t("A carregar…")}</p>
+        <p className="text-sm text-mute" role="status"><HistoryStatus empty="" /></p>
       ) : competitions.length === 0 ? (
         <section className="rounded-2xl border border-dashed border-line-strong bg-panel px-6 py-12 text-center">
           <p className="font-display text-2xl font-bold">{t("Ainda não há competições")}</p>

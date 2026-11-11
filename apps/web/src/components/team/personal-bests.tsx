@@ -8,6 +8,7 @@ import { STROKE_LABEL, formatDatePt } from "@/lib/labels";
 import { formatRaceClock } from "@/lib/race";
 import { finaPoints, personalBests, raceRecords, type RaceRecord } from "@/lib/rankings";
 import { useAppState } from "@/lib/store";
+import { HistoryStatus } from "@/components/ui/history-status";
 import type { Athlete, Competition, MeetEntry, MeetResult, PoolCourse, Stroke } from "@/lib/types";
 
 /** SwimRankings order: stroke by stroke, each distance with the 25 m and the 50 m pool side by side. */
@@ -27,7 +28,7 @@ const COURSES: PoolCourse[] = ["scm", "lcm"];
 export function PersonalBests({ athlete, role }: { athlete: Athlete; role: "coach" | "swimmer" }) {
   const t = useT();
   const router = useRouter();
-  const { competitions, meetEntries, meetResults, raceSessions, historyLoaded } = useAppState();
+  const { competitions, meetEntries, meetResults, raceSessions } = useAppState();
   const best = useMemo(
     () => personalBests(raceRecords(competitions, meetEntries, meetResults, raceSessions, athlete.id, athlete.seedRecords)),
     [athlete.id, athlete.seedRecords, competitions, meetEntries, meetResults, raceSessions],
@@ -47,7 +48,7 @@ export function PersonalBests({ athlete, role }: { athlete: Athlete; role: "coac
   }
 
   if (!best.length) {
-    return <p className="px-4 py-5 text-sm text-mute" role="status">{historyLoaded ? t("Ainda não há recordes pessoais.") : t("A carregar…")}</p>;
+    return <p className="px-4 py-5 text-sm text-mute" role="status"><HistoryStatus empty={t("Ainda não há recordes pessoais.")} /></p>;
   }
 
   return (
@@ -63,7 +64,7 @@ export function PersonalBests({ athlete, role }: { athlete: Athlete; role: "coac
       {detailFor ? (
         <RecordDetails key={detailFor.id} athlete={athlete} record={detailFor} role={role} onClose={() => setDetailFor(null)} />
       ) : null}
-      <p className="px-4 py-2 text-[11px] text-mute">
+      <p className="px-4 py-2 text-xs text-mute">
         {role === "coach"
           ? t("Carrega num tempo para ver ou juntar os detalhes da prova (reação, 15 m, subaquático, parciais…). SR = tempo vindo do SwimRankings.")
           : t("Carrega num tempo para ver os detalhes da prova, se o treinador já os tiver adicionado. SR = tempo vindo do SwimRankings.")}
@@ -100,7 +101,7 @@ export function PbGrid({
     <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={t("Recordes pessoais")}>
       <table className="w-full min-w-[560px] text-sm tabular">
         <thead>
-          <tr className="bg-panel-2 text-[11px] font-semibold uppercase tracking-wide text-mute">
+          <tr className="bg-panel-2 text-xs font-semibold uppercase tracking-wide text-mute">
             <th className="px-4 py-1.5 text-left">{t("Prova")}</th>
             {COURSES.map((course) => (
               <th key={course} colSpan={3} className="border-l border-line px-3 py-1.5 text-center">

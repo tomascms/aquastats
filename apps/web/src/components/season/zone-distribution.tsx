@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useT } from "@/i18n/provider";
 import { addDays, todayIso } from "@/lib/dates";
+import { GROUPS, GROUP_LABEL, type TrainingGroup } from "@/lib/groups";
 import { PHASE_BANDS } from "@/lib/indicators";
-import { BANDS, phaseOf, planContext, workoutBands, type Band, type PhaseKind } from "@/lib/season";
+import { BANDS, phaseOf, planContext, zoneShare, type PhaseKind } from "@/lib/season";
 import { useAppState } from "@/lib/store";
 
 /*
@@ -15,22 +16,15 @@ export function ZoneDistribution() {
   const t = useT();
   const { workouts, seasonPlans } = useAppState();
   const today = todayIso();
+  const [group, setGroup] = useState<"" | TrainingGroup>("");
 
-  const { share, total, phase } = useMemo(() => {
-    const from = addDays(today, -28);
-    const meters: Record<Band, number> = { easy: 0, aerobic: 0, threshold: 0, high: 0, race: 0 };
-    for (const workout of workouts) {
-      if (workout.date < from || workout.date > today) continue;
-      const { bands } = workoutBands(workout);
-      for (const band of Object.keys(meters) as Band[]) meters[band] += bands[band] ?? 0;
-    }
-    const total = Object.values(meters).reduce((a, b) => a + b, 0);
-    const share = Object.fromEntries((Object.keys(meters) as Band[]).map((band) => [band, total ? (meters[band] / total) * 100 : 0])) as Record<Band, number>;
+  const { share, total, mixed, phase } = useMemo(() => {
     const phase = (planContext(seasonPlans ?? [], today)?.macro?.type as PhaseKind | undefined) ?? null;
-    return { share, total, phase };
-  }, [workouts, seasonPlans, today]);
+    return { ...zoneShare(workouts, addDays(today, -27), today, group), phase };
+  }, [workouts, seasonPlans, today, group]);
 
-  const ranges = phase ? PHASE_BANDS[phase] : null;
+  // Speed and distance groups train differently: their sum is judged against no single phase range.
+  const ranges = phase && !mixed ? PHASE_BANDS[phase] : null;
 
   return (
     <section className="rounded-2xl border border-line bg-panel p-5" aria-labelledby="zonas-titulo">
@@ -38,9 +32,23 @@ export function ZoneDistribution() {
         {t("A distribuição de zonas está certa para a fase?")}
       </h2>
       <p className="mt-1 text-sm text-mute">
-        {t("Volume da equipa nas últimas 4 semanas, por zona.")}{" "}
+        {group ? t("Volume do grupo {group} nas últimas 4 semanas, por zona.", { group: GROUP_LABEL[group] }) : t("Volume da equipa nas últimas 4 semanas, por zona.")}{" "}
         {phase ? `${t("Fase do plano:")} ${t(phaseOf(phase).label)}.` : t("Sem fase no plano: só a distribuição.")}
       </p>
+      <div role="group" aria-label={t("Grupo")} className="mt-3 flex w-fit flex-wrap gap-1 rounded-xl border border-line bg-panel p-1">
+        {(["", ...GROUPS] as const).map((value) => (
+          <button
+            key={value || "all"}
+            type="button"
+            aria-pressed={group === value}
+            onClick={() => setGroup(value)}
+            className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors ${group === value ? "bg-mist text-white" : "text-mute hover:text-mist"}`}
+          >
+            {value ? GROUP_LABEL[value] : t("Equipa toda")}
+          </button>
+        ))}
+      </div>
+      {phase && mixed && total ? <p className="mt-2 text-sm text-mute">{t("Escolhe um grupo para comparar com a referência da fase.")}</p> : null}
       {total ? (
         <div className="mt-3 overflow-x-auto">
           <table className="w-full whitespace-nowrap text-xs tabular-nums sm:text-sm">

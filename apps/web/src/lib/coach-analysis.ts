@@ -1,12 +1,13 @@
 import type { MessageKey } from "@/i18n";
 import { compareRaces } from "./race-analysis";
-import { athleteVolumeM } from "./athlete-volume";
-import { workoutMeters } from "./rankings";
+import { addDays } from "./dates";
+import { athleteMetersBetween, daysBetween, swumShare, weeklyMeters } from "./load";
+import type { RaceRecord } from "./rankings";
 import { SCM_TO_LCM } from "./indicators";
 import { workoutBands } from "./season";
-import { median, TE_PRIOR, typicalError } from "./coach-verdict";
+import { median, repPosition, sd, TE_FLOOR, TE_PRIOR, typicalError } from "./coach-verdict";
 import type { TrainingRep } from "./training-context";
-import type { AttendanceSession, Intensity, PersonalRecord, PoolCourse, RaceSession, Stroke, WellnessEntry, Workout } from "./types";
+import type { AttendanceSession, Intensity, PoolCourse, RaceSession, Stroke, WellnessEntry, Workout } from "./types";
 
 /*
  * What a coach reads off a training sheet and a race, as plain rules (docs/natacao/logica-treinador.md §8).
@@ -22,7 +23,6 @@ export type Msg = { key: MessageKey; vars?: Record<string, string | number | Msg
 export type Expected = { targetS: number; noiseS: number; n: number; basis: "treino" | "prova" };
 
 const DAY = 86_400_000;
-const daysBetween = (later: string, earlier: string) => Math.round((Date.parse(later) - Date.parse(earlier)) / DAY);
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 const r1 = (x: number) => Math.round(x * 10) / 10;
 
@@ -80,22 +80,9 @@ export function expectedTimes(rows: TrainingRep[], bests: Map<string, number> = 
   return out;
 }
 
-/** Metres in the 7 days up to `date` vs the weekly mean of the 21 days before (% change), or null. */
-export function loadChangePct(workouts: Workout[], athleteId: string, date: string): number | null {
-  let now = 0;
-  let before = 0;
-  for (const w of workouts) {
-    if (!w.athleteIds.includes(athleteId)) continue;
-    const d = daysBetween(date, w.date);
-    if (d >= 0 && d < 7) now += workoutMeters(w);
-    else if (d >= 7 && d < 28) before += workoutMeters(w);
-  }
-  return before > 0 ? ((now - before / 3) / (before / 3)) * 100 : null;
-}
-
 /* ── Carga: how this athlete reacts to load, week by week ─────────────────────────────── */
 
-export type LoadWeek = { week: string; km: number; vsDuePct: number | null; rpe: number | null; sleep: number | null; recovery: number | null };
+export type LoadWeek = { week: string; km: number; vsDuePct: number | null; vsDue: "faster" | "same" | "slower" | null; rpe: number | null; sleep: number | null; recovery: number | null };
 
 const mondayOf = (date: string) => {
   const d = new Date(`${date}T00:00:00Z`);
@@ -110,9 +97,11 @@ export function loadWeeks(workouts: Workout[], wellness: WellnessEntry[], rows: 
   const out = new Map<string, LoadWeek & { diffs: number[]; rpes: number[]; sleeps: number[]; recs: number[] }>();
   for (let i = 0; i < weeks; i++) {
     const week = new Date(Date.parse(first) + i * 7 * DAY).toISOString().slice(0, 10);
-    out.set(week, { week, km: 0, vsDuePct: null, rpe: null, sleep: null, recovery: null, diffs: [], rpes: [], sleeps: [], recs: [] });
+    out.set(week, { week, km: 0, vsDuePct: null, vsDue: null, rpe: null, sleep: null, recovery: null, diffs: [], rpes: [], sleeps: [], recs: [] });
   }
-  for (const w of workouts) if (w.athleteIds.includes(athleteId) && w.date <= today) { const b = out.get(mondayOf(w.date)); if (b) b.km += athleteVolumeM(w, athleteId, attendance) / 1000; }
+  const starts = [...out.keys()];
+  const done = workouts.filter((w) => w.date <= today);
+  weeklyMeters(done, athleteId, attendance, starts).forEach((m, i) => { out.get(starts[i])!.km = m / 1000; });
   for (const row of rows) {
     const exp = expected.get(row.log.id);
     const b = out.get(mondayOf(row.date));
@@ -133,6 +122,8 @@ export function loadWeeks(workouts: Workout[], wellness: WellnessEntry[], rows: 
     ...b,
     km: r1(b.km),
     vsDuePct: diffs.length >= 3 ? r1(mean(diffs)) : null,
+    // Same noise rule as a rep: the mean of the week's deviations against its own standard error.
+    vsDue: diffs.length >= 3 ? repPosition(mean(diffs), 0, Math.max(sd(diffs) / Math.sqrt(diffs.length), TE_FLOOR * 100)) : null,
     rpe: avgOrNull(rpes),
     sleep: avgOrNull(sleeps),
     recovery: avgOrNull(recs),
@@ -192,6 +183,7 @@ export function analyzeRace(
   wellness: WellnessEntry[],
   rows: TrainingRep[],
   expected: Map<string, Expected>,
+  attendance: AttendanceSession[] = [],
 ): RaceAnalysis {
   const date = session.date;
 
@@ -209,15 +201,16 @@ export function analyzeRace(
 
   const mine = workouts.filter((w) => w.athleteIds.includes(session.athleteId) && w.date < date);
   const within = (from: number, to: number) => mine.filter((w) => { const d = daysBetween(date, w.date); return d >= from && d <= to; });
-  const metres = (ws: Workout[]) => ws.reduce((a, w) => a + workoutMeters(w), 0);
-  const speed = (ws: Workout[]) => ws.reduce((a, w) => { const b = workoutBands(w).bands; return a + SPEED_BANDS.reduce((x, k) => x + b[k], 0); }, 0);
+  const speed = (ws: Workout[]) => ws.reduce((a, w) => { const b = workoutBands(w).bands; return a + swumShare(w, session.athleteId, attendance) * SPEED_BANDS.reduce((x, k) => x + b[k], 0); }, 0);
   const last = within(1, 14);
   const block = within(15, 42);
   let taper: RaceAnalysis["taper"] = null;
-  if (metres(block) > 0) {
-    const reductionPct = Math.round((1 - metres(last) / 2 / (metres(block) / 4)) * 100);
-    const speedShareNow = metres(last) ? Math.round((speed(last) / metres(last)) * 100) : 0;
-    const speedShareBefore = Math.round((speed(block) / metres(block)) * 100);
+  const lastM = athleteMetersBetween(mine, session.athleteId, attendance, addDays(date, -14), addDays(date, -1));
+  const blockM = athleteMetersBetween(mine, session.athleteId, attendance, addDays(date, -42), addDays(date, -15));
+  if (blockM > 0) {
+    const reductionPct = Math.round((1 - lastM / 2 / (blockM / 4)) * 100);
+    const speedShareNow = lastM ? Math.round((speed(last) / lastM) * 100) : 0;
+    const speedShareBefore = Math.round((speed(block) / blockM) * 100);
     // A taper cuts metres, fast ones included: what matters is the *share* of fast work (logica-treinador R7).
     const lowSpeed = speedShareBefore > 0 && speedShareNow < speedShareBefore * 0.5;
     taper = { reductionPct, verdict: taperVerdict(reductionPct), speedShareNow, speedShareBefore, lowSpeed };
@@ -247,12 +240,11 @@ export function analyzeRace(
 export const bestsKey = (stroke: Stroke | "", distanceM: number, course: PoolCourse) => `${stroke}|${distanceM}|${course}`;
 
 /** Best race time (s) per stroke, distance and pool. */
-export function bestsByEvent(records: PersonalRecord[]): Map<string, number> {
+export function bestsByEvent(records: RaceRecord[]): Map<string, number> {
   const bests = new Map<string, number>();
   for (const r of records) {
-    const s = r.mm * 60 + r.ss + r.cc / 100;
     const key = bestsKey(r.stroke, r.distanceM, r.course);
-    if (s > 0 && s < (bests.get(key) ?? Infinity)) bests.set(key, s);
+    if (r.timeS > 0 && r.timeS < (bests.get(key) ?? Infinity)) bests.set(key, r.timeS);
   }
   return bests;
 }

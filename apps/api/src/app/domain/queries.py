@@ -5,7 +5,7 @@ from uuid import UUID
 
 import json
 
-from sqlalchemy import select, text
+from sqlalchemy import Text, cast, func, literal_column, or_, select, text
 from sqlalchemy.orm import Session
 
 from .goals import team_goals
@@ -73,7 +73,14 @@ def team_snapshot(session: Session, team_id: UUID, athlete_id: UUID | None = Non
         workout_filter.append(Workout.workout_date >= since)
     if before:
         workout_filter.append(Workout.workout_date < before)
-    workouts = session.execute(select(Workout.__table__).where(*workout_filter).order_by(Workout.workout_date.desc())).all()
+    if athlete_id:  # a swimmer: only their workouts or the ones they logged a time in (filter_swimmer_snapshot stays as the second barrier)
+        logged = select(TimeLog.workout_id).where(TimeLog.athlete_id == athlete_id)
+        workout_filter.append(or_(Workout.athlete_ids.any(athlete_id), Workout.id.in_(logged)))
+    # Only the columns workout_out reads: the rest of the row is never sent.
+    workouts = session.execute(
+        select(Workout.id, Workout.title, Workout.workout_date, Workout.shift, Workout.athlete_ids, Workout.blocks, Workout.extra)
+        .where(*workout_filter).order_by(Workout.workout_date.desc())
+    ).all()
     workout_ids = [row.id for row in workouts]
     time_logs_json, logged_workouts = "[]", []
     if workout_ids:
@@ -110,10 +117,18 @@ def team_snapshot(session: Session, team_id: UUID, athlete_id: UUID | None = Non
     plans = session.scalars(
         select(SeasonPlan).where(SeasonPlan.team_id == team_id, SeasonPlan.deleted_at.is_(None)).order_by(SeasonPlan.start_date.desc())
     ).all()
-    attendance = session.scalars(
-        select(AttendanceSession)
-        .where(AttendanceSession.team_id == team_id, AttendanceSession.deleted_at.is_(None))
-        .order_by(AttendanceSession.session_date.desc())
+    attendance_filter = [AttendanceSession.team_id == team_id, AttendanceSession.deleted_at.is_(None)]
+    marks = AttendanceSession.marks
+    if athlete_id:  # a swimmer: sessions and marks of their own, cut in SQL
+        marks = func.jsonb_path_query_array(
+            AttendanceSession.marks, literal_column("'$[*] ? (@.athleteId == $a)'::jsonpath"),
+            func.jsonb_build_object(literal_column("'a'"), cast(str(athlete_id), Text)),
+        )
+        attendance_filter.append(func.jsonb_array_length(marks) > 0)
+    attendance = session.execute(
+        select(AttendanceSession.id, AttendanceSession.workout_id, AttendanceSession.session_date,
+               AttendanceSession.group_name, marks.label("marks"), AttendanceSession.created_at)
+        .where(*attendance_filter).order_by(AttendanceSession.session_date.desc())
     ).all()
     return {
         "teamName": team.name if team else "Equipa",

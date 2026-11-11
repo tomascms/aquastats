@@ -9,11 +9,12 @@ import { vsUsual, type Usual } from "@/lib/coach-verdict";
 import { addDays, todayIso } from "@/lib/dates";
 import { evolution } from "@/lib/evolution";
 import { formatDatePt, formatEvent } from "@/lib/labels";
-import { athleteVolumeM } from "@/lib/athlete-volume";
+import { athleteMetersBetween } from "@/lib/load";
 import { finaPoints, raceRecords } from "@/lib/rankings";
 import { athleteSignals } from "@/lib/athlete-signals";
 import { SIGNAL_TEXT, UNCERTAINTY } from "@/components/team/signal-text";
 import { useAppState } from "@/lib/store";
+import { HistoryStatus } from "@/components/ui/history-status";
 import { annotateTrainingReps, isPlausibleRep } from "@/lib/training-context";
 import type { Athlete } from "@/lib/types";
 
@@ -36,7 +37,7 @@ const two = (x: number) => x.toFixed(2).replace(".", ",");
 export function AthleteProfile({ athlete }: { athlete: Athlete }) {
   const t = useT();
   const say = useSay();
-  const { workouts, attendance, timeLogs, competitions, meetEntries, meetResults, raceSessions, seasonPlans, historyLoaded } = useAppState();
+  const { workouts, attendance, timeLogs, competitions, meetEntries, meetResults, raceSessions, seasonPlans } = useAppState();
   const today = todayIso();
 
   const data = useMemo(() => {
@@ -60,7 +61,7 @@ export function AthleteProfile({ athlete }: { athlete: Athlete }) {
 
     // Load and tiredness: the last 7 days against each of the 4 weeks before, for this swimmer.
     const km = (fromDay: number, toDay: number) =>
-      workouts.filter((w) => w.date > addDays(today, -fromDay) && w.date <= addDays(today, -toDay)).reduce((a, w) => a + athleteVolumeM(w, athlete.id, attendance ?? []), 0) / 1000;
+      athleteMetersBetween(workouts, athlete.id, attendance ?? [], addDays(today, 1 - fromDay), addDays(today, -toDay)) / 1000;
     const weekKm = km(7, 0);
     const pastWeeks = [1, 2, 3, 4].map((i) => km(7 * (i + 1), 7 * i)).filter((x) => x > 0);
     const well = athlete.wellness ?? [];
@@ -99,7 +100,7 @@ export function AthleteProfile({ athlete }: { athlete: Athlete }) {
       <p className="mt-1 text-sm text-mute">
         {t("Nível (melhor prova)")}:{" "}
         <span className="font-semibold text-mist">
-          {best ? `${formatEvent(best.distanceM, best.stroke)} ${best.course === "lcm" ? "PL" : "PC"} · ${raceClock(best.timeS)} · ${best.points} ${t("pontos World Aquatics")}` : historyLoaded ? "—" : t("A carregar…")}
+          {best ? `${formatEvent(best.distanceM, best.stroke)} ${best.course === "lcm" ? "PL" : "PC"} · ${raceClock(best.timeS)} · ${best.points} ${t("pontos World Aquatics")}` : <span role="status"><HistoryStatus empty="—" /></span>}
         </span>
       </p>
 
@@ -170,7 +171,7 @@ export function AthleteProfile({ athlete }: { athlete: Athlete }) {
               </Link>
             </>
           ) : (
-            <p className="mt-1 text-sm text-mute" role="status">{historyLoaded ? t("Ainda sem provas registadas.") : t("A carregar…")}</p>
+            <p className="mt-1 text-sm text-mute" role="status"><HistoryStatus empty={t("Ainda sem provas registadas.")} /></p>
           )}
         </article>
       </div>

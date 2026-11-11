@@ -24,6 +24,7 @@ import {
 import { formatRaceClock } from "@/lib/race";
 import { annotateTrainingReps } from "@/lib/training-context";
 import { useAppState } from "@/lib/store";
+import { HistoryStatus } from "@/components/ui/history-status";
 import type { Athlete, Gender, PoolCourse, RaceSession, Stroke, WellnessEntry } from "@/lib/types";
 import { useT } from "@/i18n/provider";
 
@@ -157,7 +158,6 @@ function PersonalBestTable({
   onOpenRecord: (id: string) => void;
 }) {
   const t = useT();
-  const { historyLoaded } = useAppState();
   const year = dob ? dob.slice(0, 4) : "";
   const scored = bests
     .map((record) => ({ record, points: finaPoints(record.timeS, record.course, record.stroke, record.distanceM, gender) || 0 }))
@@ -208,11 +208,11 @@ function PersonalBestTable({
         </dl>
       </div>
       {bests.length === 0 ? (
-        <p className="px-4 py-8 text-center text-mute" role="status">{historyLoaded ? t("Ainda sem tempos de prova para este atleta.") : t("A carregar…")}</p>
+        <p className="px-4 py-8 text-center text-mute" role="status"><HistoryStatus empty={t("Ainda sem tempos de prova para este atleta.")} /></p>
       ) : (
         <>
           <PbGrid bests={bests} gender={gender} onOpen={(record) => onOpenRecord(record.id)} onOpenEvent={onOpenEvent} titleFor={() => t("Abrir análise")} />
-          <p className="px-4 py-2 text-[11px] text-mute">{t("Carrega num tempo para abrir a análise dessa prova, ou na distância para ver todas as marcas.")}</p>
+          <p className="px-4 py-2 text-xs text-mute">{t("Carrega num tempo para abrir a análise dessa prova, ou na distância para ver todas as marcas.")}</p>
         </>
       )}
     </section>
@@ -250,7 +250,8 @@ function EventBoard({
     setChartCourse(lcm.length >= scm.length ? "lcm" : "scm");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stroke, distanceM]);
-  const chartRows = chartCourse === "lcm" ? lcm : scm;
+  // The chart is the whole history of that pool; "last/best 10" only shapes the lists.
+  const chartRows = eventRecords(all, stroke, distanceM, chartCourse);
   return (
     <div className="space-y-4">
       <button type="button" onClick={onBack} className="text-sm font-semibold text-pool hover:underline">
@@ -296,7 +297,7 @@ function EventBoard({
           </div>
         </div>
         <EvolutionChart records={chartRows} onSelect={onOpen} />
-        <p className="mt-2 px-1 text-[11px] text-mute">{t("Clica num ponto ou numa linha para abrir o detalhe.")}</p>
+        <p className="mt-2 px-1 text-xs text-mute">{t("Clica num ponto ou numa linha para abrir o detalhe.")}</p>
       </section>
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -337,7 +338,7 @@ function CourseList({
               >
                 <span className="min-w-0">
                   <span className="block font-display text-xl font-bold text-mist tabular">{formatRaceClock(record.timeS)}</span>
-                  <span className="block truncate text-[11px] text-mute">
+                  <span className="block truncate text-xs text-mute">
                     {formatDatePt(record.date)}
                   </span>
                 </span>

@@ -2,24 +2,38 @@
 
 import { useEffect, useState } from "react";
 import { api, formatApiError, type ApiError } from "@/lib/api";
+import { actions } from "@/lib/store";
 import { useT } from "@/i18n/provider";
 
-type Consent = "not_required" | "missing" | "pending" | "granted" | "withdrawn";
+export type Consent = "not_required" | "missing" | "pending" | "granted" | "withdrawn" | "health_missing";
 
-/** Right of access (JSON export) and, for athletes under 13, the guardian's consent. */
-export function MyDataSection() {
+/** The athlete's own consent (from 13). "granted" without healthConsent is a guardian's, under 13: not theirs to tick. */
+export function showsOwnHealthConsent(consent: Consent, healthConsent: boolean): boolean {
+  return consent === "health_missing" || (consent === "granted" && healthConsent);
+}
+
+/** Right of access (JSON export) and, for athletes, consent to health data: their own from 13, a guardian's below.
+ * `profileSaves`: bumped by the page after the profile is saved, so a birth date just entered is read again. */
+export function MyDataSection({ athlete = false, profileSaves = 0 }: { athlete?: boolean; profileSaves?: number }) {
   const t = useT();
   const [consent, setConsent] = useState<Consent>("not_required");
+  const [birthKnown, setBirthKnown] = useState(true);
+  const [ownConsentGiven, setOwnConsentGiven] = useState(false);
   const [guardian, setGuardian] = useState("");
+  const [confirmWithdraw, setConfirmWithdraw] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
-    void api<{ consent?: Consent }>("/api/v1/auth/me")
-      .then((me) => setConsent(me.consent || "not_required"))
+    void api<{ consent?: Consent; birthDate?: string | null; healthConsent?: boolean }>("/api/v1/auth/me")
+      .then((me) => {
+        setConsent(me.consent || "not_required");
+        setBirthKnown(Boolean(me.birthDate));
+        setOwnConsentGiven(Boolean(me.healthConsent));
+      })
       .catch(() => undefined);
-  }, []);
+  }, [profileSaves]);
 
   async function exportData() {
     setError("");
@@ -53,7 +67,29 @@ export function MyDataSection() {
     }
   }
 
-  const blocked = consent === "missing" || consent === "pending" || consent === "withdrawn";
+  async function setHealthConsent(grant: boolean) {
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      await api("/api/v1/auth/health-consent", { method: "PUT", body: JSON.stringify({ grant }) });
+      setConsent(grant ? "granted" : "health_missing");
+      setOwnConsentGiven(grant);
+      setConfirmWithdraw(false);
+      if (!grant) {
+        setMessage(t("Autorização retirada. Apagámos o sono, RPE, recuperação e frequência cardíaca guardados."));
+        void actions.refresh().catch(() => undefined); // the erased wellness and HR leave the screens too
+      }
+    } catch (err) {
+      setError(formatApiError(err as ApiError) || t("Não foi possível guardar a autorização."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const noBirth = athlete && consent === "missing" && !birthKnown;
+  const blocked = athlete && !noBirth && (consent === "missing" || consent === "pending" || consent === "withdrawn");
+  const ownConsent = athlete && showsOwnHealthConsent(consent, ownConsentGiven);
   return (
     <section className="card space-y-3 p-4">
       <div>
@@ -63,6 +99,43 @@ export function MyDataSection() {
       <button type="button" onClick={() => void exportData()} className="btn-ghost h-11 w-full">
         {t("Exportar os meus dados")}
       </button>
+      {noBirth ? (
+        <p className="rounded-lg border border-line bg-aqua-soft p-3 text-sm leading-5 text-mist" role="status">
+          {t("Indica a tua data de nascimento no perfil. Até lá, não guardamos sono, RPE, recuperação nem frequência cardíaca.")}
+        </p>
+      ) : null}
+      {ownConsent ? (
+        <div className="space-y-3 rounded-lg border border-line bg-aqua-soft p-3">
+          <label className="flex items-start gap-3 text-sm leading-5 text-mist" htmlFor="health-consent">
+            <input
+              id="health-consent"
+              type="checkbox"
+              checked={consent === "granted"}
+              disabled={busy}
+              onChange={(event) => (event.target.checked ? void setHealthConsent(true) : setConfirmWithdraw(true))}
+              className="mt-0.5 h-5 w-5 shrink-0"
+            />
+            <span>
+              {t("Autorizo o registo do meu sono, RPE, recuperação e frequência cardíaca, visíveis pelos treinadores da minha equipa. Posso retirar a qualquer momento: os dados são apagados.")}
+            </span>
+          </label>
+          {confirmWithdraw ? (
+            <div className="space-y-2" role="alert">
+              <p className="text-sm leading-5 text-mist">
+                {t("Retirar apaga já o sono, RPE, recuperação e frequência cardíaca guardados. Não dá para desfazer.")}
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" disabled={busy} onClick={() => setConfirmWithdraw(false)} className="btn-ghost h-11">
+                  {t("Cancelar")}
+                </button>
+                <button type="button" disabled={busy} onClick={() => void setHealthConsent(false)} className="btn-ghost h-11 text-coral">
+                  {t("Retirar e apagar")}
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
       {blocked ? (
         <form className="space-y-3 rounded-lg border border-line bg-aqua-soft p-3" onSubmit={(event) => void askGuardian(event)}>
           <p className="text-sm leading-5 text-mist" role="status">

@@ -3,6 +3,7 @@ import { annotateTrainingReps, isPlausibleRep, type TrainingRep } from "../train
 import { groupKey } from "../training-prediction";
 import type { Stroke, TimeLog, WellnessEntry, Workout } from "../types";
 import { createRng } from "./rng";
+import type { ForecastTerms } from "./state-model";
 
 /*
  * Chronological backtest ("predict each rep using only the past"), harness v2.
@@ -74,6 +75,8 @@ export type Prediction = {
   /** Predictive standard deviation in seconds (for CRPS and intervals at a common level). */
   sd?: number;
   confidence?: string;
+  /** State model only: log-time contributions that add up to the forecast (explanation, offline SHAP). */
+  terms?: ForecastTerms;
 };
 
 /** Training the coach entered for an athlete on one date (sessions never entered are simply absent). */
@@ -742,6 +745,8 @@ const samePrediction = (a: Prediction | undefined, b: Prediction | undefined) =>
  *   the cutoff rep (inclusive) are checked;
  * - lead: times after a cutoff origin change; if the plan is not known, so do the plan-derived
  *   fields of those reps and the entered load. Forecasts from origins up to the cutoff must not move.
+ * In every horizon, races after the cutoff date change time and some disappear (for rep and day,
+ * races on the cutoff date too).
  */
 export function checkCausality(predictor: Predictor, team: TeamData, horizon: Horizon = HORIZONS.day, cutoffs = 3, seed = 7): CausalityViolation[] {
   const dates = [...new Set([...team.rows.values()].flatMap((rows) => rows.map((row) => row.date)))].sort();
@@ -814,7 +819,20 @@ export function checkCausality(predictor: Predictor, team: TeamData, horizon: Ho
         ),
       });
     }
-    const after = predictor.predict({ ...team, rows, load, athletes }, horizon);
+    // Races after the cutoff change time, and some disappear; for rep and day the cutoff day itself
+    // is not known yet (same rule as the reps), for forecasts it is.
+    const raceAfter = (date: string) => (horizon.kind === "lead" ? dayNumber(date) > cutoffDay : dayNumber(date) >= cutoffDay);
+    const races =
+      team.races &&
+      new Map(
+        [...team.races].map(([athleteId, list]) => [
+          athleteId,
+          list
+            .filter((race) => !raceAfter(race.date) || rng.chance(0.8))
+            .map((race) => (raceAfter(race.date) ? { ...race, timeS: race.timeS * rng.uniform(0.93, 1.07) } : race)),
+        ]),
+      );
+    const after = predictor.predict({ ...team, rows, load, athletes, races }, horizon);
     for (const [athleteId, list] of team.rows) {
       const checked = keep.get(athleteId)!;
       for (const row of list) {

@@ -57,3 +57,12 @@ export function sinceLastSession(workouts: Workout[], timeLogs: TimeLog[], today
   const ids = new Set(workouts.filter((workout) => workout.date >= since && workout.date <= today).map((workout) => workout.id));
   return { since, times: timeLogs.filter((log) => ids.has(log.workoutId)).length };
 }
+
+/** One athlete's attendance over the last 4 weeks (same rule as the team total: late counts as present). */
+export function attendanceRate(attendance: AttendanceSession[], athleteId: string, today: string): { present: number; marked: number } {
+  const from = addDays(today, -27); // 28 days including today
+  const marks = attendance
+    .filter((session) => session.date >= from && session.date <= today)
+    .flatMap((session) => session.marks.filter((mark) => mark.athleteId === athleteId));
+  return { present: marks.filter((mark) => mark.status !== "absent").length, marked: marks.length };
+}

@@ -1,0 +1,62 @@
+"""Conjuntos de sementes v2 (espelham V2_SEED_SETS em apps/web/src/lib/ml/runs.ts) e recusa de sementes gastas."""
+import json
+from pathlib import Path
+
+SEED_SETS = {"tune": range(7001, 7006), "dev": range(7101, 7116), "confirm": range(8001, 8016)}
+# Desenvolvimento e confirmação fechados (2026-11-11): gastas por pertença, seja qual for o spec (nome, "7101-7114"…).
+SPENT = {*range(2001, 2016), *range(4001, 4016), *range(6201, 6216), *range(7101, 7116), *range(8001, 8016)}
+DEFAULT_RUNS = Path(__file__).resolve().parents[3] / "docs" / "ml" / "runs.jsonl"
+
+
+def _confirm_lines(runs_path: Path) -> list[dict]:
+    if not runs_path.exists():
+        return []
+    rows = (json.loads(x) for x in runs_path.read_text(encoding="utf-8").splitlines() if x.strip())
+    conf = set(SEED_SETS["confirm"])
+    # seedSet igual ao do exportador TS (export-synthetic.ts); a pertença por `seeds` é defesa em profundidade
+    return [r for r in rows if r.get("seedSet") == "v2confirm" or conf & set(r.get("seeds", []))]
+
+
+def _check_confirm(runs_path: Path) -> None:
+    """1 confirmação = 1 exportação TS (save `export-ml-*`, guardada pelo TS) + 1 avaliação Python (qualquer outra linha)."""
+    lines = _confirm_lines(runs_path)
+    if not any(str(r.get("save", "")).startswith("export-ml-") for r in lines):
+        raise ValueError("Confirmação sem exportação TS registada em runs.jsonl: os dados vêm dessa única exportação.")
+    if any(not str(r.get("save", "")).startswith("export-ml-") for r in lines):
+        raise ValueError("Sementes 8001-8015 são de uso único e a avaliação Python já foi usada (também se abortada).")
+
+
+def check_dev_once(experiment: str, seeds: list[int], runs_path: Path = DEFAULT_RUNS) -> None:
+    """Desenvolvimento 7101-7115: uma corrida por experiência (§4.3). Conta qualquer linha não-ensaio dessa experiência
+    em v2dev, também abortada; a exportação TS (`export-ml-*`) não conta."""
+    dev = set(SEED_SETS["dev"])
+    if not dev & set(seeds) or not runs_path.exists():
+        return
+    rows = (json.loads(x) for x in runs_path.read_text(encoding="utf-8").splitlines() if x.strip())
+    if any((r.get("seedSet") == "v2dev" or dev & set(r.get("seeds", []))) and r.get("experiment") == experiment
+           and not r.get("ensaio") and not str(r.get("save", "")).startswith("export-ml-") for r in rows):
+        raise ValueError(f"Sementes 7101-7115: uma corrida por experiência e {experiment} já correu (também se abortada).")
+
+
+def resolve(name: str, runs_path: Path = DEFAULT_RUNS) -> list[int]:
+    """Nome de conjunto, ou sementes explícitas ("4001" / "4001-4003"); recusa gastas e a confirmação já usada."""
+    if name in SEED_SETS:
+        seeds = list(SEED_SETS[name])
+    else:
+        try:
+            a, _, b = name.partition("-")
+            seeds = list(range(int(a), int(b or a) + 1))
+        except ValueError:
+            raise ValueError(f"Conjunto de sementes desconhecido: {name}") from None
+    if bad := sorted(set(seeds) & SPENT):
+        raise ValueError(f"Sementes gastas nunca decidem nada: {bad[:3]}...")
+    if set(seeds) & set(SEED_SETS["confirm"]):
+        _check_confirm(runs_path)
+    return seeds
+
+
+def seed_set_name(seeds: list[int], spec: str) -> str:
+    """Nome canónico para o registo: `confirm` se tocar 8001-8015; nome do conjunto se for igual; senão o spec."""
+    if set(seeds) & set(SEED_SETS["confirm"]):
+        return "confirm"
+    return next((n for n, r in SEED_SETS.items() if seeds == list(r)), spec)

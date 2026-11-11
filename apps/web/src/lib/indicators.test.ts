@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { cssPace, fadeIndex, levelOfPoints, pctOfBest, splitDifferential, swolf, distancePerStroke, strokeRate, trainingSignals, trend } from "./indicators";
+import { cssPace, fadeIndex, pctOfBest, splitDifferential, swolf, distancePerStroke, strokeRate, trainingSignals, trend } from "./indicators";
 import { generateDataset, SCENARIOS } from "./ml/synthetic";
 import { finaPoints } from "./rankings";
 import { annotateTrainingReps } from "./training-context";
@@ -23,11 +23,8 @@ describe("indicadores — fórmulas", () => {
     assert.equal(trend(100.5, [100], 1)!.real, false);
   });
 
-  it("pontos World Aquatics e níveis: o recorde vale 1000, elite ≥ 870", () => {
+  it("pontos World Aquatics: o recorde vale 1000", () => {
     assert.equal(finaPoints(46.4, "lcm", "free", 100, "M"), 1000);
-    assert.equal(levelOfPoints(1000), "Elite mundial");
-    assert.equal(levelOfPoints(finaPoints(53.5, "lcm", "free", 100, "M")), "Nacional absoluto");
-    assert.equal(levelOfPoints(120), "Iniciação");
   });
 });
 
@@ -46,12 +43,11 @@ describe("indicadores — coerência com o gerador 4.0", () => {
 });
 
 describe("indicadores — plano de prova", () => {
-  it("as frações de referência somam 1 e o plano termina no tempo-alvo", async () => {
-    const { referenceFractions, splitPlan, fractionsFromSplits } = await import("./indicators");
+  it("as frações de referência somam 1", async () => {
+    const { referenceFractions, fractionsFromSplits } = await import("./indicators");
     for (const d of [100, 200, 400, 800, 1500]) {
       const f = referenceFractions(d);
       assert.ok(Math.abs(f.reduce((a, b) => a + b, 0) - 1) < 1e-9, `${d}`);
-      assert.ok(Math.abs(splitPlan(60, f).at(-1)!.cumulativeS - 60) < 1e-9);
     }
     const f = fractionsFromSplits([{ atM: 50, mm: 0, ss: 25, cc: 0 }, { atM: 100, mm: 0, ss: 52, cc: 0 }], 100)!;
     assert.ok(Math.abs(f[0] - 25 / 52) < 1e-9);

@@ -1,0 +1,71 @@
+{
+  "generator": "5.0",
+  "seedSet": "realism",
+  "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "scenario": "multiano",
+  "athletes": 30,
+  "seasons": 4,
+  "checks": [
+    {
+      "id": "R1",
+      "pass": true,
+      "measured": "11: 6.00 [5.00–6.00] n=126; 12: 6.00 [4.00–6.00] n=2275; 13: 7.00 [5.00–7.00] n=2881; 14: 8.00 [5.00–8.00] n=2529; 15: 8.00 [5.00–8.00] n=2139; elite: 9.00 [6.00–10.00] n=8494"
+    },
+    {
+      "id": "R2",
+      "pass": true,
+      "measured": "11: 23.55 [13.60–24.05] n=126; 12: 23.63 [13.05–24.40] n=2275; 13: 28.50 [15.80–29.55] n=2881; 14: 33.20 [17.30–34.55] n=2529; 15: 37.60 [19.70–39.10] n=2139; elite: 49.65 [25.90–57.13] n=8494"
+    },
+    {
+      "id": "R3",
+      "pass": true,
+      "measured": "general: 80/0/20; specific: 61/0/39; competitive: 41/30/30; taper: 51/20/29"
+    },
+    {
+      "id": "R4",
+      "pass": true,
+      "measured": "A março em PL 20/20; A julho em PL 20/20; out–fev em PC 100.00 %; Natal 10,10,12,10,10,10,12,10,10,10,12,10,10,10,12,10,10,10,12,10 d; Páscoa 7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7 d; verão 30,30,30,30,30,30,30,30,30,30,30,30,30,30,30 d; pausas em falta 0"
+    },
+    {
+      "id": "R5",
+      "pass": true,
+      "measured": "jovens 1.93 % (n=1764); elite 1.71 % (n=1050)"
+    },
+    {
+      "id": "R6",
+      "pass": true,
+      "measured": "F 11–14 9.91/7.42/7.17/3.39 %; F ≥ 16 0.45 %; M patamar 20 anos; adultos elite 0.65 % (n=112)"
+    },
+    {
+      "id": "R7",
+      "pass": true,
+      "measured": "elite mesma competição 0.55 %; elite entre competições 0.92 %; jovens entre competições 1.24 %"
+    },
+    {
+      "id": "R8",
+      "pass": true,
+      "measured": "CV 1.08 % (n=176227 séries)"
+    },
+    {
+      "id": "R9",
+      "pass": true,
+      "measured": "viés -0.10 s (n=1615394); ≥ 200 m múltiplos de 0,1 s 58.73 % (n=92535)"
+    },
+    {
+      "id": "R10",
+      "pass": true,
+      "measured": "provas com fato antes de juvenis 0/18452; efeito 1.87 %"
+    },
+    {
+      "id": "R11",
+      "pass": true,
+      "measured": "8.00 reps/atleta-sessão (n=186358)"
+    }
+  ]
+}

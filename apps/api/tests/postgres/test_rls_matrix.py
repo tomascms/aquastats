@@ -233,3 +233,104 @@ def test_no_context_means_no_rows_and_no_writes(world, api_engine):
             api.execute(text(
                 "insert into season_plans (team_id, name, start_date, end_date, created_by) "
                 f"values ('{world.a.team}', 'sem contexto', current_date, current_date, '{world.a.coach}')"))
+
+
+def _rejected(api_engine, actor: dict, statement: str) -> str:
+    with api_engine.connect() as api:
+        with pytest.raises(Exception) as err, api.begin():
+            set_context(api, actor)
+            api.execute(text(statement))
+    return str(err.value)
+
+
+def test_swimmer_cannot_promote_themselves(world, api_engine):
+    # The restrictive UPDATE policy hides the row from a swimmer (0 rows); WITH CHECK would reject it otherwise.
+    statement = f"update team_members set status = 'coach' where user_id = '{world.a.swimmers[0]}'"
+    try:
+        changed = _coach_row_write(world, api_engine, "swimmer A1", statement)
+    except Exception as err:
+        assert "row-level security" in str(err)
+        changed = 0
+    assert changed == 0
+    assert _coach_row_write(world, api_engine, "coach A", statement) == 1  # control: the same statement works for the coach
+
+
+def test_coach_cannot_move_a_membership_to_another_team(world, api_engine):
+    actor = actors(world)["coach A"]
+    assert "row-level security" in _rejected(
+        api_engine, actor, f"update team_members set team_id = '{world.b.team}' where user_id = '{world.a.swimmers[0]}'")
+
+
+def test_swimmer_cannot_change_own_role(world, api_engine):
+    actor = actors(world)["swimmer A1"]
+    assert "permission denied" in _rejected(
+        api_engine, actor, f"update users set role = 'coach' where id = '{world.a.swimmers[0]}'")
+
+
+def _ledger_insert(world, admin_engine, team, athlete) -> str:
+    with admin_engine.connect() as conn:
+        workout = conn.execute(text("select id from workouts where team_id = :t limit 1"), {"t": str(team)}).scalar()
+    return ("insert into prediction_ledger (team_id, athlete_id, workout_id, block_id, rep_number, target_date, model, "
+            "model_version, role, mean_s) "
+            f"values ('{team}', '{athlete}', '{workout}', 'b-rls', 1, current_date, 'rls', '0', 'champion', 30)")
+
+
+def test_swimmer_cannot_write_predictions(world, admin_engine, api_engine):
+    actor = actors(world)["swimmer A1"]
+    assert "row-level security" in _rejected(
+        api_engine, actor, _ledger_insert(world, admin_engine, world.a.team, world.a.athletes[0]))
+
+
+def test_coach_cannot_write_predictions_for_another_team(world, admin_engine, api_engine):
+    actor = actors(world)["coach A"]
+    assert "row-level security" in _rejected(
+        api_engine, actor, _ledger_insert(world, admin_engine, world.b.team, world.b.athletes[0]))
+
+
+def test_fk_indexes_exist_and_duplicate_is_gone(admin_engine):
+    with admin_engine.connect() as conn:
+        names = {r[0] for r in conn.execute(text("select indexname from pg_indexes where schemaname = 'public'"))}
+    assert {"athletes_user_idx", "audit_logs_user_idx", "meet_entries_athlete_idx", "goals_athlete_idx"} <= names
+    assert "time_logs_workout_idx" not in names
+
+
+def _coach_row_write(world, api_engine, actor_name: str, statement: str) -> int:
+    with api_engine.connect() as api:
+        trans = api.begin()
+        try:
+            set_context(api, actors(world)[actor_name])
+            return api.execute(text(statement.format(coach=world.a.coach))).rowcount
+        finally:
+            trans.rollback()
+
+
+def test_swimmer_cannot_demote_or_remove_the_coach(world, api_engine):
+    demote = "update team_members set status = 'swimmer' where user_id = '{coach}'"
+    remove = "delete from team_members where user_id = '{coach}'"
+    for statement in (demote, remove):
+        try:
+            changed = _coach_row_write(world, api_engine, "swimmer A1", statement)
+        except Exception as err:  # rejected outright is as good as touching nothing
+            assert "row-level security" in str(err)
+            changed = 0
+        assert changed == 0
+    assert _coach_row_write(world, api_engine, "coach A", demote) == 1
+    assert _coach_row_write(world, api_engine, "coach A", remove) == 1
+
+
+def test_duplicate_index_is_kept_without_the_unique_key(admin_engine):
+    """018 drops time_logs_workout_idx only while the unique (workout_id, ...) index covers it."""
+    from pathlib import Path
+    migration = (Path(__file__).resolve().parents[2] / "db" / "migrations" / "018_privacy_rls.sql").read_text(encoding="utf-8")
+    with admin_engine.connect() as conn:
+        trans = conn.begin()
+        try:
+            unique = conn.execute(text(
+                "select conname from pg_constraint where conrelid = 'time_logs'::regclass and contype = 'u'")).scalar()
+            conn.execute(text(f"alter table time_logs drop constraint {unique}"))
+            conn.execute(text("create index time_logs_workout_idx on time_logs (workout_id)"))
+            conn.exec_driver_sql(migration)
+            kept = conn.execute(text("select count(*) from pg_indexes where indexname = 'time_logs_workout_idx'")).scalar()
+        finally:
+            trans.rollback()
+    assert kept == 1

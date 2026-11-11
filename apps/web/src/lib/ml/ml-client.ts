@@ -3,8 +3,9 @@
 import type { MlJob, MlJobResult } from "./ml-jobs";
 
 /*
- * Sends model jobs to a Web Worker (ml.worker.ts), one at a time, so the timing matrix never waits for the
- * model. Without workers (very old browsers) the job runs after the page is idle, loaded on demand.
+ * Sends model jobs to a Web Worker (ml.worker.ts, prebuilt by `npm run build:worker` into public/ml.worker.js), one at
+ * a time, so the timing matrix never waits for the model. Without workers (very old browsers) the job runs after the
+ * page is idle, loaded on demand, and warns "[ml] inline" (the E2E fails on it).
  */
 
 type Pending = { resolve: (result: MlJobResult) => void; reject: (error: Error) => void };
@@ -18,7 +19,7 @@ const pending = new Map<number, Pending>();
 function startWorker(): Worker | null {
   if (typeof window === "undefined" || typeof Worker === "undefined") return null;
   try {
-    const created = new Worker(new URL("./ml.worker.ts", import.meta.url), { type: "module" });
+    const created = new Worker("/ml.worker.js", { type: "module" });
     created.onmessage = (event: MessageEvent<{ id: number; result?: MlJobResult; error?: string }>) => {
       const waiting = pending.get(event.data.id);
       pending.delete(event.data.id);
@@ -40,6 +41,7 @@ function startWorker(): Worker | null {
 }
 
 async function runInline(job: MlJob): Promise<MlJobResult> {
+  console.warn("[ml] inline");
   await new Promise<void>((resolve) =>
     "requestIdleCallback" in window ? window.requestIdleCallback(() => resolve(), { timeout: 3000 }) : setTimeout(resolve, 0),
   );

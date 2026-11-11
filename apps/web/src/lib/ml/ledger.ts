@@ -4,7 +4,8 @@ import { hasClockTime } from "../swim-time";
 import type { TrainingRep } from "../training-context";
 import type { TimeLog } from "../types";
 import { bootstrapMean, gaussianCrps } from "./backtest";
-import { MODELS, type AppPrediction, type ModelId } from "./production";
+import { MODELS, type ModelId } from "./models";
+import type { AppPrediction } from "./production";
 
 /*
  * The prediction ledger, client side: record before the outcome exists, read back, reconcile with
@@ -61,12 +62,18 @@ export function ledgerItems(predictions: Map<string, AppPrediction>, planned: Tr
   return items;
 }
 
-export async function recordPredictions(model: ModelId, role: LedgerEntry["role"], items: LedgerItem[]): Promise<number> {
+/** `modelVersion`: the version that made the predictions (a batch queued offline keeps its own across an update). */
+export async function recordPredictions(
+  model: ModelId,
+  role: LedgerEntry["role"],
+  items: LedgerItem[],
+  modelVersion: string = MODELS[model].version,
+): Promise<number> {
   let recorded = 0;
   for (let i = 0; i < items.length; i += BATCH) {
     const out = await api<{ recorded: number }>("/api/v1/predictions", {
       method: "POST",
-      body: JSON.stringify({ model: MODELS[model].id, modelVersion: MODELS[model].version, role, horizon: "day", items: items.slice(i, i + BATCH) }),
+      body: JSON.stringify({ model: MODELS[model].id, modelVersion, role, horizon: "day", items: items.slice(i, i + BATCH) }),
     });
     recorded += out.recorded;
   }
@@ -79,7 +86,8 @@ const QUEUE_KEY = "aq_ledger_queue";
 /** Older than this, a queued prediction is dropped: by then its rep has almost surely been swum. */
 const QUEUE_MAX_AGE_MS = 3 * 86_400_000;
 
-type QueuedBatch = { model: ModelId; role: LedgerEntry["role"]; items: LedgerItem[]; queuedAt: number };
+// modelVersion is optional only for batches queued before it was stored: those are sent under the current version.
+type QueuedBatch = { model: ModelId; modelVersion?: string; role: LedgerEntry["role"]; items: LedgerItem[]; queuedAt: number };
 
 function readQueue(): QueuedBatch[] {
   try {
@@ -117,7 +125,7 @@ export async function recordOrQueue(model: ModelId, role: LedgerEntry["role"], i
       if (!isNetworkError(error)) return; // the server answered: nothing to retry
     }
   }
-  writeQueue([...readQueue(), { model, role, items, queuedAt: Date.now() }]);
+  writeQueue([...readQueue(), { model, modelVersion: MODELS[model].version, role, items, queuedAt: Date.now() }]);
 }
 
 /** Sends what was queued while offline. Batches the server answered (even with refusals) leave the queue. */
@@ -128,7 +136,7 @@ export async function flushQueuedPredictions(): Promise<number> {
   let sent = 0;
   for (const batch of pending) {
     try {
-      sent += await recordPredictions(batch.model, batch.role, batch.items);
+      sent += await recordPredictions(batch.model, batch.role, batch.items, batch.modelVersion);
     } catch (error) {
       if (isNetworkError(error)) left.push(batch);
     }
@@ -148,6 +156,8 @@ export type Outcome = {
   id: string;
   athleteId: string;
   model: string;
+  /** model@version: versions of one model are judged apart. */
+  modelKey: string;
   date: string;
   repKey: string;
   meanS: number;
@@ -161,6 +171,8 @@ export type Outcome = {
   crpsPct: number | null;
   logId: string;
 };
+
+export const modelKeyOf = (model: string, version: string) => `${model}@${version}`;
 
 export const repKey = (workoutId: string, blockId: string, athleteId: string, repNumber: number) => `${workoutId}|${blockId}|${athleteId}|${repNumber}`;
 
@@ -190,6 +202,7 @@ export function reconcile(entries: LedgerEntry[], timeLogs: TimeLog[]): Outcome[
         id: entry.id,
         athleteId: entry.athleteId,
         model: entry.model,
+        modelKey: modelKeyOf(entry.model, entry.modelVersion),
         date: entry.targetDate,
         repKey: key,
         meanS: entry.meanS,
@@ -215,6 +228,7 @@ export function reconstructedOutcomes(predictions: Map<string, AppPrediction>, r
         id: row.log.id,
         athleteId: row.log.athleteId,
         model: prediction.model,
+        modelKey: modelKeyOf(MODELS[prediction.model].id, MODELS[prediction.model].version),
         date: row.date,
         repKey: repKey(row.workoutId, row.blockId, row.log.athleteId, row.log.repNumber),
         meanS: prediction.mean,
@@ -269,7 +283,7 @@ export type HealthAlert =
   | { kind: "drift"; recentPct: number; beforePct: number };
 
 /** Thresholds fixed before any real data (monitoring plan). */
-export const HEALTH = { minReps: 50, recentWeeks: 4, baselineWeeks: 8, coverageGap: 0.12, biasPct: 1, biasZ: 3, driftPp: 0.5 } as const;
+export const HEALTH = { minReps: 50, recentWeeks: 4, baselineWeeks: 8, coverageGap: 0.12, biasPct: 1, biasZ: 3, minSessions: 8, driftPp: 0.5 } as const;
 
 /**
  * What would justify reverting the shown model: over the last weeks with data, the interval misses
@@ -288,10 +302,18 @@ export function healthAlerts(outcomes: Outcome[], nominal: number): HealthAlert[
     const coverage = intervals.filter((item) => item.inside).length / intervals.length;
     if (Math.abs(coverage - nominal) > HEALTH.coverageGap) alerts.push({ kind: "coverage", coverage, nominal, n: intervals.length });
   }
-  const errors = recent.map((item) => item.errorPct);
-  const bias = mean(errors);
-  const sd = Math.sqrt(errors.reduce((sum, value) => sum + (value - bias) ** 2, 0) / Math.max(1, errors.length - 1));
-  if (Math.abs(bias) > HEALTH.biasPct && Math.abs(bias) / (sd / Math.sqrt(errors.length)) > HEALTH.biasZ) alerts.push({ kind: "bias", biasPct: bias, n: errors.length });
+  // Reps of one workout share its conditions: the z counts sessions (mean error per workout), not reps,
+  // and says nothing below HEALTH.minSessions. Identical session means (sd 0) count as an infinite z.
+  const bySession = new Map<string, number[]>();
+  for (const item of recent) {
+    const session = item.repKey.split("|")[0];
+    bySession.set(session, [...(bySession.get(session) ?? []), item.errorPct]);
+  }
+  const sessions = [...bySession.values()].map((list) => mean(list));
+  const bias = mean(sessions);
+  const sd = Math.sqrt(sessions.reduce((sum, value) => sum + (value - bias) ** 2, 0) / Math.max(1, sessions.length - 1));
+  const z = Math.abs(bias) / (Math.max(sd, Number.EPSILON) / Math.sqrt(sessions.length));
+  if (sessions.length >= HEALTH.minSessions && Math.abs(bias) > HEALTH.biasPct && z > HEALTH.biasZ) alerts.push({ kind: "bias", biasPct: bias, n: sessions.length });
   const before = outcomes.filter((item) => baselineWeeks.has(weekStartMonday(item.date)));
   if (before.length >= HEALTH.minReps) {
     const recentPct = mean(recent.map((item) => Math.abs(item.errorPct)));
@@ -299,6 +321,25 @@ export function healthAlerts(outcomes: Outcome[], nominal: number): HealthAlert[
     if (recentPct - beforePct > HEALTH.driftPp) alerts.push({ kind: "drift", recentPct, beforePct });
   }
   return alerts;
+}
+
+/** Only the alerts that also held a week earlier: one bad week alone does not justify reverting. */
+export function persistentAlerts(outcomes: Outcome[], nominal: number): HealthAlert[] {
+  const lastWeek = outcomes.reduce((last, item) => (weekStartMonday(item.date) > last ? weekStartMonday(item.date) : last), "");
+  const before = new Set(healthAlerts(outcomes.filter((item) => weekStartMonday(item.date) !== lastWeek), nominal).map((alert) => alert.kind));
+  return healthAlerts(outcomes, nominal).filter((alert) => before.has(alert.kind));
+}
+
+/** The weekly monitoring report (scripts/ml-ledger-report.ts): one row per model@version. */
+export function ledgerReport(entries: LedgerEntry[], timeLogs: TimeLog[]): { modelKey: string; nominal: number | null; record: TrackRecord; alerts: HealthAlert[] }[] {
+  const nominals = new Map<string, number>();
+  for (const entry of entries) if (entry.nominal != null) nominals.set(modelKeyOf(entry.model, entry.modelVersion), entry.nominal);
+  const byKey = new Map<string, Outcome[]>();
+  for (const item of reconcile(entries, timeLogs)) byKey.set(item.modelKey, [...(byKey.get(item.modelKey) ?? []), item]);
+  return [...byKey.entries()].map(([modelKey, outcomes]) => {
+    const nominal = nominals.get(modelKey) ?? null;
+    return { modelKey, nominal, record: trackRecord(outcomes), alerts: nominal == null ? [] : persistentAlerts(outcomes, nominal) };
+  });
 }
 
 /* ---------- Champion / challenger on real data ---------- */
@@ -323,8 +364,9 @@ export const PROMOTION_MIN_WEEKS = 6;
  * worse, and coverage no further from its nominal level.
  */
 export function promotionReport(outcomes: Outcome[], champion: ModelId, challenger: ModelId): Promotion {
-  const a = new Map(outcomes.filter((item) => item.model === MODELS[champion].id).map((item) => [item.repKey, item]));
-  const pairs = outcomes.filter((item) => item.model === MODELS[challenger].id && a.has(item.repKey)).map((item) => ({ a: a.get(item.repKey)!, b: item }));
+  const keyOf = (id: ModelId) => modelKeyOf(MODELS[id].id, MODELS[id].version);
+  const a = new Map(outcomes.filter((item) => item.modelKey === keyOf(champion)).map((item) => [item.repKey, item]));
+  const pairs = outcomes.filter((item) => item.modelKey === keyOf(challenger) && a.has(item.repKey)).map((item) => ({ a: a.get(item.repKey)!, b: item }));
   const byWeek = new Map<string, number[]>();
   for (const pair of pairs) byWeek.set(weekStartMonday(pair.b.date), [...(byWeek.get(weekStartMonday(pair.b.date)) ?? []), Math.abs(pair.b.errorPct) - Math.abs(pair.a.errorPct)]);
   const weekly = [...byWeek.values()].map((list) => mean(list));

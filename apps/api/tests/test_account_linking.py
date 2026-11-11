@@ -63,3 +63,26 @@ class AccountLinkingTest(unittest.TestCase):
             )
         self.assertIsNone(squatter.password_hash)
         self.assertTrue(squatter.is_verified)
+
+
+def test_a_rejected_google_token_is_logged_by_type_only(caplog, monkeypatch):
+    """BE-15: a wrong client id must show in the logs, without the token or the email."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.core.config import get_settings
+    from app.core.db import get_auth_session
+    from app.routes import auth_routes
+
+    def reject(*_a):
+        raise ValueError("token-secreto aluno@exemplo.test")
+
+    monkeypatch.setattr(get_settings(), "google_client_id", "client-test")
+    monkeypatch.setattr(auth_routes, "verify_google_id_token", reject)
+    app = FastAPI()
+    app.include_router(auth_routes.router)
+    app.dependency_overrides[get_auth_session] = lambda: None
+    with caplog.at_level("WARNING", logger="aquastats.auth"):
+        response = TestClient(app).post("/api/v1/auth/google", json={"credential": "token-secreto"})
+    assert response.status_code == 401
+    assert "google id token rejected: ValueError" in caplog.text and "secreto" not in caplog.text

@@ -1,7 +1,8 @@
-import { loadChangePct, type Expected, type Msg } from "./coach-analysis";
+import type { Expected, Msg } from "./coach-analysis";
+import { loadChangePct } from "./load";
 import { compareTimes, median, type Verdict } from "./coach-verdict";
 import type { TrainingRep } from "./training-context";
-import type { WellnessEntry, Workout } from "./types";
+import type { AttendanceSession, WellnessEntry, Workout } from "./types";
 
 /*
  * One session read like a coach's report (docs/natacao/benchmark-visualizacao.md D1–D5, D8):
@@ -37,7 +38,7 @@ export type SetSummary = {
 
 export type Point = { tone: "good" | "improve"; what: Msg; why?: Msg[]; next?: Msg };
 export type SessionReport = { headline: Msg; tone: "good" | "mixed" | "improve" | "unclear"; points: Point[]; sets: SetSummary[] };
-export type SessionContext = { workouts: Workout[]; wellness: WellnessEntry[]; athleteId: string };
+export type SessionContext = { workouts: Workout[]; wellness: WellnessEntry[]; athleteId: string; attendance?: AttendanceSession[] };
 
 const DAY = 86_400_000;
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
@@ -103,7 +104,7 @@ export function coincidedWith(rows: TrainingRep[], ctx: SessionContext, audience
   const gym = ctx.wellness.find((w) => w.date === yesterday)?.gym;
   if (gym === "strength" || gym === "explosive") out.push({ key: "ginásio de força na véspera" });
   if (rows[0].trainedEarlierToday) out.push({ key: "segunda sessão do dia" });
-  const load = loadChangePct(ctx.workouts, ctx.athleteId, date);
+  const load = loadChangePct(ctx.workouts, ctx.athleteId, date, ctx.attendance);
   if (load != null && load > 20) out.push({ key: "semana com {pct} % mais metros que as 3 anteriores", vars: { pct: Math.round(load) } });
   return out;
 }

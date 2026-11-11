@@ -120,6 +120,15 @@ Neon Postgres 18 com RLS · segredos no Secret Manager · Worker de IA (`apps/ai
 
 Detalhe, modelo de dados e decisões: [docs/arquitetura.md](docs/arquitetura.md) e [docs/adr/](docs/adr/).
 
+### Trade-offs
+
+| Escolha | O que ganha | O que custa |
+|---|---|---|
+| Cloudflare Workers (OpenNext) + Cloud Run (FastAPI) + Neon, a 0 € | Nenhuma fatura fixa. O Cloud Run desce a zero (`min-instances` 0, máx. 3, CPU só durante pedidos), o Neon suspende o compute quando está parado, e um orçamento GCP de 1 € avisa cedo ([runbooks](docs/runbooks.md)) | O primeiro pedido depois de uma pausa espera que os dois acordem. Não há alertas automáticos pagos, só logs e uma verificação manual |
+| RLS no Postgres | O isolamento entre equipas não depende de cada query estar certa. Uma query sem contexto não devolve nada ([ADR 0002](docs/adr/0002-roles-e-rls.md)) | Cada pedido define utilizador, equipa e papel na transação. Há duas roles de base de dados para gerir. Os testes de isolamento têm de correr contra um Postgres real |
+| ML no browser (TypeScript, Web Worker) | Sem servidor de inferência e sem custo por previsão. A navegação nunca espera pelo modelo ([ADR 0003](docs/adr/0003-snapshot-e-modelo-fora-do-main-thread.md)) | O modelo tem de viver em TS. Com 30 atletas × 4 épocas, o primeiro pedido de uma sessão faz um passe completo de cerca de 3 s, e um reload volta a fazê-lo ([ficha do ML §6](docs/ml/README.md)). As bibliotecas Python (LightGBM, MixedLM) ficam no harness offline, onde não bateram o v1 ([caso de estudo](docs/portfolio/caso-ml.md)) |
+| Modo sombra + ledger de previsões só de acréscimo | Um modelo novo é julgado com tempos reais antes de alguém o ver. `ML_CHAMPION` / `ML_SHADOW` mudam em tempo de execução, sem build ([monitorização](docs/ml/monitorizacao.md)) | A promoção espera por ≥ 200 reps emparelhadas em ≥ 6 semanas. Até lá, o modelo melhor em sintético fica escondido |
+
 ## Modelo de previsão (resumo honesto)
 
 Modelo de estado hierárquico (v1.0) que prevê o tempo de cada repetição de treino, com intervalos.
@@ -129,6 +138,8 @@ produção cobre 24–77 %). A produção ainda não tem tempos reais para o con
 **em sombra**: grava previsões num ledger imutável, e o treinador continua a ver o modelo anterior. O motor
 também estima tempos de prova, mas isso só foi validado em sintético e não aparece na app. A app não mostra
 probabilidades de quebra de série nem "saída recomendada".
+Uma segunda geração (LightGBM com quantis e CQR, efeitos mistos) não bateu o v1.0.1 e parou pela regra
+pré-registada: [docs/portfolio/caso-ml.md](docs/portfolio/caso-ml.md).
 Ficha completa: [docs/ml/README.md](docs/ml/README.md).
 
 ## Segurança e privacidade

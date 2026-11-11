@@ -6,8 +6,8 @@ import { useT } from "@/i18n/provider";
 // Lei 58/2019, art. 16.º: below this age a parent or guardian authorises health data (sleep, RPE, HR).
 const CONSENT_AGE = 13;
 
-export type Consent = { birthDate: string; guardianEmail: string; acceptTerms: boolean };
-export const EMPTY_CONSENT: Consent = { birthDate: "", guardianEmail: "", acceptTerms: false };
+export type Consent = { birthDate: string; guardianEmail: string; acceptTerms: boolean; healthConsent?: boolean };
+export const EMPTY_CONSENT: Consent = { birthDate: "", guardianEmail: "", acceptTerms: false, healthConsent: false };
 
 export function isUnder13(birthDate: string, today = new Date()): boolean {
   const birth = new Date(`${birthDate}T00:00:00`);
@@ -22,6 +22,8 @@ export function consentBody(value: Consent, askBirth = true) {
     acceptTerms: value.acceptTerms,
     ...(askBirth && value.birthDate ? { birthDate: value.birthDate } : {}),
     ...(askBirth && isUnder13(value.birthDate) ? { guardianEmail: value.guardianEmail.trim() } : {}),
+    // From 13: the athlete's own consent to health data, separate from the terms and optional.
+    ...(askBirth && value.birthDate && !isUnder13(value.birthDate) && value.healthConsent ? { healthConsent: true } : {}),
   };
 }
 
@@ -39,6 +41,7 @@ export function ConsentFields({
   const t = useT();
   const set = (patch: Partial<Consent>) => onChange({ ...value, ...patch });
   const minor = askBirth && isUnder13(value.birthDate);
+  const adult = askBirth && Boolean(value.birthDate) && !minor;
   return (
     <div className="space-y-4">
       {askBirth ? (
@@ -72,6 +75,18 @@ export function ConsentFields({
           <span id="consent-guardian-hint" className="mt-1.5 block text-sm font-normal leading-5 text-mute">
             {t("Tens menos de 13 anos: enviamos um pedido de autorização a esse email. Até lá, a conta funciona, mas não guarda sono, RPE, recuperação nem frequência cardíaca.")}
           </span>
+        </label>
+      ) : null}
+      {adult ? (
+        <label className="flex items-start gap-3 text-sm leading-5 text-mute" htmlFor="consent-health">
+          <input
+            id="consent-health"
+            type="checkbox"
+            checked={Boolean(value.healthConsent)}
+            onChange={(event) => set({ healthConsent: event.target.checked })}
+            className="mt-0.5 h-5 w-5 shrink-0"
+          />
+          <span>{t("Autorizo o registo do meu sono, RPE, recuperação e frequência cardíaca, visíveis pelos treinadores da minha equipa. Posso retirar a qualquer momento: os dados são apagados.")}</span>
         </label>
       ) : null}
       {askTerms ? (

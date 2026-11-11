@@ -1,9 +1,14 @@
-"""GDPR: parental consent for athletes under 13, accepted terms, data export and inactive-account retention.
+"""GDPR: consent to health data, accepted terms, data export and retention.
 
-Health and wellbeing data (sleep, RPE, recovery, heart rate) of an athlete under 13 is only stored once
-someone with parental responsibility has authorised it through a signed link (Lei 58/2019, art. 16.º).
-Withdrawing that consent deletes what was stored on it. Accounts inactive for 3 years are deleted, after a
-warning by email 30 days before.
+Health and wellbeing data (sleep, RPE, recovery, heart rate) is special-category data (RGPD art. 9.º):
+* under 13, it is only stored once someone with parental responsibility has authorised it through a signed
+  link (Lei 58/2019, art. 16.º);
+* from 13, an athlete with an account gives their own explicit consent, separate from the terms;
+* with no known birth date, nothing is stored;
+* an athlete created by the club, with no account and 13 or older, relies on the club's basis (to be reviewed
+  by a lawyer).
+Withdrawing a consent deletes what was stored on it. Accounts inactive for 3 years are deleted, after a
+warning by email 30 days before; so are club athletes with no account, after warning the team owner.
 """
 from __future__ import annotations
 
@@ -13,26 +18,36 @@ from uuid import UUID
 
 from fastapi import HTTPException
 from fastapi.encoders import jsonable_encoder
-from sqlalchemy import delete, func, select
+from sqlalchemy import DateTime, Text, cast, delete, func, select, update
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
 from ..core.config import get_settings
 from ..core.google_oauth import read_oauth_state, sign_oauth_state
 from ..core.http_security import compare, new_token
-from ..core.mail import send_guardian_confirmation, send_guardian_request, send_inactivity_notice
+from ..core.mail import (
+    send_athlete_inactivity_notice,
+    send_guardian_confirmation,
+    send_guardian_request,
+    send_inactivity_notice,
+)
 from ..core.passwords import valid_email
 from .models import (
     Athlete,
+    AttendanceSession,
     AuditLog,
+    EmailVerificationToken,
     Goal,
     HrSession,
+    IdempotencyKey,
     MeetEntry,
     MeetResult,
     OAuthAccount,
     ParentalConsent,
+    PasswordResetToken,
     PersonalRecord,
     PolarLink,
+    PredictionLedger,
     Profile,
     RaceSession,
     RefreshToken,
@@ -46,15 +61,25 @@ log = logging.getLogger("aquastats.privacy")
 
 CONSENT_AGE = 13  # Lei 58/2019, art. 16.º
 # Date of the terms and privacy policy in force (apps/web/src/app/termos, /privacidade). Bump both together.
-TERMS_VERSION = "2026-10-20"
+TERMS_VERSION = "2026-11-09"
+# Date of the health-data consent text (apps/web: settings/my-data.tsx, auth/consent-fields.tsx).
+HEALTH_CONSENT_VERSION = "2026-11-09"
 GRANT_LINK_TTL = timedelta(days=7)
 REQUEST_COOLDOWN = timedelta(minutes=5)
 INACTIVE_AFTER = timedelta(days=3 * 365 + 1)
 NOTICE_BEFORE = timedelta(days=30)
+TECHNICAL_KEPT = timedelta(days=30)  # expired tokens and idempotency keys, IP addresses in the audit log
 
 HEALTH_BLOCKED = (
     "Falta a autorização do responsável parental. Até lá, a Aquastats não guarda sono, RPE, recuperação "
     "nem frequência cardíaca."
+)
+HEALTH_NO_BIRTH = (
+    "Falta a data de nascimento do atleta. Até lá, a Aquastats não guarda sono, RPE, recuperação nem frequência cardíaca."
+)
+HEALTH_NOT_AUTHORISED = (
+    "O atleta ainda não autorizou o registo de sono, RPE, recuperação e frequência cardíaca. "
+    "Pode fazê-lo nas definições da conta."
 )
 LINK_INVALID = "Este link já não é válido. Pede um novo ao atleta."
 
@@ -92,26 +117,66 @@ def _thirteenth_birthday(birth: date) -> date:
 # ── Consent state and the gate on health data ────────────────────────────────
 
 
-def consent_state(session: Session, user_id: UUID | None, birth: date | None) -> str:
-    """"not_required", "missing" (under 13, never asked), "pending", "granted" or "withdrawn".
-
-    The birth date declared when consent was asked wins over the profile's, so editing the profile does not
-    lift the block. Turning 13 does."""
+def _effective_birth(session: Session, user_id: UUID | None, birth: date | None) -> tuple[date | None, ParentalConsent | None]:
+    """The birth date declared when the guardian was asked wins over the profile's, so editing the profile does
+    not lift the block; with none given, the account's profile is used."""
     row = session.get(ParentalConsent, user_id) if user_id else None
     if row:
-        birth = row.birth_date
-    if not needs_guardian(birth):
-        return "not_required"
-    return row.status if row else "missing"
+        return row.birth_date, row
+    if birth is None and user_id:
+        profile = session.get(Profile, user_id)
+        birth = profile.date_of_birth if profile else None
+    return birth, None
 
 
-def require_health_consent(session: Session, user_id: UUID | None, birth: date | None) -> None:
-    if consent_state(session, user_id, birth) not in {"not_required", "granted"}:
-        raise HTTPException(status_code=403, detail=HEALTH_BLOCKED)
+def consent_state(session: Session, user_id: UUID | None, birth: date | None, user: User | None = None) -> str:
+    """"not_required", "missing" (unknown birth date, or under 13 and never asked), "pending", "granted",
+    "withdrawn" or "health_missing" (13 or older with an account, own consent not given).
+
+    Turning 13 swaps the guardian's consent for the athlete's own."""
+    birth, row = _effective_birth(session, user_id, birth)
+    if birth is None:
+        return "missing"
+    if needs_guardian(birth):
+        return row.status if row else "missing"
+    if not user_id:
+        return "not_required"  # created by the club, no account: the club's basis (legal review pending)
+    user = user or session.get(User, user_id)
+    return "granted" if user and user.health_consent_at else "health_missing"
+
+
+def require_health_consent(session: Session, user_id: UUID | None, birth: date | None, user: User | None = None) -> None:
+    state = consent_state(session, user_id, birth, user)
+    if state in {"not_required", "granted"}:
+        return
+    if state == "health_missing":
+        detail = HEALTH_NOT_AUTHORISED
+    elif _effective_birth(session, user_id, birth)[0] is None:
+        detail = HEALTH_NO_BIRTH
+    else:
+        detail = HEALTH_BLOCKED
+    raise HTTPException(status_code=403, detail=detail)
 
 
 def require_athlete_health_consent(session: Session, athlete: Athlete) -> None:
-    require_health_consent(session, athlete.user_id, athlete.date_of_birth)
+    user = session.get(User, athlete.user_id) if athlete.user_id else None
+    require_health_consent(session, athlete.user_id, athlete.date_of_birth, user)
+
+
+def set_health_consent(session: Session, user: User, grant: bool) -> str:
+    """From 13: the athlete's own consent. Withdrawing deletes the health data stored so far."""
+    stamp = _now()
+    if grant:
+        user.health_consent_version = HEALTH_CONSENT_VERSION
+        user.health_consent_at = stamp
+    else:
+        user.health_consent_version = None
+        user.health_consent_at = None
+        purge_health_data(session, user.id)
+    action = "consent.health.grant" if grant else "consent.health.withdraw"
+    session.add(AuditLog(user_id=user.id, action=action, resource_type="user", resource_id=user.id, created_at=stamp))
+    session.flush()
+    return "granted" if grant else "withdrawn"
 
 
 # ── Asking, granting, withdrawing ────────────────────────────────────────────
@@ -193,12 +258,16 @@ def guardian_decide(session: Session, token: str, decision: str) -> dict:
         if row.status == "withdrawn":
             raise HTTPException(status_code=400, detail=LINK_INVALID)  # a new request is needed
         row.status = "granted"
+        row.nonce = new_token(16)  # the request link is used up: a copy of it can no longer decide anything
         # The confirmation carries a link to withdraw, valid until the athlete turns 13.
         until = datetime.combine(_thirteenth_birthday(row.birth_date), datetime.min.time(), tzinfo=timezone.utc)
-        manage = f"{get_settings().app_url.rstrip('/')}/responsavel/{guardian_token(row, max(until, stamp + GRANT_LINK_TTL))}"
+        manage_token = guardian_token(row, max(until, stamp + GRANT_LINK_TTL))
+        manage = f"{get_settings().app_url.rstrip('/')}/responsavel/{manage_token}"
         if get_settings().is_production:
             send_guardian_confirmation(row.guardian_email, _child_name(session, row.user_id), manage)
     elif decision == "withdraw":
+        if not needs_guardian(row.birth_date):  # from 13 the health data rests on the athlete's own consent
+            raise HTTPException(status_code=409, detail="A partir dos 13 anos é o atleta quem decide sobre os dados de saúde.")
         row.status = "withdrawn"
         purge_health_data(session, row.user_id)
     else:
@@ -208,7 +277,10 @@ def guardian_decide(session: Session, token: str, decision: str) -> dict:
     session.add(
         AuditLog(user_id=row.user_id, action=f"consent.{decision}", resource_type="user", resource_id=row.user_id, created_at=stamp)
     )
-    return {"status": row.status, "name": _child_name(session, row.user_id)}
+    result = {"status": row.status, "name": _child_name(session, row.user_id)}
+    if decision == "grant":
+        result["token"] = manage_token  # the page that granted can still withdraw
+    return result
 
 
 def purge_health_data(session: Session, user_id: UUID) -> None:
@@ -239,8 +311,11 @@ def _row(obj, *skip: str) -> dict:
 
 
 def export_user_data(session: Session, user: User) -> dict:
-    """Everything that is the user's own, as JSON. Team plans (workouts, meets) are the club's, not here."""
-    athletes = session.scalars(select(Athlete).where(Athlete.user_id == user.id)).all()
+    """Everything that is the user's own, as JSON, including what was left in teams they left (formerUserId).
+    Team plans (workouts, meets) are the club's, not here."""
+    athletes = session.scalars(
+        select(Athlete).where((Athlete.user_id == user.id) | (Athlete.extra["formerUserId"].astext == str(user.id)))
+    ).all()
     ids = [athlete.id for athlete in athletes]
     entries = session.scalars(select(MeetEntry).where(MeetEntry.athlete_id.in_(ids))).all() if ids else []
     members = session.scalars(select(TeamMember).where(TeamMember.user_id == user.id)).all()
@@ -266,6 +341,7 @@ def export_user_data(session: Session, user: User) -> dict:
         "goals": by_athlete(Goal),
         "heartRate": by_athlete(HrSession),
         "polar": by_athlete(PolarLink, "token"),
+        "predictions": by_athlete(PredictionLedger),
         "activityLog": [_row(a) for a in session.scalars(select(AuditLog).where(AuditLog.user_id == user.id).order_by(AuditLog.created_at)).all()],
     }
     return jsonable_encoder(data)
@@ -292,15 +368,22 @@ def run_retention(session: Session, stamp: datetime | None = None, limit: int = 
         counts["reactivated"] += 1
     session.flush()
 
+    # An account without an email can't be warned, so it is never picked (never deleted unwarned).
     due = session.scalars(
         select(User)
-        .where(User.deleted_at.is_(None), User.inactivity_notice_at.is_(None), last_seen < stamp - INACTIVE_AFTER + NOTICE_BEFORE)
+        .where(
+            User.deleted_at.is_(None),
+            User.inactivity_notice_at.is_(None),
+            func.coalesce(User.email, "") != "",
+            last_seen < stamp - INACTIVE_AFTER + NOTICE_BEFORE,
+        )
+        .order_by(last_seen)
         .limit(limit)
     ).all()
     listed: dict[str, list[str]] = {"warn": [str(u.id) for u in due]}
     for user in due:
         when = (stamp + NOTICE_BEFORE).date()
-        if not dry_run and user.email and not send_inactivity_notice(user.email, when.strftime("%d/%m/%Y")) and get_settings().is_production:
+        if not dry_run and not send_inactivity_notice(user.email, when.strftime("%d/%m/%Y")) and get_settings().is_production:
             continue  # mail down: warn on the next run, never delete unwarned
         user.inactivity_notice_at = stamp
         counts["warned"] += 1
@@ -309,6 +392,7 @@ def run_retention(session: Session, stamp: datetime | None = None, limit: int = 
     expired = session.scalars(
         select(User)
         .where(User.inactivity_notice_at <= stamp - NOTICE_BEFORE, last_seen <= User.inactivity_notice_at)
+        .order_by(last_seen)
         .limit(limit)
     ).all()
     listed["delete"] = [str(u.id) for u in expired]
@@ -320,10 +404,110 @@ def run_retention(session: Session, stamp: datetime | None = None, limit: int = 
         except HTTPException as exc:  # e.g. a coach whose team still has athletes
             log.warning("retention: account %s kept: %s", user.id, exc.detail)
             counts["skipped"] += 1
+            # Tried again in 30 days, not every day: a kept account no longer fills the batch (no new email,
+            # the warning step only picks accounts without a notice).
+            user.inactivity_notice_at = stamp
+    counts.update(_athlete_retention(session, stamp, limit, dry_run))
+    counts["technical"] = _technical_cleanup(session, stamp)
     if dry_run:
         session.rollback()
         return {**counts, "dryRun": True, "accounts": listed}
     return counts
+
+
+def _last_activity():
+    """A club athlete's last trace: their row edited, a time recorded, an attendance mark."""
+    logged = select(func.max(TimeLog.recorded_at)).where(TimeLog.athlete_id == Athlete.id).scalar_subquery()
+    mark = func.jsonb_build_array(func.jsonb_build_object("athleteId", cast(Athlete.id, Text)))
+    marked = (
+        select(func.max(AttendanceSession.session_date))
+        .where(AttendanceSession.team_id == Athlete.team_id, AttendanceSession.marks.contains(mark))
+        .scalar_subquery()
+    )
+    return func.greatest(Athlete.updated_at, logged, cast(marked, DateTime(timezone=True)))
+
+
+def _athlete_retention(session: Session, stamp: datetime, limit: int, dry_run: bool) -> dict:
+    """Athletes without an account: 3 years without activity → the team owner is warned → deleted 30 days later."""
+    from . import commands
+
+    activity = _last_activity()
+    no_account = (Athlete.user_id.is_(None), Athlete.deleted_at.is_(None))
+    # Written with the database's now(): the updated_at trigger stamps the same instant, so the notice itself
+    # does not count as activity (greatest(updated_at, ...) > retention_notice_at stays false).
+    session.execute(
+        update(Athlete)
+        .where(*no_account, Athlete.retention_notice_at.is_not(None), activity > Athlete.retention_notice_at)
+        .values(retention_notice_at=None)
+        .execution_options(synchronize_session=False)
+    )
+    counts = {"athletesWarned": 0, "athletesDeleted": 0, "athletesSkipped": 0}
+    due = session.scalars(
+        select(Athlete)
+        .where(*no_account, Athlete.retention_notice_at.is_(None), activity < stamp - INACTIVE_AFTER + NOTICE_BEFORE)
+        .order_by(activity)
+        .limit(limit)
+    ).all()
+    warned: list[UUID] = []
+    when = (stamp + NOTICE_BEFORE).date().strftime("%d/%m/%Y")
+    for athlete in due:
+        owner = session.scalar(
+            select(User.email)
+            .join(TeamMember, TeamMember.user_id == User.id)
+            .where(TeamMember.team_id == athlete.team_id, TeamMember.status == "owner")
+        )
+        if not owner:
+            log.warning("retention: athlete %s not warned (team without an owner)", athlete.id)
+            continue  # never delete unwarned
+        if not dry_run and not send_athlete_inactivity_notice(owner, athlete.name, when) and get_settings().is_production:
+            log.warning("retention: athlete %s not warned (mail down)", athlete.id)
+            continue  # never delete unwarned
+        warned.append(athlete.id)
+    if warned:
+        session.execute(
+            update(Athlete).where(Athlete.id.in_(warned)).values(retention_notice_at=func.now()).execution_options(synchronize_session=False)
+        )
+    counts["athletesWarned"] = len(warned)
+
+    expired = session.scalars(
+        select(Athlete)
+        .where(*no_account, Athlete.retention_notice_at <= stamp - NOTICE_BEFORE, activity <= Athlete.retention_notice_at)
+        .order_by(activity)
+        .limit(limit)
+    ).all()
+    kept: list[UUID] = []
+    for athlete in expired:
+        try:
+            with session.begin_nested():
+                commands._purge_athlete(session, athlete.team_id, athlete)
+            counts["athletesDeleted"] += 1
+        except Exception:  # one bad row must not stop the daily run
+            log.warning("retention: athlete %s kept (purge failed)", athlete.id)
+            counts["athletesSkipped"] += 1
+            kept.append(athlete.id)
+    if kept:  # tried again in 30 days, like a kept account: a failing row no longer fills the batch every day
+        session.execute(
+            update(Athlete).where(Athlete.id.in_(kept)).values(retention_notice_at=func.now()).execution_options(synchronize_session=False)
+        )
+    return counts
+
+
+def _technical_cleanup(session: Session, stamp: datetime) -> dict:
+    """Expired tokens and idempotency keys, and IP addresses in the audit log, kept 30 days."""
+    before = stamp - TECHNICAL_KEPT
+    removed = {
+        name: session.execute(delete(model).where(model.expires_at < before)).rowcount
+        for name, model in (
+            ("refreshTokens", RefreshToken),
+            ("resetTokens", PasswordResetToken),
+            ("emailTokens", EmailVerificationToken),
+            ("idempotencyKeys", IdempotencyKey),
+        )
+    }
+    removed["auditIpsCleared"] = session.execute(
+        update(AuditLog).where(AuditLog.created_at < before, AuditLog.ip_address.is_not(None)).values(ip_address=None)
+    ).rowcount
+    return removed
 
 
 def cron_allowed(presented: str | None) -> bool:

@@ -3,6 +3,8 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { todayIso } from "@/lib/dates";
+import { attendanceRate } from "@/lib/morning";
 import { ageFromDob, formatDatePt, initials, strokeLabel } from "@/lib/labels";
 import { athleteTotalM, formatMeters } from "@/lib/rankings";
 import { useAppState } from "@/lib/store";
@@ -12,6 +14,7 @@ export default function TeamPage() {
   const t = useT();
   const { athletes, teamName, joinCode, meetResults, meetEntries, workouts, attendance } = useAppState();
   const activeAthletes = athletes.filter((athlete) => athlete.active !== false);
+  const today = todayIso();
   const [copied, setCopied] = useState(false);
   const inviteUrl = useMemo(() => {
     if (!joinCode || typeof window === "undefined") return "";
@@ -32,10 +35,11 @@ export default function TeamPage() {
           volume: athleteTotalM(workouts, athlete.id, undefined, undefined, attendance),
           results,
           last,
+          attendance: attendanceRate(attendance, athlete.id, today),
           age: ageFromDob(athlete.dateOfBirth),
         };
       }),
-    [activeAthletes, meetEntries, meetResults, workouts, attendance],
+    [activeAthletes, meetEntries, meetResults, workouts, attendance, today],
   );
 
   async function copyInvite() {
@@ -89,6 +93,7 @@ export default function TeamPage() {
                 <th className="hidden px-3 py-3 text-right md:table-cell">{t("Idade")}</th>
                 <th className="px-3 py-3 text-right">{t("Treinos")}</th>
                 <th className="hidden px-3 py-3 text-right sm:table-cell">{t("Volume")}</th>
+                <th className="hidden px-3 py-3 text-right sm:table-cell">{t("Presenças (4 sem.)")}</th>
                 <th className="hidden px-3 py-3 text-right lg:table-cell">{t("Resultados")}</th>
                 <th className="hidden px-5 py-3 text-right lg:table-cell">{t("Último treino")}</th>
               </tr>
@@ -113,6 +118,9 @@ export default function TeamPage() {
                   <td className="hidden px-3 py-3 text-right tabular md:table-cell">{item.age ?? "—"}</td>
                   <td className="px-3 py-3 text-right font-display text-lg font-bold tabular">{item.workouts}</td>
                   <td className="hidden px-3 py-3 text-right tabular sm:table-cell">{formatMeters(item.volume)}</td>
+                  <td className="hidden px-3 py-3 text-right tabular sm:table-cell">
+                    {item.attendance.marked ? `${Math.round((item.attendance.present / item.attendance.marked) * 100)} %` : "—"}
+                  </td>
                   <td className="hidden px-3 py-3 text-right tabular lg:table-cell">{item.results}</td>
                   <td className="hidden px-5 py-3 text-right text-mute lg:table-cell">{item.last ? formatDatePt(item.last) : "—"}</td>
                 </tr>

@@ -1,7 +1,7 @@
 # Modelo de previsão de treino — estado atual (baseline)
 
 Documento do ponto de partida, antes de qualquer melhoria. Resultados do backtest em
-[`results/baseline.md`](results/baseline.md).
+[`results/baseline-gerador-v1.md`](results/baseline-gerador-v1.md).
 
 ## O que existe
 

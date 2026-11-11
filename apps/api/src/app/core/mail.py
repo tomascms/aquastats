@@ -60,8 +60,9 @@ def send_mail(to: str, subject: str, text: str) -> bool:
             smtp.login(settings.smtp_user, settings.smtp_password)
             smtp.send_message(message)
         return True
-    except Exception:
-        log.exception("Falha a enviar email para %s", to)
+    except Exception as exc:
+        # Only the domain: an address is personal data, and SMTP errors repeat it (no traceback either).
+        log.error("Falha a enviar email para *@%s (%s)", to.rpartition("@")[2], type(exc).__name__)
         return False
 
 
@@ -128,4 +129,15 @@ def send_inactivity_notice(to: str, when: str) -> bool:
         "A tua conta na Aquastats não é usada há quase 3 anos.\n\n"
         f"Se não entrares até {when}, apagamos a conta e todos os dados associados, de forma definitiva.\n"
         "Para a manter, basta entrar uma vez.\n",
+    )
+
+
+def send_athlete_inactivity_notice(to: str, athlete: str, when: str) -> bool:
+    """To the team owner: an athlete without an account, inactive for almost 3 years."""
+    return send_mail(
+        to,
+        "Aquastats — atleta inativo vai ser apagado",
+        f"O atleta {athlete} da tua equipa não tem treinos, tempos nem presenças há quase 3 anos.\n\n"
+        f"Se nada mudar até {when}, apagamos a ficha e todos os dados associados, de forma definitiva.\n"
+        "Para a manter, basta editar a ficha do atleta ou registar um tempo ou uma presença.\n",
     )

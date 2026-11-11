@@ -50,6 +50,10 @@ class Settings(BaseSettings):
     edge_auth_token: str = ""
     # Shared with Cloud Scheduler (header x-cron-key) for POST /api/v1/internal/retention; empty = off.
     cron_secret: str = ""
+    # Daily backup branch (POST /api/v1/auth/internal/backup-branch); all three empty = off.
+    neon_api_key: str = ""
+    neon_project_id: str = ""
+    neon_backup_parent: str = ""
     outbox_batch_size: int = 20
     # Inbox that receives coach-account requests (env COACH_REQUEST_EMAIL); empty = no mail sent to anyone.
     coach_request_email: str = ""

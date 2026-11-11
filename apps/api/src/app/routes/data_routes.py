@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import gzip
+import hashlib
 import threading
 from datetime import date
 from uuid import UUID
@@ -78,12 +79,17 @@ def snapshot(
     window = {"since": since, "before": before}
     with _SNAPSHOT_SLOTS:  # bulkhead: snapshots queue, time writes keep their CPU
         body = _snapshot_body(payload, session, window)
+        # ponytail: the ETag spares the phone the transfer, not the Neon reads; use max(updated_at) per table if Neon egress stays high.
+        etag = 'W/"' + hashlib.sha256(body).hexdigest()[:32] + '"'
+        headers = {"ETag": etag, "Cache-Control": "private, no-cache", "Vary": "Accept-Encoding"}
+        if etag in [item.strip() for item in request.headers.get("if-none-match", "").split(",")]:
+            return Response(status_code=304, headers=headers)  # compared on the raw body, before any gzip
         if "gzip" not in request.headers.get("accept-encoding", ""):
-            return Response(body, media_type="application/json")
+            return Response(body, media_type="application/json", headers=headers)
         # Compressed here, in the worker thread: GZipMiddleware would deflate megabytes on the event loop and stall
         # every other request (time writes included). zlib releases the GIL, so this runs alongside them.
         return Response(gzip.compress(body, 5), media_type="application/json",
-                        headers={"Content-Encoding": "gzip", "Vary": "Accept-Encoding"})
+                        headers={**headers, "Content-Encoding": "gzip"})
 
 
 # ponytail: per-process limit; more instances when one is not enough.
@@ -283,6 +289,11 @@ def delete_goal(goal_id: str, request: Request, payload: dict = Depends(require_
 def hr_upload(body: dict, request: Request, payload: dict = Depends(require_member), session: Session = Depends(get_session)):
     fingerprint = {k: v for k, v in body.items() if k != "data"} | {"size": len(str(body.get("data") or ""))}
     return _command(session, payload, request, "hr.upload", fingerprint, lambda: (200, heart_rate.upload(session, payload, body, request)))
+
+
+@router.get("/hr/{session_id}")
+def hr_get(session_id: str, payload: dict = Depends(require_member), session: Session = Depends(get_session)):
+    return heart_rate.get_session_out(session, payload, session_id)
 
 
 @router.delete("/hr/{session_id}")

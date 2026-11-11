@@ -1,0 +1,42 @@
+{
+  "v1 sem E12 | dia": {
+    "n": 175800,
+    "maeVsVerdade": 1.3495066727937588
+  },
+  "v1 sem E12 | próxima rep": {
+    "n": 175800,
+    "maeVsVerdade": 0.7007231125719827
+  },
+  "v1 sem E2 | dia": {
+    "n": 175800,
+    "maeVsVerdade": 1.3395504166855792
+  },
+  "v1 sem E2 | próxima rep": {
+    "n": 175800,
+    "maeVsVerdade": 0.7388660358791797
+  },
+  "v1 sem E3 | dia": {
+    "n": 175800,
+    "maeVsVerdade": 1.3445046815621688
+  },
+  "v1 sem E3 | próxima rep": {
+    "n": 175800,
+    "maeVsVerdade": 0.7430314138561296
+  },
+  "v1 sem E6 | dia": {
+    "n": 175800,
+    "maeVsVerdade": 1.3382385970428832
+  },
+  "v1 sem E6 | próxima rep": {
+    "n": 175800,
+    "maeVsVerdade": 0.7383949560505793
+  },
+  "v1.0.1 | dia": {
+    "n": 175800,
+    "maeVsVerdade": 1.3382385970428832
+  },
+  "v1.0.1 | próxima rep": {
+    "n": 175800,
+    "maeVsVerdade": 0.7383949560505793
+  }
+}

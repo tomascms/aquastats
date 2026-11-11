@@ -36,15 +36,27 @@ npx wrangler secret delete ML_CHAMPION   # voltar ao valor da build
 
 ## 3. O que olhar todas as semanas (segunda-feira)
 
-**Painel removido** (commit 78906f3): hoje não há ecrã com estes indicadores. O relatório que os vai calcular a partir do
-ledger (`ml:ledger-report`, planeado na Fase 2, tarefa T15) ainda não existe; até lá a lista abaixo é o critério, não uma
-instrução para olhar para um ecrã. Indicadores, por atleta:
+Não há ecrã com estes indicadores (o painel foi removido no commit 78906f3). O procedimento semanal é manual e local
+(nunca no CI, sem rede, sem segredos):
+
+1. No browser, com sessão iniciada (staging ou produção), abrir o separador Rede e guardar como JSON a resposta de
+   `GET /api/v1/predictions` (ex.: `p.json`) e a de `GET /api/v1/snapshot?before=…` (ex.: `s.json`). Não versionar
+   estes ficheiros.
+2. Em `apps/web`: `npm run ml:ledger-report -- --predictions p.json --snapshot s.json`.
+3. O relatório imprime uma linha por chave `model@version` (ex.: `estado@1.0.1`): versões diferentes do mesmo modelo
+   nunca se misturam, nem nas métricas nem no emparelhamento campeão/desafiante. Para cada chave: n, MAPE, viés,
+   cobertura vs nominal, tabela semanal e alertas persistentes.
+4. Um alerta só conta se aparecer em **2 janelas seguidas** (com e sem a última semana); um alerta numa só janela não
+   justifica reverter.
+
+Indicadores, por chave `model@version`:
 
 1. **Reps comparadas e cobertura** — o intervalo do modelo mostrado deve conter ~80 % dos tempos
    (`estado`) ou ~68 % (`atual`). Com poucos tempos as barras semanais oscilam; olhar para 4 semanas.
-2. **Alertas** (aparecem a vermelho, só com ≥ 50 reps registadas nas últimas 4 semanas):
+2. **Alertas** (só com ≥ 50 reps registadas nas últimas 4 semanas):
    - cobertura a mais de 12 pp do objetivo;
-   - viés: erro médio com sinal acima de 1 % e |z| > 3 (estimativas sistematicamente lentas ou rápidas);
+   - viés: erro médio com sinal acima de 1 % e |z| > 3, com o z contado por treino (média por sessão), não por rep, e só com ≥ 8 treinos
+     (estimativas sistematicamente lentas ou rápidas);
    - deriva: erro das últimas 4 semanas mais de 0,5 pp acima das 8 anteriores.
 3. **Falhas recentes e porquê** — se a causa mais frequente for "Tempo com ar de erro de digitação",
    rever esses tempos com o treinador (o modelo não aprende com eles até serem corrigidos).
@@ -85,6 +97,12 @@ harness antes de qualquer nova versão.
 O v1.0 está congelado (teste `v1.test.ts`: falha se alguma previsão mudar). Qualquer melhoria é uma
 versão nova (`V1_VERSION` → `1.1`, …): começa uma série nova no ledger e tem de voltar a ganhar nos
 dados reais. Nunca se reescreve o histórico de previsões (o ledger é append-only).
+
+Exceção conhecida, sem versão nova: em `estado@1.0.1`, o `pct` do fator `form` em `details.factors` mudou de
+significado no commit `ccbdccd` (2026-11-09). Antes era a diferença face à média de 8 semanas; depois é o termo de
+forma que entra na previsão (`terms.form`). As previsões não mudam. Nas linhas de produção do ledger, o corte é a
+data do deploy do site com esse commit [confirmar: anotar aqui a data do deploy]. Quem analisar os fatores separa as
+linhas por essa data.
 
 ## 7. O que não se pode saber com estes dados
 

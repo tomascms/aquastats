@@ -3,7 +3,7 @@ import type { Msg } from "./coach-analysis";
 import { addDays, weekStartMonday } from "./dates";
 import { fadeIndex } from "./indicators";
 import { attribute } from "./ml/attribution";
-import { athleteVolumeM } from "./athlete-volume";
+import { weeklyMeters } from "./load";
 import type { TrainingRep } from "./training-context";
 import { groupKey, type FactorShare, type LearnedEffect, type RepExplanation } from "./training-prediction";
 import type { AttendanceSession, Gender, WellnessEntry, Workout } from "./types";
@@ -315,6 +315,7 @@ export function abnormalDays(list: ExplainedRep[]): string[] {
         id: rep.row.log.id,
         athleteId: "a",
         model: "atual",
+        modelKey: "atual@1",
         date: rep.row.date,
         repKey: rep.row.log.id,
         meanS: rep.expectedS,
@@ -337,13 +338,9 @@ export function abnormalDays(list: ExplainedRep[]): string[] {
 
 /** Athlete's km per week (Monday), from the workouts they were in. */
 export function weeklyKm(workouts: Workout[], athleteId: string, attendance: AttendanceSession[] = []): Map<string, number> {
-  const out = new Map<string, number>();
-  for (const workout of workouts) {
-    if (!workout.athleteIds.includes(athleteId)) continue;
-    const week = weekStartMonday(workout.date);
-    out.set(week, (out.get(week) ?? 0) + athleteVolumeM(workout, athleteId, attendance) / 1000);
-  }
-  return out;
+  const weeks = [...new Set(workouts.filter((w) => w.athleteIds.includes(athleteId)).map((w) => weekStartMonday(w.date)))];
+  const meters = weeklyMeters(workouts, athleteId, attendance, weeks);
+  return new Map(weeks.map((week, i) => [week, meters[i] / 1000]));
 }
 
 export type LoadPoint = { week: string; km: number; devPct: number; n: number };

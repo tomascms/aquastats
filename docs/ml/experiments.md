@@ -223,3 +223,492 @@ Holm mais exigente (0,05/6); E8 foi rejeitada pela R1 (ganho só com muitos dado
 significância. Nenhuma decisão muda.
 
 **Fim da otimização.** O v1.0 fica congelado; qualquer melhoria futura é uma versão nova.
+
+## 4. Pré-registo v2 (gerador 5.0)
+
+Escrito em 2026-11-09, **antes de qualquer corrida do v2**: nenhuma métrica de modelo foi calculada com o gerador
+5.0 e nenhum resultado aparece nesta secção. **Vinculativo:** tarefas seguintes não editam esta secção; qualquer
+mudança entra só como subsecção "Emenda AAAA-MM-DD" acrescentada no fim, com o motivo.
+
+*2026-11-09, ronda de revisão 1 (antes de qualquer corrida; sem métricas v2, só exportações das sementes de ajuste
+7001–7005):* §4.3 corrigida no lugar e §4.5 acrescentada para fechar graus de liberdade apontados na revisão
+(pacote, estatística de decisão, DM-HLN, CRPS, escolha do candidato, confirmação, bootstrap, horizontes, fallback
+vazio). **Em caso de diferença, §4.5 prevalece sobre §4.4.**
+
+*2026-11-09, ronda de revisão 2 (correção pré-dados, mesmas condições):* §4.5 corrigida no lugar — CRPS por pinball
+para todos os modelos, PIT só para modelos com distribuição, série única do DM-HLN com HAC, empates, a que modelo se
+aplicam (e)/(f), H1 falhada na confirmação, fallback vazio por par.
+
+*2026-11-09, ronda de revisão 3 (correção pré-dados; sem métricas v2, só exportações das sementes de ajuste
+7001–7005):* §4.5.1 acrescentada (índice de semana do DM-HLN, horizonte de (d) e do DM-HLN, amostra de (e)/(f),
+distribuição de referência do HLN). A partir daqui vale a regra de emendas acima.
+
+### 4.1 Âmbito
+
+- Gerador: **5.0**, congelado no commit `852d61a` (tag local `gerador-5.0`), `apps/web/src/lib/ml/synthetic5.ts`
+  SHA-256 `a44a24744d5c6f6c403db1782015958c3ee23aabc824c44c41f7cf0c47aa3d06` (igual ao de
+  `docs/ml/datasheet-gerador.md`). Outro SHA-256 em `runs.jsonl` invalida a corrida para este pré-registo.
+- Modelo de referência: **v1.0.1** (congelado, `apps/web/src/lib/ml/v1.ts`).
+- Questão aberta: a **QUESTÃO PARA O DONO (R7)** do datasheet (juntar provas A e B no CV entre competições) está por
+  decidir. Diz respeito à bateria de realismo, não ao modelo, e **não altera nenhum critério** deste pré-registo.
+
+### 4.2 Texto do plano-mestre (copiado literalmente)
+
+Plano-mestre (`docs/superpowers/plans/2026-11-05-auditoria-plano.md`, Fase 3, passo 2):
+
+> **Pré-registo v2** em `docs/ml/experiments.md`: H1–H4, critérios (IC por bootstrap por cluster de atleta BCa < 0
+> em ≥ 3/4 células; DM-HLN + Holm p < 0,05; ganho mínimo ≥ 0,05 pp; cobertura 80 % ∈ [77, 83] por horizonte e
+> grupo com n ≥ 200; PIT KS p > 0,01; fuga 0 com o teste da T16), sementes **7001–7005 ajuste, 7101–7115
+> desenvolvimento, 8001–8015 confirmação de uso único**, avaliação em **todas** as reps com cadeia de fallback.
+
+Plano-mestre, passo 4: **Regra de paragem:** 2 pacotes seguidos sem ganho, orçamento esgotado, ou **H1 falha** →
+parar; o produto fica com a heurística + modelo atual, e isso documenta-se. Máx. 8 experiências.
+
+`docs/auditoria/ml-modelacao.md` §5:
+
+> **Hipóteses (uma por linha, decididas no horizonte dia, células de decisão):**
+> - H1 — v1.0.1 bate a heurística "devia fazer", média móvel (k = 5) e ridge linear **em todas as reps** (baselines
+>   com cadeia de fallback), ΔMAPE < 0 com DM-HLN + Holm sobre as baselines.
+> - H2 — LightGBM quantis (10/50/90) + CQR, com features só do passado, não é pior que o v1 (margem 0,05 pp) com
+>   cobertura 80 % ± 3 pp por grupo sexo × escalão.
+> - H3 — modelo de efeitos mistos (atleta, prova; `statsmodels` MixedLM → `bambi`) não é pior que o v1.
+> - H4 — ablação: retirar cada um de E2/E3/E6/E12 do v1 piora ≥ 0,05 pp (senão o componente sai em v2).
+>
+> **Critérios pré-registados:** ΔMAPE em todas as reps com IC 95 % (bootstrap por cluster de atleta, BCa) < 0 em
+> ≥ 3 de 4 células; DM-HLN p < 0,05 após Holm; ganho mínimo relevante ≥ 0,05 pp (ou ≥ 0,3 × CV intra-atleta);
+> CRPS e PIT sem degradação (KS do PIT p > 0,01); cobertura 80 % ∈ [77 %, 83 %] por horizonte e por grupo com
+> n ≥ 200; fuga 0 com o teste reforçado (ML-5).
+>
+> **Regra de paragem:** máx. 8 experiências; parar após 2 pacotes seguidos sem ganho ou se H1 falhar (nesse caso
+> o produto fica com a heurística + modelo atual, e isso documenta-se).
+
+### 4.3 Sementes
+
+| Conjunto | Sementes | Uso |
+|---|---|---|
+| ajuste | 7001–7005 | afinação; pode repetir-se |
+| desenvolvimento | 7101–7115 | decide H1–H4; **uma corrida por experiência**, sem segunda tentativa |
+| confirmação | 8001–8015 | **uso único**; recusada por código depois da primeira corrida (guarda implementada nas T30/T40; gastas na confirmação de 2026-11-11) |
+
+Fonte única em código: `V2_SEED_SETS` (`apps/web/src/lib/ml/runs.ts`); o harness Python repete os mesmos números e
+um teste compara-os (T30). Gastas, **nunca decidem nada**: 2001–2015, **4001–4015** (confirmação v1), 6201–6215;
+já vistas: 1001–1015, 3001–3015, 6001–6200. Demo: 9001+.
+
+### 4.4 Concretizações (o texto acima não as fixa; fixadas aqui antes de correr)
+
+- **Células:** `arranque`, `esparso`, `tipico`, `denso` do gerador 5.0, horizonte **dia**. **Grupos** (cobertura):
+  sexo × escalão FPN.
+- **Cadeia de fallback** (todos os modelos e baselines): previsão própria → média móvel k = 5 do mesmo grupo
+  (distância, estilo, piscina, intensidade) do atleta → mediana da equipa nesse grupo → ritmo mediano da equipa ×
+  distância. Cada rep regista que elo a serviu.
+- **Ganho mínimo:** vale o do plano-mestre (≥ 0,05 pp); o "0,3 × CV intra-atleta" de §5 é só relatado.
+- **H1** = superioridade (critérios completos) do v1.0.1 sobre cada baseline; família Holm = as 3 baselines.
+- **H2/H3** = não-inferioridade: limite superior do IC de ΔMAPE < +0,05 pp em ≥ 3/4 células, mais cobertura e PIT.
+  Conta como **ganho** só se também cumprir os critérios de superioridade.
+- **H4** = 4 ablações (E2, E3, E6, E12); o componente sai do candidato v2 se a ablação não piorar ≥ 0,05 pp; sair
+  conta como ganho (modelo mais simples).
+- **Testes:** DM-HLN sobre perdas agregadas por atleta-semana; Holm dentro de cada hipótese; no fim relata-se Holm
+  das 8 experiências.
+- **Orçamento (8):** H1 (1) → H2 LightGBM + CQR (1) → H3 MixedLM (1) + bambi (1) → H4 (4).
+- **Se H1 falhar:** paragem, sem confirmação; 8001–8015 ficam por gastar.
+- **Confirmação:** candidato v2 congelado vs v1.0.1, mais a afirmação H1, **uma única vez** em 8001–8015, relatada
+  passe ou não. Sem candidato → confirma-se só H1.
+
+### 4.5 Regras de decisão fixadas (2026-11-09, rondas de revisão 1 e 2, sem métricas v2)
+
+Cada regra leva a justificação numa linha. ΔMAPE = MAPE(modelo em teste) − MAPE(referência), em pp, no horizonte
+**dia**, por célula; negativo = o modelo em teste erra menos.
+
+- **Pacote** = uma experiência (uma corrida em desenvolvimento): H1, H2 (LightGBM + CQR), H3a (MixedLM), H3b
+  (bambi), H4-E2, H4-E3, H4-E6, H4-E12, por esta ordem; orçamento = 8 pacotes. *Porquê:* a unidade do orçamento e
+  a da paragem passam a ser a mesma, sem agrupamentos escolhidos depois.
+- **Paragem:** H1 falha → parar logo. Senão, a partir de H2, parar depois de **2 pacotes seguidos sem ganho** (ex.:
+  H2 e H3a sem ganho → H3b e H4 não correm) ou com os 8 gastos. *Porquê:* é a regra do plano-mestre aplicada à
+  unidade acima; H1 é uma porta, não um ganho.
+- **Superioridade** (H1, e "ganho" em H2/H3), em **≥ 3 das 4 células, com (a) e (b) nas mesmas células**:
+  (a) limite superior do IC 95 % BCa de ΔMAPE < 0; (b) estimativa pontual de ΔMAPE ≤ −0,05 pp; mais, uma vez
+  agregado sobre as 4 células, (c) DM-HLN p < 0,05 após Holm, com sinal a favor do modelo; e ainda (d) CRPS,
+  (e) PIT, (f) cobertura e (g) fuga como abaixo. *Porquê:* o IC dá a evidência e o ganho mínimo a relevância; a
+  relevância vai na estimativa pontual, como no plano-mestre, e não num limite do IC, para não exigir duas vezes.
+- **Não-inferioridade** (H2/H3): em ≥ 3/4 células, limite superior do IC 95 % BCa de ΔMAPE < +0,05 pp; mais
+  (d)–(g). DM-HLN **não decide** a NI (só relatado). *Porquê:* um teste de NI é a comparação do IC com a margem;
+  o DM testa diferença zero, que não é a hipótese.
+- **H4 (ablação):** ΔMAPE = MAPE(v1 sem o componente) − MAPE(v1). O componente **fica** só se a estimativa pontual
+  for ≥ +0,05 pp em ≥ 3/4 células; senão **sai** (= ganho). IC, DM-HLN e Holm das 4 ablações só relatados.
+  *Porquê:* tirar um componente é simplificar; basta não haver perda relevante, sem exigir significância.
+- **DM-HLN:** perda = APE de cada rep; diferença de perdas = APE(modelo em teste) − APE(referência), rep a rep.
+  **Uma série semanal única** que junta as **15 sementes de desenvolvimento** e as **4 células**: o valor de cada
+  semana é a média, ponderada pelo número de reps, das diferenças de todas as reps com esse índice de semana de
+  calendário. Variância HAC de Newey–West com ⌊T^(1/3)⌋ desfasamentos (T = n.º de semanas), depois a correção HLN;
+  bicaudal, com sinal a favor do modelo exigido. Um teste por comparação. Holm dentro de cada hipótese: H1 =
+  família das 3 baselines; H2 = 1 comparação; H3 = família {MixedLM, bambi}; H4 relatado. No fim relata-se Holm
+  das 8. *Porquê:* semanas com peso igual e reps com peso igual dentro de cada semana (não é exatamente o peso do
+  MAPE, que pesa cada rep por igual); o HAC cobre a autocorrelação deixada pelos efeitos persistentes de atleta.
+- **(d) CRPS sem degradação:** para **todos** os modelos, v1 incluído, CRPS aproximado por 2 × média do pinball em
+  τ ∈ {0,1; 0,5; 0,9}, normalizado pelo tempo observado (em %, unidades do MAPE), calculado da mesma forma em
+  todo o lado; limite superior do IC 95 % BCa de ΔCRPS < +0,05 pp em ≥ 3/4 células. Uma baseline só pontual tem
+  os 3 quantis iguais à previsão, e então esta aproximação dá exatamente o erro absoluto (o APE). *Porquê:* um só
+  método serve modelos t (v1) e só de quantis (LightGBM + CQR) sem ajustar distribuições; a margem do MAPE vale
+  porque o CRPS generaliza o erro absoluto.
+- **(e) PIT:** KS do PIT contra U(0, 1) com p > 0,01 em cada uma das 4 células, no horizonte dia. Só para modelos
+  com distribuição completa (v1, MixedLM, bambi). **Não se aplica a modelos só com quantis** (LightGBM + CQR): esses
+  são julgados pela cobertura (f) em vez do PIT. *Porquê:* o PIT não está definido a partir de 3 quantis sem uma
+  regra de caudas inventada.
+- **(f) Cobertura 80 %** ∈ [77, 83] % por horizonte e por grupo (sexo × escalão FPN) com n ≥ 200, nos horizontes
+  **rep e dia** (os dois que o exportador da T29 gera; o rótulo `próxima rep` do export é o horizonte rep); grupos
+  com n < 200 só relatados. *Porquê:* "por horizonte" do plano-mestre aplicado aos horizontes que existem no harness.
+- **A que modelo se aplicam (e) e (f):** só ao modelo em teste — o v1.0.1 em H1, o modelo de H2/H3 em
+  desenvolvimento e o **candidato selecionado** na confirmação; as baselines pontuais não têm PIT nem intervalo.
+- **(g) Fuga:** 0 violações com o `checkCausality` da T25/T16, nos horizontes rep e dia.
+- **Bootstrap:** BCa por cluster de atleta, B = 2000 reamostragens, `numpy.random.default_rng(0)`; os mesmos
+  clusters reamostrados para todas as comparações da mesma corrida (pares). *Porquê:* B ≥ 2000 é o habitual para
+  BCa e uma semente fixa torna o IC reproduzível.
+- **Fallback vazio:** se o último elo (ritmo mediano da equipa × distância) não existir para a rep, a rep sai da
+  avaliação dos dois modelos **desse par de comparação** (não globalmente) e é contada e relatada por célula e por
+  par. *Porquê:* os dois modelos comparados são avaliados no mesmo conjunto de reps, sem inventar uma previsão.
+- **Escolha do candidato v2** (determinística): entre H2, H3a e H3b com ganho, o melhor M* é o de menor média, sobre
+  as 4 células, da estimativa pontual de ΔMAPE. **Empate** = |média(M) − média(M*)| ≤ 0,01 pp, sempre medido contra
+  M* (não entre pares, por isso não há cadeias: A~M*, B~M* e A≁B não importa). Entre M* e os empatados com ele
+  escolhe-se o mais simples na ordem fixa MixedLM < bambi < LightGBM. As saídas do H4
+  aplicam-se só se nenhum de H2/H3 tiver ganho: o candidato é então o v1 sem **todos** os componentes que saíram,
+  em conjunto. Sem ganho em lado nenhum → sem candidato. *Porquê:* a regra fica escrita antes de ver resultados.
+- **Confirmação (8001–8015, uma vez):** (i) H1 passa se o v1.0.1 cumprir a superioridade acima sobre as 3
+  baselines; (ii) candidato de H2/H3 passa se cumprir a superioridade sobre o v1.0.1; candidato do H4 passa se
+  cumprir a não-inferioridade sobre o v1.0.1. Critérios, células, B e semente iguais aos do desenvolvimento.
+  Relatado passe ou não; não há segunda corrida. Se H1 falhar em desenvolvimento, para-se **sem corrida de
+  confirmação**, mostre (ii) o que mostrar. Se (i) falhar na confirmação, aplica-se a regra de paragem: o produto
+  fica com a heurística + modelo atual e o v2 **não** entra, mesmo que (ii) passe. O v2 só entra em sombra se (i) e
+  (ii) passarem. *Porquê:* H1 é a porta de toda a fase; um v2 sem baselines batidas não tem referência.
+
+#### 4.5.1 Ronda de revisão 3 (2026-11-09, correção pré-dados)
+
+Prevalece sobre o resto de §4.5 onde houver diferença.
+
+- **N1 — índice de semana do DM-HLN:** semanas inteiras contadas desde a primeira data do dataset (2025-09-01),
+  índice = ⌊(data − 2025-09-01) / 7 dias⌋; a série é ordenada por esse índice. *Porquê:* o número de semana ISO
+  reinicia em janeiro e baralharia a ordem de que depende a variância Newey–West.
+- **N2/N3 — horizonte:** o CRPS (d) e o DM-HLN aplicam-se **por horizonte**, nas mesmas 4 células de (a). *Porquê:*
+  juntar horizontes misturaria erros de escala diferente numa só estatística.
+- **N4 — amostra de (e) e (f):** usam as reps reduzidas do par, a mesma amostra da comparação. *Porquê:* o critério
+  probabilístico e o de erro ficam medidos sobre exatamente as mesmas reps.
+- **N5 — distribuição de referência:** a estatística HLN compara-se com t(T − 1). *Porquê:* é a convenção de Harvey,
+  Leybourne & Newbold (1997) para amostras finitas.
+
+*2026-11-09, ronda de revisão 4 (correção pré-dados; sem métricas v2, só exportações das sementes de ajuste
+7001–7005):* duas regras acrescentadas a §4.5.1; prevalecem sobre §4.5, incluindo "A que modelo se aplicam (e) e (f)".
+
+- **Decisão só nas células de (a):** os critérios (d) e DM-HLN decidem apenas dentro das 4 células de (a); qualquer
+  horizonte fora dessas células, incluindo rep se não for célula, é só relatado e nunca decide. *Porquê:* uma única
+  unidade de decisão (horizonte dia, 4 células) evita multiplicar critérios e testes.
+- **(e) e (f) só no candidato:** aplicam-se apenas ao modelo candidato; para o v1, que é a referência, os valores
+  de (e) e (f) são relatados e nunca bloqueiam nada. *Porquê:* a calibração exige-se ao modelo que pode entrar no
+  produto; o v1 já está congelado e em produção.
+
+#### 4.5.2 H3: efeitos aleatórios cruzados (2026-11-10, nota pré-dados)
+
+H3 pré-regista efeitos aleatórios "atleta, prova" (§4.2); prevalece sobre qualquer simplificação. A exportação não
+tem coluna de prova: **prova realiza-se como estilo × distância**, a chave de grupo das baselines. Os efeitos são
+**cruzados** (interceptos aleatórios independentes de atleta e de prova; em statsmodels, um grupo constante e
+`vc_formula` com `atleta` e `prova`; em bambi, `(1|atleta) + (1|prova)` com `sample_new_groups=True`). Efeitos fixos:
+carga7dM, historicoGrupo, semanasHistorico, log da distância, sexo, piscina, intensidade. Variância preditiva: SE
+dos efeitos fixos + variância dos efeitos aleatórios (condicional se o atleta/prova foi visto, completa se não) +
+residual. Valores fixos, sem afinação: MIN_TRAIN = 200, refit_days = 7. Nenhum dado de desenvolvimento foi visto.
+
+#### 4.5.3 Emenda 2026-11-10: concretizações do avaliador H1 (nota pré-dados)
+
+Escrita com o avaliador (`ml/src/aquastats_ml/h1.py`) antes de qualquer exportação ou corrida em 7101–7115; só as
+sementes de ajuste 7001–7005 foram usadas (ensaio `v2-h1-ensaio`, que não decide nada). Não muda nenhum critério;
+fixa a leitura mais conservadora onde o texto acima deixa a implementação em aberto.
+
+- **Amostra e alvo:** todas as reps exportadas (o exportador só traz reps plausíveis; `limpa` não filtra); APE e CRPS
+  normalizados pelo tempo observado `timeS`, nunca pela `verdade` sintética.
+- **Cluster do bootstrap:** atleta **dentro da semente** (os ids de atleta repetem-se entre sementes, que são equipas
+  independentes). Mesmo `default_rng(0)` e mesmos clusters em todos os pares; se o fallback vazio tirar um atleta
+  inteiro de um par, o número de clusters por célula fica relatado.
+- **Quantis e PIT do v1:** q_τ = mean + sd · t_df⁻¹(τ) (os `lo`/`hi` exportados coincidem com q10/q90); PIT =
+  F_t((y − mean)/sd; df), só nas reps servidas pelo próprio v1 (elo 0).
+- **Fronteiras, sem arredondar:** (a) limite superior < 0 estrito; (b) ≤ −0,05 pp inclusivo; (c) p Holm < 0,05
+  estrito e estatística < 0 (diferença = APE(v1) − APE(baseline)), h = 1; (d) limite superior < +0,05 pp estrito.
+  p em falta (NaN) ou célula sem dados contam como falha.
+- **(d) e (a)/(b):** as ≥ 3/4 células de (d) contam-se à parte; "mesmas células" só se exige a (a) e (b), como escrito.
+- **Empate:** a regra de empate de §4.5 (≤ 0,01 pp) serve só para escolher o candidato v2 e não se aplica a H1. Um
+  empate entre o v1 e uma baseline não cumpre (a)/(b): H1 é rejeitada.
+- **(e)/(f) em H1:** pela ronda 4 de §4.5.1, os valores do v1 são relatados e não decidem. A cobertura conta como não
+  coberta uma rep com intervalo em falta (servida por fallback); grupos sexo × escalão com n < 200 só relatados.
+- **(g) Fuga:** v1 pelo `checkCausality` TS da T25, corrido pelo exportador sobre os mesmos dados e registado em
+  `manifest.json` (`causality`, por célula × semente × horizonte rep e dia); baselines pelo `causality.py` em todas
+  as células × sementes, horizontes rep e dia. Qualquer violação, ou registo do v1 em falta, faz falhar (g).
+- **Ridge:** α = 100, escolhido numa grelha {0,01; 0,1; 1; 10; 100; 1000} só em 7001–7005 (`v2tune-ridge-*` em
+  `runs.jsonl`); fixo antes de H1.
+
+*2026-11-10, correção de redação (pré-dados; nenhum critério muda):* o cluster atleta-dentro-da-semente acima é a
+unidade **correta** (equipas independentes por semente), não a "leitura mais conservadora"; juntar ids iguais entre
+sementes criaria clusters artificiais.
+
+#### 4.5.4 Emenda 2026-11-10: concretizações dos avaliadores H2–H4 (nota pré-dados)
+
+Escrita com os avaliadores (`ml/src/aquastats_ml/h234.py`) antes de qualquer corrida de H2–H4 em 7101–7115; só as
+sementes de ajuste 7001–7005 foram usadas (ensaios `v2-H2-ensaio`, `v2-H3a-ensaio`, `v2-H4-ensaio`, que não decidem
+nada). Não muda nenhum critério; fixa a leitura mais literal onde o texto acima deixa a implementação em aberto. Vale
+tudo o que §4.5.3 fixou para H1 (amostra, alvo `timeS`, cluster atleta-na-semente, B, semente, fallback vazio por par).
+
+- **Sentido:** ΔX = X(modelo em teste) − X(v1.0.1) em H2/H3; em H4, X(v1 sem o componente) − X(v1.0.1). A diferença do
+  DM-HLN tem o mesmo sentido (estatística < 0 = a favor do modelo em teste).
+- **Fronteiras, sem arredondar:** NI com limite superior < +0,05 pp estrito; (e) p > 0,01 estrito, nas 4 células;
+  (f) [0,77; 0,83] inclusivo; (a), (b), (c), (d) como em §4.5.3; H4 fica com estimativa ≥ +0,05 pp, inclusivo. Célula
+  sem dados ou p em falta contam como falha (em H4, uma célula em falta não conta para o componente ficar).
+- **Classificação H2/H3:** "rejeitada" sem NI; "não pior" com NI = (NI em ≥ 3/4 células) + (d) + (e) + (f) + (g);
+  "ganho" = NI + (a)+(b) nas mesmas ≥ 3/4 células + (c). A média de ΔMAPE da escolha do candidato é a média simples
+  das 4 estimativas pontuais por célula; no empate (≤ 0,01 pp) só se tolera o erro de vírgula flutuante (10⁻¹²).
+- **(c) Holm:** H2 = 1 comparação (p cru). H3 = família {MixedLM, bambi}, mas os dois pacotes correm em separado: o
+  pacote que corre sem o p do outro (H3a sempre; H3b se o H3a não tiver resultado) usa 2p, o majorante do p de Holm
+  qualquer que seja o outro; o H3b usa o Holm completo com o p cru do H3a (`v2-h3a.json`). A classificação do H3a é a
+  da sua corrida e não muda depois.
+- **(e) PIT:** MixedLM e bambi preveem uma normal no log-ritmo; PIT = Φ((log y − log q50) / sd), sd = (log q90 − log
+  q50) / z₀,₉, só nas reps servidas pelo próprio modelo (elo 0). LightGBM + CQR: não se aplica (§4.5).
+- **(f) Cobertura:** sobre as reps do par (N4), como no H1: uma rep servida pelo fallback não tem intervalo e conta
+  como **não coberta**. Um horizonte sem nenhum grupo com n ≥ 200 falha (não há o que verificar). A cobertura só das
+  reps do próprio modelo é relatada e não decide.
+- **(g) Fuga:** H2/H3 = 0 violações do candidato com `causality.py` (horizontes rep e dia, todas as células ×
+  sementes) **e** registo do v1 do exportador completo e a 0. Em H4 a regra é só a estimativa pontual (§4.5): (g) não
+  entra; a fuga das ablações não é verificada aqui (o exportador só regista a do v1) e fica para a confirmação de um
+  candidato H4, cuja não-inferioridade inclui (g).
+- **Paragem e ordem por código:** em desenvolvimento o avaliador recusa, antes de registar a corrida, um pacote fora da
+  ordem de §4.5 ou depois de a regra de paragem ter parado. `--experiment H4` avalia as ablações por ordem (E2, E3,
+  E6, E12), cada uma um pacote; quando a regra para, as seguintes ficam "não corre" e não são avaliadas. No ensaio em
+  ajuste avaliam-se todas e anota-se onde pararia.
+- **bambi:** a preditiva de §4.5.2 calcula-se pelos momentos da posterior, sem sorteios: efeitos fixos + efeito do
+  grupo visto; grupo novo = mistura dos grupos existentes em cada sorteio da posterior, que são os momentos exatos do
+  `sample_new_groups=True` do bambi 0.21 (sorteia um grupo existente ao acaso); mais σ². Assim a previsão de uma rep não
+  depende das outras reps pedidas (o teste de fuga) nem de ruído de Monte Carlo. `cores=1`; um `SamplingError` do
+  PyMC é um ajuste falhado (fallback), como os erros numéricos.
+- **MixedLM e bambi:** uma previsão que transborde (exp(log-ritmo ± z·sd) não finito) fica sem previsão e entra o
+  fallback, como já acontecia com uma variância não finita.
+
+*2026-11-10, acrescento (pré-dados; nenhum critério muda):* uma previsão exportada com `df` vazio ("sem caudas t",
+`docs/ml/exportacao-tabelas.md`; é o caso de "v1 sem E6") é normal: quantis e PIT com t de df = ∞. O ensaio H4 em
+7001–7005 parou num IC com quantis em falta por causa disto, antes da correção.
+
+## 5. Registo v2
+
+### H1 — v1.0.1 vs baselines (desenvolvimento 7101–7115, 2026-11-10, corrida única)
+
+Exportação `export-ml-dev` (commit `29d7da6`, `dirty: false`, 120 registos de fuga do v1). A avaliação é
+`python -m aquastats_ml.benchmark --seeds dev --experiment H1 --save v2-h1`, com pré-corrida às
+2026-11-10T01:30:54.083Z e linha `ok` às 2026-11-10T01:46:56.830Z em `runs.jsonl`. O registo marca `dirty: true`
+porque a linha da exportação ainda não estava no commit. Resultados completos em `docs/ml/results/v2-h1.{md,json}`.
+Horizonte dia; ridge α = 100 (afinado só em 7001–7005). ΔX = X(v1.0.1) − X(baseline), em pp; IC 95 % BCa por
+cluster atleta-na-semente, B = 2000, `default_rng(0)`.
+
+| célula | n | vazias removidas | ΔMAPE vs devia fazer | ΔMAPE vs média móvel 5 | ΔMAPE vs ridge | ΔCRPS vs devia fazer / média móvel / ridge [limite sup.] | PIT KS p do v1 |
+|---|---|---|---|---|---|---|---|
+| arranque | 38 893 | 1 475 | −4,93 [−5,45; −4,53] | −5,79 [−6,30; −5,38] | −13,71 [−14,80; −12,62] | −5,91 [−5,50] / −6,77 [−6,35] / −14,70 [−13,60] | 1,1e-6 |
+| esparso | 66 148 | 483 | −4,53 [−4,98; −4,14] | −5,52 [−5,94; −5,10] | −11,75 [−12,75; −10,86] | −5,53 [−5,13] / −6,52 [−6,10] / −12,75 [−11,86] | 5,7e-26 |
+| tipico | 189 254 | 577 | −3,10 [−3,31; −2,91] | −4,24 [−4,46; −4,01] | −12,11 [−12,90; −11,36] | −4,03 [−3,83] / −5,17 [−4,93] / −13,04 [−12,29] | 6,4e-57 |
+| denso | 226 309 | 394 | −2,73 [−2,93; −2,56] | −3,90 [−4,13; −3,69] | −11,29 [−12,22; −10,50] | −3,64 [−3,46] / −4,80 [−4,59] / −12,19 [−11,40] | 1,9e-40 |
+
+As reps de fallback vazio são as mesmas nos 3 pares: o 1.º dia de cada equipa, sem passado. O v1 nunca ficou vazio.
+
+| critério | devia fazer | média móvel 5 | ridge |
+|---|---|---|---|
+| (a)+(b) nas mesmas células | 4/4 cumpre | 4/4 cumpre | 4/4 cumpre |
+| (c) DM-HLN estat. / p / p Holm (40 semanas) | −5,24 / 5,9e-6 / 5,9e-6 cumpre | −8,04 / 8,5e-10 / 1,7e-9 cumpre | −10,91 / 2,1e-13 / 6,2e-13 cumpre |
+| (d) ΔCRPS limite sup. < +0,05 | 4/4 cumpre | 4/4 cumpre | 4/4 cumpre |
+| (g) fuga | v1 0 (checkCausality TS, 120 registos); baselines 0 (rep e dia, todas as células × sementes) — cumpre | | |
+
+**(e) e (f) do v1 são só relatados e não decidem, pela ronda 4 de §4.5.1** (o v1 é a referência congelada).
+- **(f) Cobertura 80 %:** global 0,795 em rep e em dia. Os 12 grupos sexo × escalão têm todos n ≥ 200 e ficam
+  todos dentro de [0,77; 0,83]. Em rep vão de 0,782 (M infantis B, n = 3 043) a 0,799 (M seniores); em dia vão de
+  0,789 (M infantis B) a 0,799.
+- **(e) PIT:** o KS rejeita a uniformidade em todas as células (p entre 1,1e-6 e 6,4e-57), e falharia o limiar
+  p > 0,01 se decidisse. Com n de 39 a 226 mil reps, o KS deteta desvios pequenos. A fiabilidade em `tipico`
+  (nominal → observada) é 0,50 → 0,484, 0,80 → 0,796 e 0,95 → 0,963: o centro é um pouco estreito e as caudas um
+  pouco largas.
+
+**Decisão H1: aceite.** O v1.0.1 cumpre (a)+(b), (c), (d) e (g) contra cada uma das 3 baselines. A fase continua
+para H2 (T37); 8001–8015 continuam por gastar até à confirmação.
+
+#### 4.5.5 Emenda 2026-11-10: decisões sobre os ensaios H2–H4 (nota pré-dados)
+
+Escrita depois dos ensaios em 7001–7005 (`v2-H2-ensaio`, `v2-H3a-ensaio`, `v2-H4-ensaio`) e antes de qualquer corrida de
+H2–H4 em 7101–7115; nenhum dado de desenvolvimento de H2–H4 foi visto.
+
+- **H3b (bambi) não corre: não é executável com os recursos disponíveis.** Orçamento 0 €, CPU local, pytensor sem
+  g++ (modo Python): ~40 s por ajuste, ~11 430 ajustes em desenvolvimento (avaliação + teste de fuga, os mesmos do
+  H3a), ≈ 127 h; e na janela de treino grande a amostragem dá 928 de 1000 sorteios divergentes, por isso a posterior
+  não seria fiável. Não gasta orçamento de experiências. Na regra de paragem H3 = H3a e o H3b conta como **sem
+  ganho**. O avaliador recusa `--experiment H3b` em desenvolvimento antes de registar a corrida.
+- **(f) mantém a leitura literal** (§4.5.3/§4.5.4): uma rep servida pelo fallback não tem intervalo no produto e conta
+  como não coberta. A cobertura só das reps do próprio modelo (elo 0) é relatada ao lado e não decide. A leitura
+  **mantém-se, não muda**, apesar de o ensaio em ajuste ter mostrado que penaliza o H2 (cobertura 0,62 com fallback,
+  0,79 só nas reps do LightGBM, que só prevê depois de 1000 linhas de treino + 200 de calibração).
+- **H4, limitação conhecida do critério pré-registado:** a ablação de E6 só muda a calibração (o intervalo, não a
+  média), por isso o ΔMAPE é 0 por construção e, com o critério só de MAPE, o E6 sai do candidato. O critério não
+  muda; o efeito do E6 na calibração só pode aparecer na confirmação de um candidato H4 (não-inferioridade com (e)/(f)).
+- **Incidente dos ensaios em paralelo:** três ensaios em ajuste escreveram ao mesmo tempo no `runs.jsonl` e perdeu-se
+  uma linha de pré-corrida (ensaio H4, ~02:17:09Z), assinalada depois numa linha `note` (02:42:23Z). A partir daqui,
+  as corridas em desenvolvimento são **só sequenciais**.
+
+#### 4.5.6 Emenda 2026-11-10: pacote de desenvolvimento abortado (nota pré-dados)
+
+Decisão do coordenador antes de qualquer corrida em desenvolvimento do H2–H4 (sem métricas v2 de desenvolvimento):
+
+- Um pacote de desenvolvimento **abortado** (OOM, crash) conta como **sem ganho**. Fica registado no `runs.jsonl`
+  e a sequência continua. Gasta orçamento, como qualquer pacote corrido.
+- Abortado = a experiência tem linhas em `v2dev` (o pré-registo, ou também a linha `aborted`) mas nenhuma linha `ok`.
+  Basta o pré-registo, porque o SO pode matar o processo por OOM antes de escrever a linha `aborted`.
+- A verificação de ordem aceita o pacote anterior abortado como corrido sem ganho. A regra de paragem conta-o como
+  sem ganho. A regra de uma corrida por experiência (§4.3) continua a recusar repetir o pacote abortado.
+- Posição: a §4.5.5 está depois da §5 (Registo v2) por ter sido acrescentada ao fim do ficheiro. Não foi movida para
+  junto da §4.5.4 porque movê-la seria editar texto já escrito.
+
+### H2 — LightGBM quantis + CQR vs v1.0.1 (desenvolvimento 7101–7115, 2026-11-11, corrida única)
+
+Mesma exportação `export-ml-dev` do H1 (commit `29d7da6`, `dirty: false`, 120 registos de fuga do v1, 0 violações;
+`dataSha256` igual ao das linhas do H1). A avaliação é
+`python -m aquastats_ml.benchmark --seeds dev --experiment H2 --save v2-h2`, no commit `664b2b7` (pré-corrida
+`dirty: false`), com pré-corrida às 2026-11-11T13:06:50.184Z e linha `ok` às 2026-11-11T14:31:50.912Z em
+`runs.jsonl`. A linha `ok` marca `dirty: true` porque a própria corrida já tinha escrito o `runs.jsonl` e os
+resultados. Resultados completos em `docs/ml/results/v2-h2.{md,json}`. Horizonte dia; ΔX = X(LightGBM + CQR com a
+cadeia de fallback) − X(v1.0.1), em pp; IC 95 % BCa por cluster atleta-na-semente, B = 2000, `default_rng(0)`.
+
+| célula | n | vazias removidas | MAPE H2 | MAPE v1 | ΔMAPE [IC 95 %] | ΔCRPS [IC 95 %] |
+|---|---|---|---|---|---|---|
+| arranque | 38 893 | 1 475 | 8,007 | 2,894 | +5,11 [+4,74; +5,58] | +5,50 [+5,13; +5,95] |
+| esparso | 66 148 | 483 | 7,361 | 2,896 | +4,47 [+4,14; +4,84] | +4,37 [+4,06; +4,71] |
+| tipico | 189 254 | 577 | 5,949 | 2,649 | +3,30 [+3,11; +3,51] | +2,92 [+2,75; +3,11] |
+| denso | 226 309 | 394 | 5,243 | 2,564 | +2,68 [+2,52; +2,84] | +2,37 [+2,24; +2,50] |
+
+Média de ΔMAPE nas 4 células: +3,89 pp.
+
+| critério | resultado |
+|---|---|
+| NI: limite sup. de ΔMAPE < +0,05 em ≥ 3/4 | 0/4 — falha |
+| (d) limite sup. de ΔCRPS < +0,05 em ≥ 3/4 | 0/4 — falha |
+| (e) PIT | não se aplica (modelo só de quantis); julgado por (f) |
+| (f) cobertura 80 % em [0,77; 0,83], grupos n ≥ 200, rep e dia | 0/12 grupos dentro, em rep e em dia — falha |
+| (g) fuga | v1 0; candidato 0 (rep e dia, todas as células × sementes) — cumpre |
+| (a)+(b) nas mesmas células | 0/4 — falha |
+| (c) DM-HLN estat. / p / p Holm | +5,10 / 9,1e-6 / 9,1e-6 (H2 é uma só comparação, §4.5.2: p Holm = p cru) — falha (estatística > 0: o v1 é melhor) |
+
+- **(f) Cobertura, leitura literal (§4.5.5):** global 0,617 em rep e em dia. Os 12 grupos sexo × escalão vão de
+  0,602 (M seniores, n = 174 248) a 0,656 (M infantis B, n = 3 043), todos abaixo de 0,77. Só nas reps servidas
+  pelo próprio LightGBM (elo 0), a cobertura é 0,799. Este valor é relatado e não decide.
+- **Fallback:** 22,9 % das reps avaliadas são servidas pela cadeia de fallback (elos 1–3), sem intervalo. O valor
+  sai de 1 − 0,617/0,799, porque essas reps contam como não cobertas. As reps de fallback vazio (o 1.º dia de cada
+  equipa) são as mesmas do H1 e foram removidas.
+
+**Decisão H2: rejeitada.** O H2 falha a não-inferioridade, (d) e (f), e não tem ganho. Na regra de paragem conta
+como pacote sem ganho.
+
+### H3 — efeitos mistos: H3a MixedLM vs v1.0.1; H3b bambi não executável (desenvolvimento 7101–7115, 2026-11-11, corrida única)
+
+Antes da corrida, o `runs.jsonl` tinha a linha `ok` do H2 (2026-11-11T14:31:50.912Z, decisão `rejeitada`), e não
+uma linha `aborted`. Mesma exportação `export-ml-dev` do H1 e do H2. A avaliação é
+`python -m aquastats_ml.benchmark --seeds dev --experiment H3a --save v2-h3a`, no commit `2a0f4d7` (pré-corrida
+`dirty: false`), com pré-corrida às 2026-11-11T14:32:57.982Z e linha `ok` às 2026-11-11T15:07:43.779Z em
+`runs.jsonl`. A linha `ok` marca `dirty: true` pela mesma razão que o H2. Resultados completos em
+`docs/ml/results/v2-h3a.{md,json}`. O H3b (bambi) não corre (§4.5.5). Mesmas convenções do H2:
+ΔX = X(MixedLM com a cadeia de fallback) − X(v1.0.1).
+
+| célula | n | vazias removidas | MAPE H3a | MAPE v1 | ΔMAPE [IC 95 %] | ΔCRPS [IC 95 %] | PIT KS p (n) |
+|---|---|---|---|---|---|---|---|
+| arranque | 38 893 | 1 475 | 6,474 | 2,894 | +3,58 [+3,31; +3,91] | +3,86 [+3,61; +4,17] | 0,0 (31 287) |
+| esparso | 66 148 | 483 | 7,021 | 2,896 | +4,13 [+3,85; +4,48] | +4,04 [+3,80; +4,34] | 0,0 (59 236) |
+| tipico | 189 254 | 577 | 5,917 | 2,649 | +3,27 [+3,10; +3,43] | +3,08 [+2,95; +3,20] | 0,0 (182 513) |
+| denso | 226 309 | 394 | 5,533 | 2,564 | +2,97 [+2,80; +3,16] | +2,99 [+2,85; +3,13] | 0,0 (218 653) |
+
+Média de ΔMAPE nas 4 células: +3,49 pp. Os p do KS são 0,0 em vírgula flutuante, ou seja, menores do que o menor
+número representável. Ajustes do MixedLM: 11 400, 0 falhados, 0 avisos de convergência.
+
+| critério | resultado |
+|---|---|
+| NI: limite sup. de ΔMAPE < +0,05 em ≥ 3/4 | 0/4 — falha |
+| (d) limite sup. de ΔCRPS < +0,05 em ≥ 3/4 | 0/4 — falha |
+| (e) PIT KS p > 0,01 (log-normal) nas 4 | 0/4 — falha |
+| (f) cobertura 80 % em [0,77; 0,83], grupos n ≥ 200, rep e dia | 0/12 grupos dentro, em rep e em dia — falha |
+| (g) fuga | v1 0; candidato 0 — cumpre |
+| (a)+(b) nas mesmas células | 0/4 — falha |
+| (c) DM-HLN estat. / p / p Holm | +7,86 / 1,4e-9 / 2,9e-9 (H3b sem resultado: 2p) — falha (estatística > 0: o v1 é melhor) |
+
+- **(f) Cobertura, leitura literal:** global 0,911 em rep e em dia. Os grupos vão de 0,899 (M juvenis A,
+  n = 36 608) a 0,932 (M juniores, n = 32 395), todos acima de 0,83, ou seja, intervalos largos de mais. Só nas reps
+  do próprio MixedLM (elo 0), a cobertura é 0,965. Este valor é relatado e não decide.
+- **Fallback:** 5,6 % das reps avaliadas são servidas pela cadeia de fallback (1 − 0,911/0,965). As reps de
+  fallback vazio são as mesmas do H1 e do H2.
+
+**Decisão H3: sem ganho.** O H3a é rejeitado: falha a não-inferioridade, (d), (e) e (f). O H3b não é executável e
+conta como sem ganho (§4.5.5).
+
+### Regra de paragem depois do H3 (2026-11-11)
+
+O código (`h234.stop_reason` sobre `history_from_runs` de `v2dev`) dá
+`[H1 aceite, H2 rejeitada, H3a rejeitada, H3b não executável]` → «2 pacotes seguidos sem ganho».
+`check_order_and_stop("H4", …)` recusa o H4.
+
+**2 pacotes seguidos sem ganho → parar; H4 não corre.** Não há candidato v2 (`choose_candidate`: nenhum ganho em
+H2/H3 e nenhum H4). As sementes 8001–8015 não são usadas. O v1.0.1 continua a ser o modelo em produção.
+
+### Confirmação v2: sem candidato, só H1 (2026-11-11, nota antes da exportação)
+
+Não há candidato v2 para congelar (paragem acima). Pelo pré-registo (§4.4: «Sem candidato → confirma-se só H1»), a
+confirmação em 8001–8015 avalia só a afirmação H1: v1.0.1 vs "devia fazer", média móvel k = 5 e ridge. O avaliador é
+`ml/src/aquastats_ml/h1.py` com os mesmos critérios e parâmetros do H1 em dev (refatorado em 3360145/1d2e709, hash diferente; pela leitura do diff o caminho H1 não muda), com os critérios de §4.5 e §4.5.3, ridge α = 100 (afinado só em
+7001–7005), B = 2000 e `default_rng(0)`; nenhum código que mexa nos números muda. O harness fica congelado no commit
+desta nota.
+
+Corrige-se a penúltima frase da secção acima («As sementes 8001–8015 não são usadas»): pelo §4.4 só ficariam por
+gastar se H1 tivesse falhado; H1 foi aceite, por isso são usadas **uma vez**, nesta confirmação. É uma exportação TS
+(`export-synthetic.ts --ml --seeds confirm --confirm-once`) e uma avaliação
+(`python -m aquastats_ml.benchmark --seeds confirm --experiment H1 --save confirmacao-v2`). O resultado relata-se
+passe ou falhe. Uma corrida abortada conta como gasta e não se repete.
+
+### Confirmação v2: só H1 (confirmação 8001–8015, 2026-11-11, uma única vez)
+
+Exportação `export-ml-confirm` (commit `8d0a033`, `dirty: false`, 120 registos de fuga do v1, 0 violações), para
+`.local/ml-confirm/`. A avaliação é
+`python -m aquastats_ml.benchmark --seeds confirm --experiment H1 --save confirmacao-v2`, com pré-corrida às
+2026-11-11T15:17:30.350Z e linha `ok` às 2026-11-11T15:35:49.395Z em `runs.jsonl`. O registo marca `dirty: true`
+porque a linha da exportação ainda não estava no commit, como no H1 de desenvolvimento. Resultados completos em
+`docs/ml/results/confirmacao-v2.{md,json}`. Horizonte dia; ridge α = 100; avaliador `h1.py` refatorado depois do H1 em dev (hash diferente), sem efeito no caminho H1 pela leitura do diff; não demonstrado por reexecução (sementes gastas).
+ΔX = X(v1.0.1) − X(baseline), em pp; IC 95 % BCa por cluster atleta-na-semente, B = 2000, `default_rng(0)`.
+
+| célula | n | vazias removidas | ΔMAPE vs devia fazer | ΔMAPE vs média móvel 5 | ΔMAPE vs ridge | PIT KS p do v1 |
+|---|---|---|---|---|---|---|
+| arranque | 39 174 | 1 475 | −5,029 [−5,580; −4,551] | −5,829 [−6,388; −5,328] | −13,804 [−15,036; −12,601] | 5,33e-13 |
+| esparso | 67 675 | 445 | −4,642 [−5,025; −4,307] | −5,574 [−5,995; −5,193] | −12,145 [−13,193; −11,146] | 2,01e-47 |
+| tipico | 187 926 | 534 | −3,014 [−3,200; −2,814] | −4,191 [−4,386; −3,969] | −11,419 [−12,231; −10,673] | 8,77e-52 |
+| denso | 229 982 | 417 | −2,659 [−2,855; −2,471] | −3,805 [−4,029; −3,581] | −11,480 [−12,483; −10,596] | 1,54e-27 |
+
+| critério | devia fazer | média móvel 5 | ridge |
+|---|---|---|---|
+| (a)+(b) nas mesmas células | 4/4 cumpre | 4/4 cumpre | 4/4 cumpre |
+| (c) DM-HLN estat. / p / p Holm (40 semanas) | −4,872 / 1,874e-05 / 1,874e-05 cumpre | −7,346 / 7,205e-09 / 1,441e-08 cumpre | −11,691 / 2,562e-14 / 7,687e-14 cumpre |
+| (d) ΔCRPS limite sup. < +0,05 | 4/4 cumpre | 4/4 cumpre | 4/4 cumpre |
+| (g) fuga | v1 0 (checkCausality TS, 120 registos); baselines 0 (rep e dia, todas as células × sementes) — cumpre | | |
+
+**(e) e (f) do v1 são só relatados e não decidem (ronda 4 de §4.5.1).** (f) Cobertura 80 %: global 0,795 em rep e
+0,796 em dia; nenhum grupo sexo × escalão com n ≥ 200 fora de [0,77; 0,83]. (e) O KS rejeita a uniformidade do PIT
+em todas as células (p entre 8,77e-52 e 5,33e-13), como no desenvolvimento.
+
+**Confirmação H1: passa.** O v1.0.1 cumpre (a)+(b), (c), (d) e (g) contra cada uma das 3 baselines em 8001–8015,
+como em desenvolvimento. As sementes 8001–8015 ficam gastas (`SPENT_SEED_SETS.v2confirm`).
+
+v2 não entra no produto; v1.0.1 continua em produção.
+
+### Correções ao registo v2 (2026-11-11, revisão final; nada acima foi reescrito)
+
+- **(a) `dataSha256` não é o hash da exportação.** Em `runs.jsonl` é o SHA-256 de `ml/src/aquastats_ml/data.py` (a
+  chave vem do nome do módulo em `benchmark.py`); o hash dos CSV exportados não fica registado em lado nenhum. Onde
+  o H2 diz "`dataSha256` igual ao das linhas do H1" como prova de "mesma exportação", a prova certa é outra: o hash
+  do gerador (`generatorSha256`) não mudou e o n por célula é idêntico no H1, H2 e H3a.
+- **(b) O caminho H1 foi demonstrado igual por reexecução.** Correr o `h1.py` atual (o da confirmação) nas sementes
+  de ajuste 7001–7005 dá 0 diferenças face a `v2-h1-ensaio.json` (produzido com o `h1.py` do desenvolvimento), com
+  tolerância absoluta 1e-12 em n, MAPE, ΔMAPE e IC, ΔCRPS e limite superior, e estatística e p do DM; as duas
+  decisões são `aceite`. Substitui "não demonstrado por reexecução (sementes gastas)" na confirmação: as sementes
+  de ajuste podem repetir-se.
+- **(c) A regra "o H2 é uma só comparação" está em §4.5 (DM-HLN) e §4.5.4 (c)**, não em §4.5.2 (essa é a nota dos
+  efeitos cruzados do H3), como se cita no H2 e em `results/v2-h2.md`.
+- **(d) Edições no lugar depois da confirmação.** O commit `9394dcb` alterou no lugar as linhas 291 (dentro de §4.3),
+  656 (a nota antes da exportação) e 673 (a confirmação), contra a regra deste documento de só emendar em
+  subsecção. O texto novo é mais exato; o original fica no git (`git show 9394dcb -- docs/ml/experiments.md`).

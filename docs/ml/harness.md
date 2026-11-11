@@ -11,6 +11,11 @@ npm test                       # testes unitários, de propriedades, de fuga e o
 
 ## Gerador sintético (`src/lib/ml/synthetic.ts`, versão 4.0, congelada)
 
+Gerador 5.0 (`src/lib/ml/synthetic5.ts`, congelado; `docs/ml/datasheet-gerador.md` §9): mesma API, usado pela demo
+(`scripts/export-synthetic.ts`, `--generator 4.0` para o antigo) e pela bateria (`scripts/ml-realism.ts --generator 5.0`).
+Nenhuma métrica de modelo foi calculada com o 5.0 à data do congelamento (2026-11-09); as do v2 estão em
+`experiments.md` §5.
+
 ```ts
 import { generateDataset } from "./src/lib/ml/synthetic";
 const dataset = generateDataset("tipico", 3001);            // cenário, semente
@@ -63,3 +68,37 @@ Os nomes dos preditores estão em `src/lib/ml/registry.ts`. Resultados gravados 
 
 `--real ficheiro.json` corre os preditores sobre uma exportação (atletas, treinos, tempos) no
 formato do site. Nunca escreve nada. Em 2026-10-05 a base de produção tinha 0 tempos.
+
+## Harness Python (v2)
+
+O harness do ML v2 vive em `ml/` (Python 3.12, gerido com [uv](https://docs.astral.sh/uv/)). É offline e **nunca no CI**:
+corre só localmente, sobre os CSV exportados do gerador 5.0 (dados sintéticos).
+
+```bash
+# instalar o uv (uma vez): https://docs.astral.sh/uv/getting-started/installation/
+pip install uv            # ou: winget install astral-sh.uv
+
+# exportar as tabelas (ver exportacao-tabelas.md); os CSV ficam em .local/ml/ (git-ignorado)
+cd apps/web
+npx tsx scripts/export-synthetic.ts --ml --seeds tune --out ../../.local/ml/
+
+# o único comando de benchmark
+cd ../../ml
+uv run python -m aquastats_ml.benchmark --seeds tune --save <nome>
+uv run pytest tests/ -q   # testes do harness
+```
+
+- `UV_NATIVE_TLS=1` (prefixo do comando, nunca guardado em ficheiros) só é preciso localmente quando um antivírus ou
+  proxy intercepta o TLS e o `uv` não consegue descarregar pacotes.
+- Conjuntos de sementes: `tune` 7001–7005 (afinação), `dev` 7101–7115 (desenvolvimento), `confirm` 8001–8015
+  (confirmação). Desde 2026-11-11 (experiências v2 fechadas), `dev` e `confirm` estão em `SPENT`
+  (`ml/src/aquastats_ml/seeds.py`): o `benchmark` recusa qualquer spec que toque 7101–7115 ou 8001–8015, por nome ou
+  por número. Só o `tune` corre. O `benchmark` regista cada corrida antes de começar (uma falha acrescenta uma linha
+  `aborted`) e recusa um `--save` cujo resultado já exista.
+- Cada corrida acrescenta linhas a `docs/ml/runs.jsonl` (só acrescenta) com os SHA-256 do código.
+- `aquastats_ml.fidelity` é uma verificação de **autoconsistência do substituto** (LightGBM sobre os `factors`
+  exportados; Spearman entre a ordem do SHAP e a dos `factors`, por célula × semente, mediana dos grupos). Como
+  log(mean) é a soma dos `factors`, a concordância é esperada por construção: **não é prova de que as explicações do v1
+  sejam fiéis**. Uma verificação real exigiria os inputs dos termos no export ou uma ablação por perturbação dos
+  inputs (trabalho futuro). É só informativo: não decide nada, não conta para o orçamento e nunca vai para a UI.
+- **Nunca no CI**: nada de `ml/` entra em `.github`; os CSV exportados não se commitam (os resultados em `docs/ml/results/` sim, por convenção).

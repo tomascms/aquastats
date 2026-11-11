@@ -99,8 +99,11 @@ function RepStrip({ set }: { set: SetSummary }) {
   const H = 56;
   const y = (s: number) => 6 + ((s - lo) / Math.max(hi - lo, 0.01)) * (H - 12);
   const x = (i: number) => (set.reps === 1 ? W / 2 : 10 + (i * (W - 20)) / (set.reps - 1));
+  const count = { faster: 0, same: 0, slower: 0 };
+  for (const row of set.rows) count[repPosition(row.timeS, due, te)] += 1;
+  const summary = `${t("Cada rep face à faixa normal do atleta; mais rápido fica em cima.")} ${t("{faster} mais rápidas, {same} dentro, {slower} mais lentas.", count)}`;
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="mt-2 h-14 w-full" role="img" aria-label={t("Cada rep face à faixa normal do atleta; mais rápido fica em cima.")}>
+    <svg viewBox={`0 0 ${W} ${H}`} className="mt-2 h-14 w-full" role="img" aria-label={summary}>
       <rect x={0} y={y(due - te)} width={W} height={Math.max(1, y(due + te) - y(due - te))} className="fill-panel-2" />
       <line x1={0} x2={W} y1={y(due)} y2={y(due)} className="stroke-line-strong" strokeDasharray="4 3" />
       {set.rows.map((row, i) => {

@@ -58,6 +58,9 @@ class User(Base):
     terms_version: Mapped[str | None] = mapped_column(Text, nullable=True)
     terms_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     inactivity_notice_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Migration 018: from 13, the athlete's own consent to health data (separate from the terms).
+    health_consent_version: Mapped[str | None] = mapped_column(Text, nullable=True)
+    health_consent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -153,6 +156,8 @@ class Athlete(Base):
     primary_stroke: Mapped[str] = mapped_column(Text, default="free")
     is_placeholder: Mapped[bool] = mapped_column(Boolean, default=True)
     extra: Mapped[dict] = mapped_column(JSONB, default=dict)
+    # Migration 018: the team owner was warned that this athlete (no account) is about to be deleted.
+    retention_notice_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

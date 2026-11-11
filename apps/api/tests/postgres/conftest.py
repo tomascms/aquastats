@@ -122,6 +122,8 @@ def _seed_team(conn: psycopg.Connection, label: str) -> Team:
         uid = uuid.uuid4()
         t.swimmers.append(uid)
         user(uid, "swimmer", "swimmer", f"Atleta {label}{i + 1}")
+        # Their own health consent too (from 13 it replaces the guardian's), so turning 13 keeps the seed valid.
+        conn.execute("update users set health_consent_version = '2026-11-09', health_consent_at = now() where id = %s", (uid,))
         conn.execute(
             "insert into parental_consents (user_id, birth_date, guardian_email, status, nonce) values (%s, %s, %s, 'granted', %s)",
             (uid, date(date.today().year - 11, 1, 1), f"responsavel{i}@{label.lower()}.test", uuid.uuid4().hex),

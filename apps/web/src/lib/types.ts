@@ -378,6 +378,8 @@ export type AppState = {
   syncing: boolean;
   /** Older workouts (beyond the recent window) are loaded too: the model may now use the whole history. */
   historyLoaded: boolean;
+  /** The older-history request failed: screens show an error with a retry instead of loading forever. */
+  historyError: boolean;
   teamName: string;
   joinCode: string;
   athletes: Athlete[];
