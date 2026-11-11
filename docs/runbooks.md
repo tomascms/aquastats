@@ -191,11 +191,16 @@ Efeito para quem já usa: atletas com conta e ≥ 13 anos deixam de poder regist
 marcarem a caixa (o que já existe não é apagado); atletas sem data de nascimento conhecida ficam bloqueados até
 ela ser indicada.
 
+Limite conhecido: o link do responsável traz o token no caminho (`/responsavel/<token>`), por isso o token aparece nos
+registos de pedidos da edge. Passá-lo para um `#fragmento` (que o browser não envia) muda a página e os emails; fica
+para quando se mexer nessa página. O token expira e só dá acesso à decisão desse atleta.
+
 ## Retenção (contas inativas há 3 anos)
 
 `POST /api/v1/auth/internal/retention` avisa por email as contas a 30 dias de fazer 3 anos sem uso e apaga, pelo
 fluxo de eliminar conta, as avisadas há 30 dias que não voltaram a entrar. Um treinador com atletas na equipa não
-é apagado (fica no registo como `retention: account ... kept`). Sem `CRON_SECRET` (≥ 32 caracteres) o endpoint
+é apagado (fica no registo como `retention: account ... kept`) e volta a ser tentado 30 dias depois, não todos os dias.
+Uma conta sem email nunca é avisada, por isso nunca é apagada. Sem `CRON_SECRET` (≥ 32 caracteres) o endpoint
 responde 404. Corre uma vez por dia no Cloud Scheduler (3 jobs grátis por conta de faturação):
 
 ```bash
@@ -303,7 +308,8 @@ produção. Começar pelo Turnstile.
 
 ## Monitorização e alertas
 
-Sem alertas automáticos, por decisão do dono (20/10/2026): os alertas do Cloud Monitoring passam a ser pagos a partir
+Sem alertas automáticos de erros, por decisão do dono (20/10/2026). A única exceção é a disponibilidade: os emails do
+UptimeRobot quando o site ou a API não respondem (abaixo, passo do dono). Os alertas do Cloud Monitoring passam a ser pagos a partir
 de 01/09/2027 e o plano grátis da Cloudflare não envia emails por erros dos Workers. Tudo o que existe é gratuito e
 sem prazo: logs da API no Cloud Logging (50 GiB/mês grátis) e Workers Logs da Cloudflare. A vigilância é manual:
 olhar para os logs depois de cada deploy e quando um treinador se queixar.

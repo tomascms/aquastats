@@ -1,7 +1,7 @@
 # Data processing agreement (template for clubs)
 
 > **Draft: this text must be reviewed by a lawyer before it is signed.** Template under GDPR art. 28. Version
-> 2026-10-20. The Portuguese version ([dpa-clubes.md](dpa-clubes.md)) prevails.
+> 2026-11-09. The Portuguese version ([dpa-clubes.md](dpa-clubes.md)) prevails.
 
 Between:
 
