@@ -561,3 +561,42 @@ Decisão do coordenador antes de qualquer corrida em desenvolvimento do H2–H4 
   sem ganho. A regra de uma corrida por experiência (§4.3) continua a recusar repetir o pacote abortado.
 - Posição: a §4.5.5 está depois da §5 (Registo v2) por ter sido acrescentada ao fim do ficheiro. Não foi movida para
   junto da §4.5.4 porque movê-la seria editar texto já escrito.
+
+### H2 — LightGBM quantis + CQR vs v1.0.1 (desenvolvimento 7101–7115, 2026-11-11, corrida única)
+
+Mesma exportação `export-ml-dev` do H1 (commit `29d7da6`, `dirty: false`, 120 registos de fuga do v1, 0 violações;
+`dataSha256` igual ao das linhas do H1). A avaliação é
+`python -m aquastats_ml.benchmark --seeds dev --experiment H2 --save v2-h2`, no commit `664b2b7` (pré-corrida
+`dirty: false`), com pré-corrida às 2026-11-11T13:06:50.184Z e linha `ok` às 2026-11-11T14:31:50.912Z em
+`runs.jsonl`. A linha `ok` marca `dirty: true` porque a própria corrida já tinha escrito o `runs.jsonl` e os
+resultados. Resultados completos em `docs/ml/results/v2-h2.{md,json}`. Horizonte dia; ΔX = X(LightGBM + CQR com a
+cadeia de fallback) − X(v1.0.1), em pp; IC 95 % BCa por cluster atleta-na-semente, B = 2000, `default_rng(0)`.
+
+| célula | n | vazias removidas | MAPE H2 | MAPE v1 | ΔMAPE [IC 95 %] | ΔCRPS [IC 95 %] |
+|---|---|---|---|---|---|---|
+| arranque | 38 893 | 1 475 | 8,007 | 2,894 | +5,11 [+4,74; +5,58] | +5,50 [+5,13; +5,95] |
+| esparso | 66 148 | 483 | 7,361 | 2,896 | +4,47 [+4,14; +4,84] | +4,37 [+4,06; +4,71] |
+| tipico | 189 254 | 577 | 5,949 | 2,649 | +3,30 [+3,11; +3,51] | +2,92 [+2,75; +3,11] |
+| denso | 226 309 | 394 | 5,243 | 2,564 | +2,68 [+2,52; +2,84] | +2,37 [+2,24; +2,50] |
+
+Média de ΔMAPE nas 4 células: +3,89 pp.
+
+| critério | resultado |
+|---|---|
+| NI: limite sup. de ΔMAPE < +0,05 em ≥ 3/4 | 0/4 — falha |
+| (d) limite sup. de ΔCRPS < +0,05 em ≥ 3/4 | 0/4 — falha |
+| (e) PIT | não se aplica (modelo só de quantis); julgado por (f) |
+| (f) cobertura 80 % em [0,77; 0,83], grupos n ≥ 200, rep e dia | 0/12 grupos dentro, em rep e em dia — falha |
+| (g) fuga | v1 0; candidato 0 (rep e dia, todas as células × sementes) — cumpre |
+| (a)+(b) nas mesmas células | 0/4 — falha |
+| (c) DM-HLN estat. / p / p Holm | +5,10 / 9,1e-6 / 9,1e-6 (sem p do H3: 2p) — falha (estatística > 0: o v1 é melhor) |
+
+- **(f) Cobertura, leitura literal (§4.5.5):** global 0,617 em rep e em dia. Os 12 grupos sexo × escalão vão de
+  0,602 (M seniores, n = 174 248) a 0,656 (M infantis B, n = 3 043), todos abaixo de 0,77. Só nas reps servidas
+  pelo próprio LightGBM (elo 0), a cobertura é 0,799. Este valor é relatado e não decide.
+- **Fallback:** 22,9 % das reps avaliadas são servidas pela cadeia de fallback (elos 1–3), sem intervalo. O valor
+  sai de 1 − 0,617/0,799, porque essas reps contam como não cobertas. As reps de fallback vazio (o 1.º dia de cada
+  equipa) são as mesmas do H1 e foram removidas.
+
+**Decisão H2: rejeitada.** O H2 falha a não-inferioridade, (d) e (f), e não tem ganho. Na regra de paragem conta
+como pacote sem ganho.
