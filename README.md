@@ -71,6 +71,15 @@ flowchart LR
 
 Data model, flows and decisions: [docs/arquitetura.md](docs/arquitetura.md) and [docs/adr/](docs/adr/).
 
+### Trade-offs
+
+| Choice | What it buys | What it costs |
+|---|---|---|
+| Cloudflare Workers (OpenNext) + Cloud Run (FastAPI) + Neon, at €0 | No fixed bill. Cloud Run scales to zero (`min-instances` 0, max 3, CPU only during requests), Neon suspends its compute when idle, and a €1 GCP budget alerts early ([runbooks](docs/runbooks.md)) | The first request after an idle spell waits for both to wake up. There are no paid automatic alerts, only logs and a manual check |
+| Row-level security in Postgres | Tenant isolation does not depend on every query being right. A query without context returns nothing ([ADR 0002](docs/adr/0002-roles-e-rls.md)) | Every request sets user, team and role in the transaction. Two database roles to manage. The isolation tests have to run against a real Postgres |
+| ML in the browser (TypeScript, Web Worker) | No inference server and no cost per prediction. Navigation never waits for the model ([ADR 0003](docs/adr/0003-snapshot-e-modelo-fora-do-main-thread.md)) | The model has to live in TS. With 30 swimmers × 4 seasons, the first request of a session runs a full pass of about 3 s, and a reload runs it again ([ML card §6](docs/ml/README.md)). Python libraries (LightGBM, MixedLM) stay in the offline harness, where they did not beat v1 ([case study](docs/portfolio/caso-ml.md)) |
+| Shadow mode + append-only prediction ledger | A new model is judged on real times before anyone sees it. `ML_CHAMPION` / `ML_SHADOW` switch at runtime, without a build ([monitoring](docs/ml/monitorizacao.md)) | Promotion waits for ≥ 200 paired reps over ≥ 6 weeks. Until then the better synthetic model stays hidden |
+
 ## Engineering highlights
 
 Measured locally on a synthetic team (32 swimmers × 4 seasons, 71,636 times) with RLS on and a throttled phone
@@ -116,6 +125,8 @@ A hierarchical state model (v1.0, robust Kalman filter) predicts every training 
 - Production has no timed reps yet to confirm it, so it runs **in shadow mode**: predictions go to an immutable
   ledger and coaches keep seeing the previous model. Race predictions exist in the engine but are not shown.
 - Every attempt, including the ones that failed, is logged: [docs/ml/](docs/ml/README.md).
+- A second generation (LightGBM quantiles + CQR, mixed effects) did not beat v1.0.1 and stopped under the
+  pre-registered rule. Case study, in Portuguese: [docs/portfolio/caso-ml.md](docs/portfolio/caso-ml.md).
 
 ## Repository layout
 
