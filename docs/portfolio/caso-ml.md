@@ -27,7 +27,7 @@ fisiológico**, documentado num datasheet ao estilo de Gebru et al.:
 [`docs/ml/datasheet-gerador.md`](../ml/datasheet-gerador.md). A v2 usa o gerador 5.0, congelado e identificado pelo
 SHA-256 no pré-registo ([`experiments.md` §4.1](../ml/experiments.md)).
 
-- Quatro células de decisão: `arranque`, `esparso`, `tipico` e `denso`, que vão de 6 a 40 semanas de dados.
+- Quatro células de decisão: `arranque`, `esparso`, `tipico` e `denso`.
 - As sementes estão separadas por papel: **ajuste 7001–7005**, **desenvolvimento 7101–7115** e **confirmação
   8001–8015, de uso único** ([§4.3](../ml/experiments.md)). As sementes gastas em fases anteriores são recusadas
   por código.
@@ -41,7 +41,7 @@ SHA-256 no pré-registo ([`experiments.md` §4.1](../ml/experiments.md)).
 O v1.0.1 compara-se com três baselines, todas com a mesma cadeia de fallback
 ([§4.4](../ml/experiments.md)):
 
-- **"devia fazer"**, a heurística que o site já usava: tempos esperados a partir de treinos anteriores;
+- **"devia fazer"** ([código](../../ml/src/aquastats_ml/baselines.py)), a heurística que o site já usava: tempos esperados a partir de treinos anteriores;
 - **média móvel k = 5** do mesmo grupo (distância, estilo, piscina e intensidade);
 - **ridge linear**, com α = 100 afinado só nas sementes de ajuste.
 
