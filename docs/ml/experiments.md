@@ -589,7 +589,7 @@ Média de ΔMAPE nas 4 células: +3,89 pp.
 | (f) cobertura 80 % em [0,77; 0,83], grupos n ≥ 200, rep e dia | 0/12 grupos dentro, em rep e em dia — falha |
 | (g) fuga | v1 0; candidato 0 (rep e dia, todas as células × sementes) — cumpre |
 | (a)+(b) nas mesmas células | 0/4 — falha |
-| (c) DM-HLN estat. / p / p Holm | +5,10 / 9,1e-6 / 9,1e-6 (sem p do H3: 2p) — falha (estatística > 0: o v1 é melhor) |
+| (c) DM-HLN estat. / p / p Holm | +5,10 / 9,1e-6 / 9,1e-6 (H2 é uma só comparação, §4.5.2: p Holm = p cru) — falha (estatística > 0: o v1 é melhor) |
 
 - **(f) Cobertura, leitura literal (§4.5.5):** global 0,617 em rep e em dia. Os 12 grupos sexo × escalão vão de
   0,602 (M seniores, n = 174 248) a 0,656 (M infantis B, n = 3 043), todos abaixo de 0,77. Só nas reps servidas
