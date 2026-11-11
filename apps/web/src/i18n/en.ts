@@ -2020,7 +2020,7 @@ export const en = {
   "Só a partir dos 13 anos e com a data de nascimento indicada; abaixo disso, autoriza o responsável parental.": "Only from 13 and with a birth date given; below that, a parent or guardian consents.",
   "Não há uma autorização tua para retirar.": "There is no consent of yours to withdraw.",
   "{faster} mais rápidas, {same} dentro, {slower} mais lentas.": "{faster} faster, {same} within, {slower} slower.",
-  "{n} sessões; última {time}.": "{n} sessions; latest {time}.",
+  "Da primeira à última sessão: {first} → {last}.": "From the first to the latest session: {first} → {last}.",
   "Não foi possível carregar a frequência cardíaca.": "Couldn't load the heart rate.",
   "Escolhe um grupo para comparar com a referência da fase.": "Pick a group to compare with the phase reference.",
   "Presenças (4 sem.)": "Attendance (4 wk)",
@@ -2036,5 +2036,7 @@ export const en = {
   "Só podes atualizar o teu perfil.": "You can only update your own profile.",
   "Só podes editar os teus recordes.": "You can only edit your own records.",
   "Usa o link dos resultados em direto (https://…).": "Use the live results link (https://…).",
+  "Volume do grupo {group} nas últimas 4 semanas, por zona.": "{group} group volume over the last 4 weeks, by zone.",
+  "Modelo inválido.": "Invalid model.",
   // @@APPEND@@
 } as const;

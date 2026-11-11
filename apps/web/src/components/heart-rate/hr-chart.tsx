@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 import { useT } from "@/i18n/provider";
 import { api } from "@/lib/api";
@@ -9,6 +9,7 @@ import type { HrSession } from "@/lib/types";
 /** Heart-rate curve for one session, with the max marked. Pure SVG, scales to the container. */
 export function HrChart({ session }: { session: HrSession }) {
   const t = useT();
+  const captionId = useId();
   // The snapshot carries no samples: the curve is fetched when the chart is shown.
   const [loaded, setLoaded] = useState<{ id: string; samples: HrSession["samples"]; failed?: boolean } | null>(null);
   const needsSamples = session.samples.length === 0;
@@ -47,13 +48,13 @@ export function HrChart({ session }: { session: HrSession }) {
 
   return (
     <figure className="rounded-2xl border border-line bg-panel p-4">
-      <figcaption className="mb-2 flex flex-wrap items-baseline justify-between gap-2 text-sm">
+      <figcaption id={captionId} className="mb-2 flex flex-wrap items-baseline justify-between gap-2 text-sm">
         <span className="font-semibold">{t("Frequência cardíaca")}</span>
         <span className="font-mono text-xs text-mute">
           {stats}
         </span>
       </figcaption>
-      <svg viewBox={`0 0 ${width} ${height}`} className="h-28 w-full" preserveAspectRatio="none" role="img" aria-label={`${t("Frequência cardíaca")}: ${stats}`}>
+      <svg viewBox={`0 0 ${width} ${height}`} className="h-28 w-full" preserveAspectRatio="none" role="img" aria-labelledby={captionId}>
         <path d={path} fill="none" stroke="currentColor" strokeWidth="1.5" className="text-coral" vectorEffect="non-scaling-stroke" />
         <circle cx={x(peak[0])} cy={y(peak[1])} r="3" className="fill-coral" />
       </svg>

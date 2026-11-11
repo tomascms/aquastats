@@ -100,7 +100,7 @@ export function AthleteProfile({ athlete }: { athlete: Athlete }) {
       <p className="mt-1 text-sm text-mute">
         {t("Nível (melhor prova)")}:{" "}
         <span className="font-semibold text-mist">
-          {best ? `${formatEvent(best.distanceM, best.stroke)} ${best.course === "lcm" ? "PL" : "PC"} · ${raceClock(best.timeS)} · ${best.points} ${t("pontos World Aquatics")}` : <HistoryStatus empty="—" />}
+          {best ? `${formatEvent(best.distanceM, best.stroke)} ${best.course === "lcm" ? "PL" : "PC"} · ${raceClock(best.timeS)} · ${best.points} ${t("pontos World Aquatics")}` : <span role="status"><HistoryStatus empty="—" /></span>}
         </span>
       </p>
 
