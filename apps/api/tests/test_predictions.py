@@ -59,7 +59,7 @@ def _world():
 def _body(athlete, workout, reps=(1,), **extra):
     return {
         "model": "estado",
-        "modelVersion": "2.0",
+        "modelVersion": "1.0.1",
         "role": "challenger",
         "horizon": "day",
         "items": [
@@ -176,3 +176,27 @@ def test_ledger_out_serialises_a_row():
     )
     out = predictions.ledger_out(row)
     assert out["targetDate"] == "2026-10-06" and out["repNumber"] == 3 and out["predictedAt"].startswith("2026-10-05")
+
+
+def test_refuses_a_model_or_version_the_site_does_not_run():
+    athlete, workout = _world()
+    for model, version in (("estado", "9.9"), ("inventado", "1"), ("atual", "1.0.1")):
+        body = {**_body(athlete, workout), "model": model, "modelVersion": version}
+        with pytest.raises(HTTPException) as err:
+            predictions.record_predictions(FakeSession([athlete, workout]), COACH, body)
+        assert err.value.status_code == 400
+
+
+def test_allowed_models_match_the_web_models():
+    """SY-15: a new model version on the site needs the same line here, or the ledger would refuse it."""
+    import re
+    from pathlib import Path
+
+    web = Path(__file__).resolve().parents[2] / "web" / "src" / "lib" / "ml" / "models.ts"
+    source = web.read_text(encoding="utf-8")
+    v1 = re.search(r'const V1_VERSION = "([^"]+)"', source).group(1)
+    found = {
+        model: v1 if version == "V1_VERSION" else version.strip('"')
+        for model, version in re.findall(r'\{ id: "(\w+)", version: ("[^"]+"|V1_VERSION)', source)
+    }
+    assert found == predictions.MODEL_VERSIONS

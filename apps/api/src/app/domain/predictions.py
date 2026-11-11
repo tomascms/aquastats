@@ -23,6 +23,9 @@ from .commands import _now
 from .models import Athlete, PredictionLedger, TimeLog, Workout
 from .serializers import as_uuid
 
+# The models the site runs, by id → version (apps/web/src/lib/ml/models.ts; tests/test_predictions.py checks they
+# match). Anything else is refused, so a hand-made request can't open a series of its own in the ledger.
+MODEL_VERSIONS = {"atual": "1", "estado": "1.0.1"}
 ROLES = {"champion", "challenger"}
 HORIZONS = {"rep", "day", "week", "month", "year"}
 CONFIDENCES = {"alta", "média", "baixa"}
@@ -119,6 +122,8 @@ def record_predictions(session: Session, payload: dict, body: dict, _request=Non
     team_id: UUID = payload["team_uuid"]
     model = _label(body.get("model"), 60, "Modelo")
     version = _label(body.get("modelVersion"), 40, "Versão")
+    if MODEL_VERSIONS.get(model) != version:
+        raise HTTPException(status_code=400, detail="Modelo inválido.")
     role = body.get("role") if body.get("role") in ROLES else None
     horizon = body.get("horizon") if body.get("horizon") in HORIZONS else None
     if not role or not horizon:
