@@ -276,9 +276,11 @@ def _blocked(client, admin_engine, team_id, ids, method, path, body):
     assert _team_digest(admin_engine, team_id) == before, (method, path)
 
 
+@pytest.mark.parametrize("engine", ["api", "superuser"])
 @pytest.mark.parametrize("method,path,body", COACH_TO_OTHER_TEAM, ids=[f"{m} {p}" for m, p, _ in COACH_TO_OTHER_TEAM])
-def test_coach_cannot_write_another_teams_data(world, api_engine, admin_engine, client_for, method, path, body):
-    client = client_for(api_engine, world.a.coach, "coach", world.a)
+def test_coach_cannot_write_another_teams_data(world, api_engine, admin_engine, client_for, method, path, body, engine):
+    """"superuser" ignores RLS, so the application's own ownership check is what refuses."""
+    client = client_for(api_engine if engine == "api" else admin_engine, world.a.coach, "coach", world.a)
     _blocked(client, admin_engine, world.b.team, _team_ids(admin_engine, world.b), method, path, body)
 
 
@@ -289,15 +291,19 @@ def test_swimmer_cannot_touch_a_teammates_data(world, api_engine, admin_engine, 
     _blocked(client, admin_engine, world.a.team, _team_ids(admin_engine, mate), method, path, body)
 
 
-def test_another_teams_season_plan_id_creates_a_new_plan_instead(world, api_engine, admin_engine, client_for):
-    """An id the caller can't see is treated as new: the plan lands in the caller's team, with its own id."""
+@pytest.mark.parametrize("engine", ["api", "superuser"])
+def test_another_teams_season_plan_id_is_refused_or_creates_a_new_plan(world, api_engine, admin_engine, client_for, engine):
+    """404 when the row is visible (superuser: the app check refuses); 200 when RLS hides it (treated as new: the plan
+    lands in the caller's team, with its own id). Team B is unchanged either way."""
     ids = _team_ids(admin_engine, world.b)
     before = _team_digest(admin_engine, world.b.team)
-    client = client_for(api_engine, world.a.coach, "coach", world.a)
+    client = client_for(api_engine if engine == "api" else admin_engine, world.a.coach, "coach", world.a)
     body = {"id": ids["plan"], "name": "Intruso", "start": TODAY, "end": "2027-06-30"}
     response = client.put("/api/v1/season-plans", json=body, headers={"Idempotency-Key": uuid.uuid4().hex})
-    assert response.status_code == 200 and response.json()["id"] != ids["plan"], response.text
+    assert response.status_code in (200, 404), response.text
     assert _team_digest(admin_engine, world.b.team) == before
-    with admin_engine.begin() as conn:
-        assert conn.execute(text("select team_id from season_plans where id = :p"), {"p": response.json()["id"]}).scalar() == world.a.team
-        conn.execute(text("delete from season_plans where id = :p"), {"p": response.json()["id"]})
+    if response.status_code == 200:
+        assert response.json()["id"] != ids["plan"]
+        with admin_engine.begin() as conn:
+            assert conn.execute(text("select team_id from season_plans where id = :p"), {"p": response.json()["id"]}).scalar() == world.a.team
+            conn.execute(text("delete from season_plans where id = :p"), {"p": response.json()["id"]})
