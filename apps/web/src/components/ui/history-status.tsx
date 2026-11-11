@@ -10,7 +10,8 @@ export function HistoryStatus({ empty }: { empty: string }) {
   if (historyLoaded) return <>{empty}</>;
   if (!historyError) return <>{t("A carregar…")}</>;
   return (
-    <span role="alert">
+    // Callers render this inside a role="status" region, which announces it; a nested alert read it twice.
+    <span>
       {t("Não foi possível carregar o histórico.")}{" "}
       <button type="button" className="btn-ghost h-11" onClick={actions.retryHistory}>
         {t("Tentar de novo")}

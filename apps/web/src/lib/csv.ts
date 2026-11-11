@@ -17,7 +17,7 @@ export function csvCell(value: Cell): string {
 
 /** BOM (Excel reads UTF-8) + rows joined by `;` and CRLF. */
 export function toCsv(rows: Cell[][]): string {
-  return "﻿" + rows.map((row) => row.map(csvCell).join(";")).join("\r\n");
+  return "\uFEFF" + rows.map((row) => row.map(csvCell).join(";")).join("\r\n");
 }
 
 const STATUS_LABEL = (status: AttendanceStatus) =>

@@ -274,7 +274,7 @@ export function runStateModel(
     };
   };
 
-  const record = (row: TrainingRep, athleteId: string, forecast: Forecast, kind: TeamForecast["filter"], filter: AthleteFilter, pBreakBy?: number) => {
+  const record = (row: TrainingRep, athleteId: string, forecast: Forecast, kind: TeamForecast["filter"], pBreakBy?: number) => {
     out.set(row.log.id, { ...forecast, athleteId, filter: kind, pBreakBy });
   };
 
@@ -308,7 +308,7 @@ export function runStateModel(
       const learnable = hooks.select ? hooks.select(athleteId, day, today, filter, prior) : null;
       const learns = (row: TrainingRep) => !excluded.has(row.log.id) && !isPlanned(row) && (!learnable || learnable.has(row.log.id));
       if (!options.fatigueGrid) {
-        if (horizon.kind === "day") for (const row of today) record(row, athleteId, filter.forecast(row, prior, known), "day", filter);
+        if (horizon.kind === "day") for (const row of today) record(row, athleteId, filter.forecast(row, prior, known), "day");
         // E4: what is left of the previous rep's error in the same set carries over (AR(1), rep horizon only).
         let carrySet = "";
         let carry = 0;
@@ -319,7 +319,7 @@ export function runStateModel(
             carry = 0;
           }
           const ar = options.withinSetAR && carry ? { offset: options.withinSetAR * carry, variance: 0 } : undefined;
-          if (horizon.kind === "rep") record(row, athleteId, filter.forecast(row, prior, known, ar), "rep", filter);
+          if (horizon.kind === "rep") record(row, athleteId, filter.forecast(row, prior, known, ar), "rep");
           if (learns(row)) {
             const before = options.withinSetAR ? filter.forecast(row, prior, known).logMean : 0;
             zScores.push(filter.update(row, prior, known));
@@ -338,7 +338,7 @@ export function runStateModel(
             const { plan } = planOf(filter, set, prior, known);
             const fc = profile.forecast(plan);
             set.forEach((row, i) =>
-              record(row, athleteId, filter.forecast(row, prior, on ? known : knownPlain, on ? { offset: fc.meanPenalty[i], variance: fc.varPenalty[i] } : undefined), "day", filter, breakProbability(fc.pBreakBy[i])),
+              record(row, athleteId, filter.forecast(row, prior, on ? known : knownPlain, on ? { offset: fc.meanPenalty[i], variance: fc.varPenalty[i] } : undefined), "day", breakProbability(fc.pBreakBy[i])),
             );
           }
         }
@@ -351,7 +351,7 @@ export function runStateModel(
               const { plan } = planOf(filter, set.slice(0, k + 1), prior, known, k - 1);
               const fc = profile.forecast(plan);
               const extra = on ? { offset: fc.meanPenalty[k], variance: fc.varPenalty[k] } : undefined;
-              record(set[k], athleteId, filter.forecast(set[k], prior, on ? known : knownPlain, extra), "rep", filter, breakProbability(fc.pBreakBy[k]));
+              record(set[k], athleteId, filter.forecast(set[k], prior, on ? known : knownPlain, extra), "rep", breakProbability(fc.pBreakBy[k]));
               if (learns(set[k])) zScores.push(filter.update(set[k], prior, on ? known : knownPlain, extra));
             }
             const seen = set.filter(learns);
@@ -393,7 +393,7 @@ export function runStateModel(
           if (clone.day != null && raceDay > clone.day) clone.advance(raceDay, loadsBetween(athleteId, clone.day, raceDay), true, gammaPrior(clone, day));
           const row = raceRow(race);
           clone.newSession(row.workoutId);
-          record(row, athleteId, clone.forecast(row, priorFor(clone, day), RACE_AHEAD), "lead", clone);
+          record(row, athleteId, clone.forecast(row, priorFor(clone, day), RACE_AHEAD), "lead");
         }
       }
     }
@@ -450,8 +450,8 @@ export function runStateModel(
             set.forEach((other, i) => leadSets.set(other.log.id, { offset: fc.meanPenalty[i], variance: fc.varPenalty[i], pBreakBy: breakProbability(fc.pBreakBy[i]) }));
           }
           const extra = leadSets.get(row.log.id);
-          if (profile && !profileOn) record(row, athleteId, clone.forecast(row, priorFor(clone, day), aheadPlain), "lead", clone, extra?.pBreakBy);
-          else record(row, athleteId, clone.forecast(row, priorFor(clone, day), ahead, extra), "lead", clone, extra?.pBreakBy);
+          if (profile && !profileOn) record(row, athleteId, clone.forecast(row, priorFor(clone, day), aheadPlain), "lead", extra?.pBreakBy);
+          else record(row, athleteId, clone.forecast(row, priorFor(clone, day), ahead, extra), "lead", extra?.pBreakBy);
         }
       }
     }
