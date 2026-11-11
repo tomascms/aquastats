@@ -41,7 +41,8 @@ controller, under the [privacy policy](https://aquastats.net/privacidade).
 7. Notify the Club of a personal data breach without undue delay and, where possible, within 48 hours of becoming aware
    of it.
 8. At the end of the contract, delete the Club's data (the team owner can delete the team at any time), unless the law
-   requires it to be kept. Recovery backups are gone within 7 days.
+   requires it to be kept. Recovery backups are gone within 7 days [confirm] — once the daily
+   backup is enabled (until then, 6 hours).
 9. Make available the information needed to demonstrate compliance and allow reasonable audits, with 30 days' notice
    and at most once a year.
 

@@ -74,7 +74,7 @@ Tudo foi fixado **antes** de correr ([§4.5](../ml/experiments.md)):
 - regra de paragem: 2 pacotes seguidos sem ganho.
 
 Cada corrida fica registada antes de começar em [`docs/ml/runs.jsonl`](../ml/runs.jsonl), um ficheiro onde só se
-acrescentam linhas e que guarda os SHA-256 do código e dos dados.
+acrescentam linhas e que guarda os SHA-256 do código e do gerador.
 
 ![Vantagem do v1.0.1 em MAPE, por hipótese e célula, com IC 95 %](img/delta-mape.svg)
 
@@ -93,9 +93,10 @@ acrescentam linhas e que guarda os SHA-256 do código e dos dados.
 [`v2-h3a.json`](../ml/results/v2-h3a.json)). Só o primeiro fator abaixo está medido. Os outros dois são uma leitura
 que nenhuma experiência testou:
 
-- **Medido: os candidatos precisam de dados para arrancar.** O LightGBM só prevê depois de 1000 linhas de treino mais
-  200 de calibração ([emenda 4.5.5](../ml/experiments.md)). Até lá, quem responde é a cadeia de fallback, que serve
-  22,9 % das reps. No MixedLM são 5,6 % ([§5 H2 e H3](../ml/experiments.md)).
+- **Os candidatos precisam de dados para arrancar.** O LightGBM só prevê depois de 1000 linhas de treino mais
+  200 de calibração ([emenda 4.5.5](../ml/experiments.md)). Até lá, quem responde é a cadeia de fallback. Medido: a
+  cadeia de fallback serve 22,9 % das reps no LightGBM e 5,6 % no MixedLM ([§5 H2 e H3](../ml/experiments.md)).
+  Não medido: quanto isso pesa no ΔMAPE (o MixedLM perde com só 5,6 % de fallback).
 - **Leitura:** o v1 aprende online por atleta, com priors fisiológicos que, no gerador, têm a forma certa. Este é o
   limite de Goodhart da secção 2.
 - **Leitura:** os candidatos só veem features tabulares de cada rep: carga a 7 dias, histórico do grupo, "devia
@@ -104,9 +105,9 @@ que nenhuma experiência testou:
 **Confirmação de uso único (8001–8015).** Sem candidato v2, o pré-registo manda confirmar só o H1
 ([§5, nota](../ml/experiments.md)). A confirmação **passa**: o v1.0.1 cumpre todos os critérios contra as 3
 baselines, com ΔMAPE de −2,66 a −13,80 pp e fuga 0 ([`confirmacao-v2.md`](../ml/results/confirmacao-v2.md)).
-O avaliador `h1.py` foi refatorado entre o desenvolvimento e a confirmação, e o hash dele mudou. Pela leitura do diff,
-o caminho do H1 não muda. Mas isso não foi demonstrado por reexecução, porque as sementes já estão gastas. As
-sementes 8001–8015 ficam gastas.
+O avaliador `h1.py` foi refatorado entre o desenvolvimento e a confirmação, e o hash dele mudou. O caminho do H1 não
+muda: correr o `h1.py` atual nas sementes de ajuste 7001–7005 dá 0 diferenças face a `v2-h1-ensaio.json`
+(tolerância 1e-12; [§5, correções de 2026-11-11](../ml/experiments.md)). As sementes 8001–8015 ficam gastas.
 
 O v1.0 já tinha passado uma confirmação anterior contra o seu antecessor, no gerador 3.0 com as sementes 4001–4015:
 ΔMAPE agregado de −0,161 pp [−0,213; −0,113] ([`experiments.md` §3](../ml/experiments.md),
@@ -168,6 +169,9 @@ gerador (Node). Depois corre um único comando de benchmark (Python/uv), que é 
 cd apps/web && npm ci && npx tsx scripts/export-synthetic.ts --ml --seeds tune --out ../../.local/ml/
 cd ../../ml && uv run python -m aquastats_ml.benchmark --seeds tune --experiment H1 --save ensaio-local
 ```
+
+O benchmark acrescenta linhas a `docs/ml/runs.jsonl` e escreve em `docs/ml/results/`: numa reprodução, não commitar
+essas alterações.
 
 Os gráficos desta página regeneram-se a partir dos JSON versionados. Este comando não corre modelos nem gasta
 sementes:

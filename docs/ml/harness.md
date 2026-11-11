@@ -13,7 +13,8 @@ npm test                       # testes unitários, de propriedades, de fuga e o
 
 Gerador 5.0 (`src/lib/ml/synthetic5.ts`, congelado; `docs/ml/datasheet-gerador.md` §9): mesma API, usado pela demo
 (`scripts/export-synthetic.ts`, `--generator 4.0` para o antigo) e pela bateria (`scripts/ml-realism.ts --generator 5.0`).
-Nenhuma métrica de modelo foi calculada com o 5.0.
+Nenhuma métrica de modelo foi calculada com o 5.0 à data do congelamento (2026-11-09); as do v2 estão em
+`experiments.md` §5.
 
 ```ts
 import { generateDataset } from "./src/lib/ml/synthetic";
@@ -90,9 +91,10 @@ uv run pytest tests/ -q   # testes do harness
 - `UV_NATIVE_TLS=1` (prefixo do comando, nunca guardado em ficheiros) só é preciso localmente quando um antivírus ou
   proxy intercepta o TLS e o `uv` não consegue descarregar pacotes.
 - Conjuntos de sementes: `tune` 7001–7005 (afinação), `dev` 7101–7115 (desenvolvimento), `confirm` 8001–8015
-  (confirmação). O `confirm` é de **uso único**: o `benchmark` regista a corrida antes de começar e recusa qualquer
-  nova corrida com sementes de confirmação depois de existir `seedSet: "v2confirm"` em `docs/ml/runs.jsonl`
-  (uma falha acrescenta uma linha `aborted`, mas a semente fica gasta).
+  (confirmação). Desde 2026-11-11 (experiências v2 fechadas), `dev` e `confirm` estão em `SPENT`
+  (`ml/src/aquastats_ml/seeds.py`): o `benchmark` recusa qualquer spec que toque 7101–7115 ou 8001–8015, por nome ou
+  por número. Só o `tune` corre. O `benchmark` regista cada corrida antes de começar (uma falha acrescenta uma linha
+  `aborted`) e recusa um `--save` cujo resultado já exista.
 - Cada corrida acrescenta linhas a `docs/ml/runs.jsonl` (só acrescenta) com os SHA-256 do código.
 - `aquastats_ml.fidelity` é uma verificação de **autoconsistência do substituto** (LightGBM sobre os `factors`
   exportados; Spearman entre a ordem do SHAP e a dos `factors`, por célula × semente, mediana dos grupos). Como

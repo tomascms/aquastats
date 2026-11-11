@@ -138,6 +138,9 @@ treino, cronometrar, competições.
 
 ## Reversão
 
+Reverter a API e o site **juntos**: as rotas do responsável mudaram (`GET/POST /auth/guardian/{token}` passou a
+`POST /auth/guardian/view|decide`), e com só um dos lados revertido a página do responsável deixa de funcionar.
+
 ```bash
 gcloud run revisions list --service aquastats-api --region europe-west3 --project gen-lang-client-0997549665
 gcloud run services update-traffic aquastats-api --to-revisions <REVISÃO_ANTERIOR>=100 --region europe-west3 --project gen-lang-client-0997549665
@@ -230,6 +233,8 @@ o código. Nada disto foi executado. Com "autorizo" do dono:
    e `NEON_BACKUP_PARENT=br-broad-bread-b1xob6r8`.
 2. Confirmar na consola Neon o limite de branches do plano gratuito (produção + staging + 7 backups). Se não couber,
    baixar `KEEP_DAYS` em `apps/api/src/app/domain/backup.py` para 5.
+   Antes de ativar o job do Scheduler (passo 3), contar as branches que já existem no projeto (limite do Free: 10,
+   incluindo branches de desenvolvimento). Sem folga, o job responde 502 todos os dias.
 3. Cloud Scheduler diário às 03:00 de Lisboa (igual ao job de retenção; o Origin passa o CSRF):
 
 ```bash
@@ -285,7 +290,7 @@ com o `DATABASE_URL` dela) ou copiar só as linhas necessárias. RPO e RTO em "O
 3. Se houver risco: notificar a CNPD **até 72 h** (art. 33.º do RGPD). Risco elevado: informar os titulares sem demora
    injustificada (art. 34.º); se envolver menores, o responsável parental.
 4. Avisar os clubes (responsáveis pelo tratamento) **até 48 h**.
-5. Registar em `docs/legal/rascunhos/registo-violacoes.md` (mesmo sem notificação).
+5. Registar em `docs/legal/rascunhos/registo-violacoes.md` (só no repositório privado), mesmo sem notificação.
 
 ## Rotação de segredos
 

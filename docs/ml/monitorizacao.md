@@ -98,6 +98,12 @@ O v1.0 está congelado (teste `v1.test.ts`: falha se alguma previsão mudar). Qu
 versão nova (`V1_VERSION` → `1.1`, …): começa uma série nova no ledger e tem de voltar a ganhar nos
 dados reais. Nunca se reescreve o histórico de previsões (o ledger é append-only).
 
+Exceção conhecida, sem versão nova: em `estado@1.0.1`, o `pct` do fator `form` em `details.factors` mudou de
+significado no commit `ccbdccd` (2026-11-09). Antes era a diferença face à média de 8 semanas; depois é o termo de
+forma que entra na previsão (`terms.form`). As previsões não mudam. Nas linhas de produção do ledger, o corte é a
+data do deploy do site com esse commit [confirmar: anotar aqui a data do deploy]. Quem analisar os fatores separa as
+linhas por essa data.
+
 ## 7. O que não se pode saber com estes dados
 
 - Com uma equipa pequena, 200 reps emparelhadas podem demorar meses: a promoção vai ser lenta.

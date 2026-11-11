@@ -695,3 +695,20 @@ em todas as células (p entre 8,77e-52 e 5,33e-13), como no desenvolvimento.
 como em desenvolvimento. As sementes 8001–8015 ficam gastas (`SPENT_SEED_SETS.v2confirm`).
 
 v2 não entra no produto; v1.0.1 continua em produção.
+
+### Correções ao registo v2 (2026-11-11, revisão final; nada acima foi reescrito)
+
+- **(a) `dataSha256` não é o hash da exportação.** Em `runs.jsonl` é o SHA-256 de `ml/src/aquastats_ml/data.py` (a
+  chave vem do nome do módulo em `benchmark.py`); o hash dos CSV exportados não fica registado em lado nenhum. Onde
+  o H2 diz "`dataSha256` igual ao das linhas do H1" como prova de "mesma exportação", a prova certa é outra: o hash
+  do gerador (`generatorSha256`) não mudou e o n por célula é idêntico no H1, H2 e H3a.
+- **(b) O caminho H1 foi demonstrado igual por reexecução.** Correr o `h1.py` atual (o da confirmação) nas sementes
+  de ajuste 7001–7005 dá 0 diferenças face a `v2-h1-ensaio.json` (produzido com o `h1.py` do desenvolvimento), com
+  tolerância absoluta 1e-12 em n, MAPE, ΔMAPE e IC, ΔCRPS e limite superior, e estatística e p do DM; as duas
+  decisões são `aceite`. Substitui "não demonstrado por reexecução (sementes gastas)" na confirmação: as sementes
+  de ajuste podem repetir-se.
+- **(c) A regra "o H2 é uma só comparação" está em §4.5 (DM-HLN) e §4.5.4 (c)**, não em §4.5.2 (essa é a nota dos
+  efeitos cruzados do H3), como se cita no H2 e em `results/v2-h2.md`.
+- **(d) Edições no lugar depois da confirmação.** O commit `9394dcb` alterou no lugar as linhas 291 (dentro de §4.3),
+  656 (a nota antes da exportação) e 673 (a confirmação), contra a regra deste documento de só emendar em
+  subsecção. O texto novo é mais exato; o original fica no git (`git show 9394dcb -- docs/ml/experiments.md`).
