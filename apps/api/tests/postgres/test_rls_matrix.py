@@ -252,6 +252,7 @@ def test_swimmer_cannot_promote_themselves(world, api_engine):
         assert "row-level security" in str(err)
         changed = 0
     assert changed == 0
+    assert _coach_row_write(world, api_engine, "coach A", statement) == 1  # control: the same statement works for the coach
 
 
 def test_coach_cannot_move_a_membership_to_another_team(world, api_engine):

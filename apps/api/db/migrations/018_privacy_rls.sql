@@ -56,12 +56,13 @@ CREATE INDEX IF NOT EXISTS athletes_user_idx ON athletes (user_id);
 CREATE INDEX IF NOT EXISTS audit_logs_user_idx ON audit_logs (user_id);
 CREATE INDEX IF NOT EXISTS meet_entries_athlete_idx ON meet_entries (athlete_id);
 CREATE INDEX IF NOT EXISTS goals_athlete_idx ON goals (athlete_id);
--- Dropped only while a unique index on exactly (workout_id, block_id, athlete_id, rep_number) exists.
+-- Dropped only while a unique index on exactly (workout_id, block_id, athlete_id, rep_number) exists, and not a
+-- partial one (a WHERE clause would leave rows it does not cover).
 DO $$
 BEGIN
   IF EXISTS (
     SELECT 1 FROM pg_index i
-    WHERE i.indrelid = 'time_logs'::regclass AND i.indisunique
+    WHERE i.indrelid = 'time_logs'::regclass AND i.indisunique AND i.indpred IS NULL
       AND (SELECT array_agg(a.attname::text ORDER BY k.ord)
              FROM unnest(i.indkey::int2[]) WITH ORDINALITY AS k(attnum, ord)
              JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.attnum)
