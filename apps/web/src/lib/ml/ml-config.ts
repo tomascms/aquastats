@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CHAMPION, type ModelId } from "./production";
+import { CHAMPION, type ModelId } from "./models";
 
 /*
  * Which model the coach sees, decided at run time (/api/ml-config) so it can be reverted at once

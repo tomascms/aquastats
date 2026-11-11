@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { MODELS } from "./production";
+import { MODELS as LIGHT_MODELS } from "./models";
+import { V1_VERSION } from "./v1";
 import { flushQueuedPredictions, healthAlerts, ledgerReport, persistentAlerts, promotionReport, recordOrQueue, type LedgerEntry, type LedgerItem, type Outcome } from "./ledger";
 import type { TimeLog } from "../types";
 
@@ -175,4 +177,9 @@ describe("ledger report by model@version", () => {
     outcomes.push(outcome(`estado@${MODELS.estado.version}`, 0));
     assert.equal(promotionReport(outcomes, "atual", "estado").paired, 1);
   });
+});
+
+it("models.ts keeps the frozen v1 version (it can't import v1.ts without loading the model)", () => {
+  assert.equal(LIGHT_MODELS.estado.version, V1_VERSION);
+  assert.equal(MODELS, LIGHT_MODELS);
 });

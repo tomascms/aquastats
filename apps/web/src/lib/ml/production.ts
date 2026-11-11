@@ -10,7 +10,7 @@ import { runV1Pipeline } from "./pipeline";
 import type { AthleteFilter } from "./state-model";
 import { type Suspect } from "./quality";
 import { DEFAULT_OPTIONS, type ForecastTerms } from "./state-model";
-import { V1_OPTIONS, V1_VERSION } from "./v1";
+import { V1_OPTIONS } from "./v1";
 
 /*
  * What the app runs. Two models side by side:
@@ -23,16 +23,8 @@ import { V1_OPTIONS, V1_VERSION } from "./v1";
  * the real predictions reconciled in the ledger (ledger.ts → promotionReport).
  */
 
-export const MODELS = {
-  /** Band = ±1 residual SD: about 68 % nominal. */
-  atual: { id: "atual", version: "1", label: "Modelo atual", nominal: 0.6826894921370859 },
-  /** The frozen v1.0 (v1.ts): a new version is a new series in the ledger. */
-  estado: { id: "estado", version: V1_VERSION, label: "Modelo de estado", nominal: 0.8 },
-} as const;
-export type ModelId = keyof typeof MODELS;
-
-export const CHAMPION: ModelId = process.env.NEXT_PUBLIC_ML_CHAMPION === "estado" ? "estado" : "atual";
-export const CHALLENGER: ModelId = CHAMPION === "atual" ? "estado" : "atual";
+export { CHALLENGER, CHAMPION, MODELS, type ModelId } from "./models";
+import type { ModelId } from "./models";
 
 export type Factor = { key: "new" | "form" | "return" | "day" | "set"; pct: number };
 

@@ -4,7 +4,8 @@ import { hasClockTime } from "../swim-time";
 import type { TrainingRep } from "../training-context";
 import type { TimeLog } from "../types";
 import { bootstrapMean, gaussianCrps } from "./backtest";
-import { MODELS, type AppPrediction, type ModelId } from "./production";
+import { MODELS, type ModelId } from "./models";
+import type { AppPrediction } from "./production";
 
 /*
  * The prediction ledger, client side: record before the outcome exists, read back, reconcile with
