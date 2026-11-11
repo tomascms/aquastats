@@ -215,6 +215,29 @@ def test_retention_skips_a_failing_athlete_and_carries_on(world, anonymous, monk
     monkeypatch.setattr(commands, "_purge_athlete", boom)
     result = _retention(anonymous)
     assert result["athletesDeleted"] == 0 and result["athletesSkipped"] >= 1 and "technical" in result
+    with psycopg.connect(world.admin_url) as conn:  # stamped again: retried in 30 days, not every day
+        assert conn.execute("select retention_notice_at > now() - interval '1 day' from athletes where id = %s", (idle,)).fetchone()[0]
+
+
+def test_health_consent_reads_the_athlete_row_birth_date(world, api_engine, client_for, team):
+    """A pre-017 member: only the coach set a birth date (athletes.date_of_birth), the profile has none."""
+    _adult(world, team)
+    with psycopg.connect(world.admin_url) as conn:
+        conn.execute("update profiles set date_of_birth = null where user_id = %s", (team.swimmers[0],))
+    swimmer = client_for(api_engine, team.swimmers[0], "swimmer", team)
+    assert swimmer.get("/api/v1/auth/me").json()["consent"] == "health_missing"
+    assert swimmer.put("/api/v1/auth/health-consent", json={"grant": True}).status_code == 200
+    assert swimmer.get("/api/v1/auth/me").json()["consent"] == "granted"
+
+
+def test_guardian_cannot_withdraw_once_the_athlete_is_13(world, anonymous, admin_engine, team):
+    birth = date(date.today().year - 13, 1, 1) - timedelta(days=1)
+    with psycopg.connect(world.admin_url) as conn:
+        conn.execute("update parental_consents set birth_date = %s where user_id = %s", (birth, team.swimmers[1]))
+    token = _consent(world, team.swimmers[1], "granted")
+    assert anonymous.post("/api/v1/auth/guardian/decide", json={"token": token, "decision": "withdraw"}).status_code == 409
+    with admin_engine.connect() as conn:  # the athlete's own consent governs now: nothing purged
+        assert conn.execute(text("select count(*) from hr_sessions where athlete_id = :a"), {"a": team.athletes[1]}).scalar() == 1
 
 
 def test_guardian_token_travels_in_the_body(world, anonymous):

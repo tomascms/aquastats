@@ -1,3 +1,4 @@
+SET LOCAL lock_timeout = '5s';  -- first statement (runbook): ALTER TABLE users/athletes must not queue behind a long transaction
 -- Migration 018: privacy (T20) and RLS hardening (T21). Idempotent. Apply BEFORE the API deploy that reads the
 -- new columns (docs/runbooks.md › Migrações).
 

@@ -266,6 +266,8 @@ def guardian_decide(session: Session, token: str, decision: str) -> dict:
         if get_settings().is_production:
             send_guardian_confirmation(row.guardian_email, _child_name(session, row.user_id), manage)
     elif decision == "withdraw":
+        if not needs_guardian(row.birth_date):  # from 13 the health data rests on the athlete's own consent
+            raise HTTPException(status_code=409, detail="A partir dos 13 anos é o atleta quem decide sobre os dados de saúde.")
         row.status = "withdrawn"
         purge_health_data(session, row.user_id)
     else:
@@ -443,6 +445,7 @@ def _athlete_retention(session: Session, stamp: datetime, limit: int, dry_run: b
     due = session.scalars(
         select(Athlete)
         .where(*no_account, Athlete.retention_notice_at.is_(None), activity < stamp - INACTIVE_AFTER + NOTICE_BEFORE)
+        .order_by(activity)
         .limit(limit)
     ).all()
     warned: list[UUID] = []
@@ -469,8 +472,10 @@ def _athlete_retention(session: Session, stamp: datetime, limit: int, dry_run: b
     expired = session.scalars(
         select(Athlete)
         .where(*no_account, Athlete.retention_notice_at <= stamp - NOTICE_BEFORE, activity <= Athlete.retention_notice_at)
+        .order_by(activity)
         .limit(limit)
     ).all()
+    kept: list[UUID] = []
     for athlete in expired:
         try:
             with session.begin_nested():
@@ -479,6 +484,11 @@ def _athlete_retention(session: Session, stamp: datetime, limit: int, dry_run: b
         except Exception:  # one bad row must not stop the daily run
             log.warning("retention: athlete %s kept (purge failed)", athlete.id)
             counts["athletesSkipped"] += 1
+            kept.append(athlete.id)
+    if kept:  # tried again in 30 days, like a kept account: a failing row no longer fills the batch every day
+        session.execute(
+            update(Athlete).where(Athlete.id.in_(kept)).values(retention_notice_at=func.now()).execution_options(synchronize_session=False)
+        )
     return counts
 
 

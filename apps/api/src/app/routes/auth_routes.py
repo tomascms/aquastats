@@ -769,7 +769,14 @@ def health_consent(body: dict, request: Request, session: Session = Depends(get_
     if not user or not user.is_active or user.deleted_at or not token_is_current(payload, user):
         raise HTTPException(status_code=401, detail="Sessão inválida.")
     grant = body.get("grant") is True
-    if grant and privacy.consent_state(session, user.id, None, user) not in {"health_missing", "granted"}:
+    # The same birth date as /me and the wellness gate: the athlete row first (a coach may have set it), then the profile.
+    team_id, _ = membership(session, user.id)
+    athlete = session.scalar(
+        select(Athlete).where(Athlete.user_id == user.id, Athlete.team_id == team_id, Athlete.deleted_at.is_(None))
+    ) if team_id else None
+    profile = session.get(Profile, user.id)
+    birth = (athlete.date_of_birth if athlete else None) or (profile.date_of_birth if profile else None)
+    if grant and privacy.consent_state(session, user.id, birth, user) not in {"health_missing", "granted"}:
         raise HTTPException(status_code=409, detail="Só a partir dos 13 anos e com a data de nascimento indicada; abaixo disso, autoriza o responsável parental.")
     if not grant and not user.health_consent_at:  # under 13 the guardian withdraws, through their link
         raise HTTPException(status_code=409, detail="Não há uma autorização tua para retirar.")
