@@ -662,3 +662,36 @@ gastar se H1 tivesse falhado; H1 foi aceite, por isso são usadas **uma vez**, n
 (`export-synthetic.ts --ml --seeds confirm --confirm-once`) e uma avaliação
 (`python -m aquastats_ml.benchmark --seeds confirm --experiment H1 --save confirmacao-v2`). O resultado relata-se
 passe ou falhe. Uma corrida abortada conta como gasta e não se repete.
+
+### Confirmação v2: só H1 (confirmação 8001–8015, 2026-11-11, uma única vez)
+
+Exportação `export-ml-confirm` (commit `8d0a033`, `dirty: false`, 120 registos de fuga do v1, 0 violações), para
+`.local/ml-confirm/`. A avaliação é
+`python -m aquastats_ml.benchmark --seeds confirm --experiment H1 --save confirmacao-v2`, com pré-corrida às
+2026-11-11T15:17:30.350Z e linha `ok` às 2026-11-11T15:35:49.395Z em `runs.jsonl`. O registo marca `dirty: true`
+porque a linha da exportação ainda não estava no commit, como no H1 de desenvolvimento. Resultados completos em
+`docs/ml/results/confirmacao-v2.{md,json}`. Horizonte dia; ridge α = 100; avaliador `h1.py` sem alterações.
+ΔX = X(v1.0.1) − X(baseline), em pp; IC 95 % BCa por cluster atleta-na-semente, B = 2000, `default_rng(0)`.
+
+| célula | n | vazias removidas | ΔMAPE vs devia fazer | ΔMAPE vs média móvel 5 | ΔMAPE vs ridge | PIT KS p do v1 |
+|---|---|---|---|---|---|---|
+| arranque | 39 174 | 1 475 | −5,029 [−5,580; −4,551] | −5,829 [−6,388; −5,328] | −13,804 [−15,036; −12,601] | 5,33e-13 |
+| esparso | 67 675 | 445 | −4,642 [−5,025; −4,307] | −5,574 [−5,995; −5,193] | −12,145 [−13,193; −11,146] | 2,01e-47 |
+| tipico | 187 926 | 534 | −3,014 [−3,200; −2,814] | −4,191 [−4,386; −3,969] | −11,419 [−12,231; −10,673] | 8,77e-52 |
+| denso | 229 982 | 417 | −2,659 [−2,855; −2,471] | −3,805 [−4,029; −3,581] | −11,480 [−12,483; −10,596] | 1,54e-27 |
+
+| critério | devia fazer | média móvel 5 | ridge |
+|---|---|---|---|
+| (a)+(b) nas mesmas células | 4/4 cumpre | 4/4 cumpre | 4/4 cumpre |
+| (c) DM-HLN estat. / p / p Holm (40 semanas) | −4,872 / 1,874e-05 / 1,874e-05 cumpre | −7,346 / 7,205e-09 / 1,441e-08 cumpre | −11,691 / 2,562e-14 / 7,687e-14 cumpre |
+| (d) ΔCRPS limite sup. < +0,05 | 4/4 cumpre | 4/4 cumpre | 4/4 cumpre |
+| (g) fuga | v1 0 (checkCausality TS, 120 registos); baselines 0 (rep e dia, todas as células × sementes) — cumpre | | |
+
+**(e) e (f) do v1 são só relatados e não decidem (ronda 4 de §4.5.1).** (f) Cobertura 80 %: global 0,795 em rep e
+0,796 em dia; nenhum grupo sexo × escalão com n ≥ 200 fora de [0,77; 0,83]. (e) O KS rejeita a uniformidade do PIT
+em todas as células (p entre 8,77e-52 e 5,33e-13), como no desenvolvimento.
+
+**Confirmação H1: passa.** O v1.0.1 cumpre (a)+(b), (c), (d) e (g) contra cada uma das 3 baselines em 8001–8015,
+como em desenvolvimento. As sementes 8001–8015 ficam gastas (`SPENT_SEED_SETS.v2confirm`).
+
+v2 não entra no produto; v1.0.1 continua em produção.

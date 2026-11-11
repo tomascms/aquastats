@@ -8,7 +8,7 @@ describe("runs", () => {
   it("pins the v2 seed sets and keeps them disjoint from spent ones", () => {
     assert.deepEqual(V2_SEED_SETS, { tune: [7001, 7005], dev: [7101, 7115], confirm: [8001, 8015] });
     const used = new Set<number>();
-    for (const s of Object.values(SPENT_SEED_SETS)) for (const m of s.matchAll(/(\d+)–(\d+)/g)) expand([+m[1], +m[2]]).forEach((n) => used.add(n));
+    for (const [k, s] of Object.entries(SPENT_SEED_SETS)) if (k !== "v2confirm") for (const m of s.matchAll(/(\d+)–(\d+)/g)) expand([+m[1], +m[2]]).forEach((n) => used.add(n));
     for (const r of [[1001, 1015], [2001, 2015], [3001, 3015], [6001, 6215]] as const) expand(r).forEach((n) => used.add(n));
     assert.ok(used.has(4001) && used.has(6215));
     const v2 = Object.values(V2_SEED_SETS).flatMap(expand);
@@ -23,6 +23,9 @@ describe("runs", () => {
     assert.throws(() => assertSeedsAllowed("confirm", "           "), /motivo/);
     assert.doesNotThrow(() => assertSeedsAllowed("confirm", "reproduzir o card v1.0, sem decidir nada"));
     assert.doesNotThrow(() => assertSeedsAllowed("tune", null));
+  });
+  it("refuses the v2 confirmation seeds after their single use", () => {
+    assert.throws(() => assertSeedsAllowed("v2confirm", null), /gastas/);
   });
   it("a run record carries what reproduces it", () => {
     const r = runRecord({ commit: "abc", dirty: false, generator: "4.0", generatorSha256: "f".repeat(64), seedSet: "tune", seeds: [1, 2], node: "v24.0.0", args: ["--save", "x"], save: "x" }, new Date("2026-11-09T10:00:00Z"));

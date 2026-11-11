@@ -3,6 +3,7 @@ export const SPENT_SEED_SETS: Readonly<Record<string, string>> = {
   confirm: "4001–4015, confirmação v1",
   fatigue: "2001–2015",
   g4confirm: "6201–6215",
+  v2confirm: "8001–8015, confirmação v2",
 };
 
 /** v2 seed ranges, inclusive (pre-registration, docs/ml/experiments.md §4). Single source for the T29 exporter. */
