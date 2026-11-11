@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { periodComparison, periodRanges, sinceLastSession } from "./morning";
-import type { TimeLog, Workout } from "./types";
+import { attendanceRate, periodComparison, periodRanges, sinceLastSession } from "./morning";
+import type { AttendanceSession, TimeLog, Workout } from "./types";
 
 const workout = (id: string, date: string, athleteIds: string[]): Workout => ({ id, title: id, date, shift: "morning", athleteIds, blocks: [] });
 const log = (workoutId: string, athleteId: string): TimeLog => ({ id: `${workoutId}-${athleteId}`, workoutId, blockId: "b", athleteId, repNumber: 1, mm: 0, ss: 30, cc: 0, splits: [], stroke: "free", pending: false, recordedAt: "" });
@@ -41,5 +41,28 @@ describe("morning view", () => {
   it("counts times entered since the previous session day", () => {
     const workouts = [workout("a", "2026-10-01", []), workout("b", "2026-10-07", [])];
     assert.deepEqual(sinceLastSession(workouts, [log("a", "x"), log("b", "x"), log("b", "y")], today), { since: "2026-10-07", times: 2 });
+  });
+});
+
+describe("attendanceRate", () => {
+  const session = (date: string, marks: [string, "present" | "late" | "absent"][]): AttendanceSession => ({
+    id: date,
+    date,
+    groupName: "",
+    createdAt: "",
+    marks: marks.map(([athleteId, status]) => ({ athleteId, status, volumeM: 0 })),
+  });
+  const today = "2026-11-11";
+  const rows = [
+    session("2026-10-13", [["x", "absent"]]), // 29 days ago: outside the 4 weeks
+    session("2026-10-14", [["x", "present"]]),
+    session("2026-11-01", [["x", "late"], ["y", "present"]]),
+    session("2026-11-10", [["x", "absent"]]),
+  ];
+  it("counts marked sessions of the last 4 weeks; late counts as present", () => {
+    assert.deepEqual(attendanceRate(rows, "x", today), { present: 2, marked: 3 });
+  });
+  it("is empty for an athlete never marked", () => {
+    assert.deepEqual(attendanceRate(rows, "z", today), { present: 0, marked: 0 });
   });
 });

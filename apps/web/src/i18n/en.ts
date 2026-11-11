@@ -2023,5 +2023,6 @@ export const en = {
   "{n} sessões; última {time}.": "{n} sessions; latest {time}.",
   "Não foi possível carregar a frequência cardíaca.": "Couldn't load the heart rate.",
   "Escolhe um grupo para comparar com a referência da fase.": "Pick a group to compare with the phase reference.",
+  "Presenças (4 sem.)": "Attendance (4 wk)",
   // @@APPEND@@
 } as const;
