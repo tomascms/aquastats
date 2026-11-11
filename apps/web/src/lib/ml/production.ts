@@ -1,10 +1,9 @@
 import { tx } from "@/i18n";
 import { annotateTrainingReps, isPlausibleRep, type TrainingRep } from "../training-context";
 import { groupKey, predictTrainingTargets, type TrainingTarget } from "../training-prediction";
-import { raceRecords } from "../rankings";
 import { flattenInner, needsClockTime } from "../set";
 import { hasClockTime } from "../swim-time";
-import type { Athlete, Competition, MeetEntry, MeetResult, RaceSession, Stroke, TimeLog, Workout } from "../types";
+import type { Athlete, Stroke, TimeLog, Workout } from "../types";
 import { dayNumber, entryLoad, isPlanned, plannedSets, type AthleteInfo, type Prediction, type RaceResult, type TeamData } from "./backtest";
 import type { TeamForecast } from "./forecaster";
 import { runV1Pipeline } from "./pipeline";
@@ -99,15 +98,6 @@ export type AppTeam = { team: TeamData; planned: TrainingRep[] };
  * The team as the models see it: every athlete's annotated reps (the models learn from the whole
  * team) plus, for `plan`, the reps still to be swum, as planned rows (time NaN).
  */
-/** Races the site knows (competition results and personal bests), in the model's shape. */
-export function siteRaces(athletes: Athlete[], data: { competitions?: Competition[]; meetEntries?: MeetEntry[]; meetResults?: MeetResult[]; raceSessions?: RaceSession[] }): RaceResult[] {
-  return athletes.flatMap((athlete) =>
-    raceRecords(data.competitions ?? [], data.meetEntries ?? [], data.meetResults ?? [], data.raceSessions ?? [], athlete.id, athlete.seedRecords ?? [])
-      .filter((record) => record.timeS > 0 && record.date)
-      .map((record) => ({ athleteId: athlete.id, date: record.date, distanceM: record.distanceM, stroke: record.stroke, course: record.course, timeS: record.timeS })),
-  );
-}
-
 export function appTeam(athletes: Athlete[], workouts: Workout[], timeLogs: TimeLog[], plan: Workout[] = [], races: RaceResult[] = []): AppTeam {
   const rows = new Map<string, TrainingRep[]>();
   const infos = new Map<string, AthleteInfo>();

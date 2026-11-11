@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { formatDistance, sameMeters, splitChoices } from "@/lib/distances";
 import { BLOCK_LABEL, COURSE_LABEL, SHIFT_LABEL, displayTitle, strokeLabel } from "@/lib/labels";
 import { formatSendOff } from "@/lib/send-off";
-import { formatMeters, workoutMeters } from "@/lib/rankings";
+import { formatMeters, siteRaces, workoutMeters } from "@/lib/rankings";
 import {
   INTENSITY_LABEL,
   WORKOUT_STROKE_LABEL,
@@ -23,7 +23,6 @@ import {
 } from "@/lib/set";
 import { actions, emptyParts, useAppState } from "@/lib/store";
 import { useRecordPredictions } from "@/lib/ml/use-record-predictions";
-import { siteRaces } from "@/lib/ml/production";
 import { sessionFor } from "@/lib/heart-rate";
 import { isTimeComplete } from "@/lib/time-save";
 import { pushToast } from "@/lib/toast";

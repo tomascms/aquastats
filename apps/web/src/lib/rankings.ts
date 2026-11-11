@@ -5,7 +5,9 @@ import { analyzeRace, sessionForEntry } from "./race";
 import { parallelVolume } from "./groups";
 import { betweenRoundsCount } from "./set";
 import { toCentiseconds } from "./swim-time";
+import type { RaceResult } from "./ml/backtest";
 import type {
+  Athlete,
   AttendanceSession,
   Competition,
   DayPart,
@@ -297,4 +299,13 @@ export function weekDoneM(days: { iso: string; sessions: Workout[] }[], today: s
 /** Bar width in %: a 0 km week stays empty, any other gets at least 4 %. */
 export function loadBarPct(km: number, maxKm: number): number {
   return km ? Math.max(4, (km / maxKm) * 100) : 0;
+}
+
+/** Races the site knows (competition results and personal bests), in the model's shape (here, not in ml/, so the timing grid doesn't load the model code). */
+export function siteRaces(athletes: Athlete[], data: { competitions?: Competition[]; meetEntries?: MeetEntry[]; meetResults?: MeetResult[]; raceSessions?: RaceSession[] }): RaceResult[] {
+  return athletes.flatMap((athlete) =>
+    raceRecords(data.competitions ?? [], data.meetEntries ?? [], data.meetResults ?? [], data.raceSessions ?? [], athlete.id, athlete.seedRecords ?? [])
+      .filter((record) => record.timeS > 0 && record.date)
+      .map((record) => ({ athleteId: athlete.id, date: record.date, distanceM: record.distanceM, stroke: record.stroke, course: record.course, timeS: record.timeS })),
+  );
 }
