@@ -343,3 +343,18 @@ def test_rows_left_behind_are_found_in_sql_by_former_user(world, admin_engine, t
     with Session(admin_engine) as session:
         found = {row.id for row in session.scalars(left_behind_by(team.swimmers[0]).where(Athlete.team_id == team.team))}
     assert found == {mine}
+
+
+def test_a_join_that_will_fail_never_reaches_the_guardian_email(world, api_engine, client_for, monkeypatch):
+    """Fix round 1: the 4xx rolls the guardian request back, but an email already sent can't be; refuse first."""
+    from app.routes import auth_routes
+
+    reached = []
+    monkeypatch.setattr(auth_routes, "_swimmer_basics", lambda *a, **k: reached.append(1))
+    with psycopg.connect(world.admin_url) as conn:
+        other_code = conn.execute("select join_code from teams where id = %s", (world.b.team,)).fetchone()[0]
+    swimmer = client_for(api_engine, world.a.swimmers[0], "swimmer", world.a)
+    body = {"acceptTerms": True, "birthDate": eleven(), "guardianEmail": "responsavel@p.test"}
+    assert swimmer.post("/api/v1/auth/join/NAOEXISTE", json=body).status_code == 404
+    assert swimmer.post(f"/api/v1/auth/join/{other_code}", json=body).status_code == 409  # already in team A
+    assert reached == []

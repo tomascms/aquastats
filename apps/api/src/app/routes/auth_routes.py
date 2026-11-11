@@ -56,6 +56,7 @@ from ..domain.identity import (
     home_path,
     invite_next_path,
     issue_session,
+    check_can_join,
     join_team,
     LOGIN_FAILED,
     lock_or_fail,
@@ -312,7 +313,7 @@ def _send_signup_confirmation(session: Session, user: User) -> str | None:
 
 
 def _terms_and_birth(body: dict, own_email: str | None, *, birth_required: bool) -> tuple[date | None, str]:
-    """Validated before any write (an HTTPException still commits the session)."""
+    """Validated before any write or email (an HTTPException rolls the request back, but not a sent email)."""
     if not body.get("acceptTerms"):
         raise HTTPException(status_code=400, detail="Aceita os termos e a política de privacidade para continuar.")
     if not birth_required and not body.get("birthDate"):
@@ -558,6 +559,7 @@ def accept_join(
     user: User = Depends(require_user),
     session: Session = Depends(get_auth_session),
 ):
+    check_can_join(session, user, code)  # every refusal before _swimmer_basics, which may email the guardian
     guardian_link = _swimmer_basics(session, user, body) if user.role in {"pending", "swimmer"} else None
     path = join_team(session, user, code, request)
     session.flush()

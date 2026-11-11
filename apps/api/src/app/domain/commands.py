@@ -345,7 +345,7 @@ def update_athlete(session: Session, payload: dict, athlete_id: str, body: dict,
     if payload.get("athlete_uuid") != target:
         raise HTTPException(status_code=403, detail="Só podes editar a tua ficha.")
     row = _owned_athlete(session, payload["team_uuid"], target)
-    if "wellness" in body:  # before any change: an HTTPException still commits the session
+    if "wellness" in body:  # checked before any change (an HTTPException rolls the request back)
         birth = _as_date(body.get("dateOfBirth")) if "dateOfBirth" in body else row.date_of_birth
         require_health_consent(session, row.user_id, birth)
     row.name = _clean_name(body.get("name") or row.name)
