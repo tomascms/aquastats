@@ -255,6 +255,13 @@ Para além das 6 h (até 7 dias): consola Neon → *Branches* → `backup-AAAAMM
 leitura/escrita nela) → verificar os dados → se estiverem certos, apontar a API para essa branch (nova revisão Cloud Run
 com o `DATABASE_URL` dela) ou copiar só as linhas necessárias. RPO e RTO em "Objetivos".
 
+## Manutenção anual
+
+- **Tempos-base World Aquatics** (`BASE` em `apps/web/src/lib/rankings.ts`): os de piscina longa (50 m) valem até
+  31/12; os de piscina curta (25 m) até 31/08. Em **janeiro** (50 m) e em **setembro** (25 m), copiar os valores do
+  documento oficial "Points - Base Times" do ano novo, atualizar o comentário com as datas de validade e correr os testes
+  do web. Sem isto, os pontos continuam a ser calculados com a tabela antiga.
+
 ## Incidentes
 
 | Sinal | Primeiro passo |

@@ -42,6 +42,7 @@ export type RaceRecord = {
 
 // World Aquatics Points base times (1000 points), official document "Points - Base Times SCM and LCM 2026".
 // SCM valid 01.09.2026–31.08.2027, LCM valid 01.01.2026–31.12.2026. Keyed gender:course:stroke:distance.
+// Yearly update (January LCM, September SCM): docs/runbooks.md, "Manutenção anual".
 const BASE: Record<string, number> = {
   "M:scm:free:50": 19.9,
   "M:scm:free:100": 44.84,
