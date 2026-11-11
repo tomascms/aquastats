@@ -60,6 +60,7 @@ def test_swimmer_deleting_their_account_takes_everything(api_engine, admin_engin
     client = client_for(api_engine, user, "swimmer", team)
     response = client.post("/api/v1/auth/delete-account", json={"password": PASSWORD, "confirm": "ELIMINAR"})
     assert response.status_code == 200, response.text
+    assert response.headers["clear-site-data"] == '"cache"'  # as on logout
     assert everything_of_athlete(admin_engine, athlete) == {}
     for table, column in (("users", "id"), ("profiles", "user_id"), ("refresh_tokens", "user_id"), ("team_members", "user_id"),
                           ("oauth_accounts", "user_id"), ("idempotency_keys", "user_id"), ("audit_logs", "user_id")):

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import secrets
 import time
 from datetime import date, datetime, timedelta, timezone
@@ -16,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from ..core.client import stored_ip
 from ..core.config import get_settings
-from ..core.db import get_auth_session
+from ..core.db import commit_on_error, get_auth_session
 from ..schemas import ChangePasswordBody, DeleteAccountBody, parse_body
 from ..core.google_identity import verify_google_id_token
 from ..core.google_oauth import (
@@ -73,6 +74,7 @@ from ..domain.models import Athlete, EmailVerificationToken, OAuthAccount, Passw
 from ..domain import backup, privacy
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
+log = logging.getLogger("aquastats.auth")
 
 
 def _finish_oauth(session: Session, request: Request, *, provider: str, provider_id: str, email: str | None, name: str, verified: bool, invite: str = "") -> tuple[User, str]:
@@ -265,7 +267,9 @@ def google_login(body: dict, request: Request, response: Response, session: Sess
     invite = remember_invite(response, _body_invite(body) or request.cookies.get(INVITE_COOKIE))
     try:
         google = verify_google_id_token(str(body.get("credential") or ""), client_id)
-    except Exception:
+    except Exception as exc:
+        # Only the exception type: its message can carry the token or the email. A wrong client id shows up here.
+        log.warning("google id token rejected: %s", type(exc).__name__)
         raise HTTPException(status_code=401, detail="Google recusou o login. Tenta outra vez.")
     email = normalize_email(str(google.get("email") or ""))
     name = str(google.get("name") or email or "Utilizador").strip()
@@ -395,6 +399,7 @@ def login(body: dict, request: Request, response: Response, session: Session = D
         verify_password(password, None)
         raise HTTPException(status_code=401, detail=LOGIN_FAILED)
     if not verify_password(password, user.password_hash):
+        commit_on_error(session)  # the failure count must survive the 401
         lock_or_fail(user, ip)
     if not user.is_verified:
         raise HTTPException(status_code=403, detail="Confirma o email antes de entrar.")
@@ -649,6 +654,7 @@ def delete_account(body: dict, request: Request, response: Response, session: Se
     delete_user_account(session, user, request)
     revoke_user_sessions(session, user.id)
     clear_auth_cookies(response)
+    response.headers["Clear-Site-Data"] = '"cache"'  # as on logout: no cached snapshot outlives the account
     return {"ok": True, "next": "/"}
 
 

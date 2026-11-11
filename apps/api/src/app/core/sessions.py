@@ -12,6 +12,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from .config import get_settings
+from .db import commit_on_error
 from .client import stored_ip
 from .http_security import compare, new_token, sha256
 from ..domain.models import RefreshToken, User
@@ -126,6 +127,7 @@ def rotate_refresh(session: Session, presented: str, request: Request) -> tuple[
     )
     if not row or row.revoked_at or row.expires_at < now:
         if row:
+            commit_on_error(session)  # the family stays revoked although the answer is 401
             session.query(RefreshToken).filter(
                 RefreshToken.family_id == row.family_id,
                 RefreshToken.revoked_at.is_(None),
