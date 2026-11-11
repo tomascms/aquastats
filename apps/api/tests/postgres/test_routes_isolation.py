@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import uuid
 from datetime import datetime
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import text
@@ -187,3 +188,116 @@ def test_forgot_password_sends_one_link_per_cooldown(world, team_factory, api_en
     assert first.status_code == second.status_code == 200
     # Same answer shape for the caller; only the first request created a link.
     assert "resetUrl" in first.json() and "resetUrl" not in second.json()
+
+
+# BE-13: the audit probe (docs/auditoria/evidencia/backend-isolamento.txt) kept as tests. Bodies are valid, so the
+# answer comes from ownership, not from validation. Left out: POST /predictions (tests/test_predictions.py), the
+# Lenex import (writes only to the caller's own team), the coach's swimrankings fetch (external call) and a swimmer's
+# HR upload (always stored on their own athlete, whatever athleteId says: heart_rate._target_athlete).
+TEAM_TABLES = {
+    "workouts": "team_id", "competitions": "team_id", "season_plans": "team_id", "attendance_sessions": "team_id",
+    "goals": "team_id", "hr_sessions": "team_id", "race_sessions": "team_id", "prediction_ledger": "team_id", "athletes": "team_id",
+    "meet_entries": "(select c.team_id from competitions c where c.id = meet_entries.competition_id)",
+    "meet_results": "(select c.team_id from meet_entries me join competitions c on c.id = me.competition_id where me.id = meet_results.entry_id)",
+    "personal_records": "(select a.team_id from athletes a where a.id = personal_records.athlete_id)",
+}
+
+
+def _team_digest(admin_engine, team_id) -> dict:
+    with admin_engine.connect() as conn:
+        return {
+            table: conn.execute(text(
+                f"select md5(coalesce(string_agg({table}::text, '|' order by {table}::text), '')) from {table} where {expr} = :t"),
+                {"t": team_id}).scalar()
+            for table, expr in TEAM_TABLES.items()
+        }
+
+
+def _team_ids(admin_engine, team) -> dict:
+    athlete = team.athletes[0]
+    with admin_engine.connect() as conn:
+        one = lambda sql: str(conn.execute(text(sql), {"t": team.team, "a": athlete}).scalar())  # noqa: E731
+        return {
+            "athlete": str(athlete), "workout": str(team.workout), "competition": str(team.competition),
+            "plan": one("select id from season_plans where team_id = :t limit 1"),
+            "attendance": one("select id from attendance_sessions where team_id = :t limit 1"),
+            "goal": one("select id from goals where athlete_id = :a limit 1"),
+            "hr": one("select id from hr_sessions where athlete_id = :a limit 1"),
+            "race": one("select id from race_sessions where athlete_id = :a limit 1"),
+            "entry": one("select id from meet_entries where athlete_id = :a limit 1"),
+        }
+
+
+TODAY = "2026-11-11"
+COACH_TO_OTHER_TEAM = [
+    ("PATCH", "/api/v1/workouts/{workout}", {"title": "Intruso"}),
+    ("PATCH", "/api/v1/competitions/{competition}", {"title": "Intruso"}),
+    ("PATCH", "/api/v1/athletes/{athlete}", {"name": "Intruso"}),
+    ("POST", "/api/v1/meet-entries/toggle", {"competitionId": "{competition}", "athleteId": "{athlete}", "stroke": "free", "distanceM": 50}),
+    ("PUT", "/api/v1/meet-entries", {"id": "{entry}", "competitionId": "{competition}", "athleteId": "{athlete}", "stroke": "free", "distanceM": 100, "seedMm": 1}),
+    ("DELETE", "/api/v1/meet-entries/{entry}", None),
+    ("PUT", "/api/v1/meet-results", {"entryId": "{entry}", "mm": 0, "ss": 59, "cc": 0}),
+    ("DELETE", "/api/v1/season-plans/{plan}", None),
+    ("PUT", "/api/v1/attendance", {"id": "{attendance}", "date": TODAY, "marks": [{"athleteId": "{athlete}", "status": "present"}]}),
+    ("PUT", "/api/v1/attendance", {"date": TODAY, "workoutId": "{workout}", "marks": []}),
+    ("PUT", "/api/v1/goals", {"id": "{goal}", "athleteId": "{athlete}", "kind": "other", "text": "Intruso"}),
+    ("DELETE", "/api/v1/goals/{goal}", None),
+    ("DELETE", "/api/v1/hr/{hr}", None),
+    ("PUT", "/api/v1/race-sessions", {"id": "{race}", "athleteId": "{athlete}", "course": "scm", "distanceM": 100, "stroke": "free", "date": TODAY}),
+    ("DELETE", "/api/v1/race-sessions/{race}", None),
+    ("PUT", "/api/v1/competitions/{competition}/live", {"url": "https://live.swimrankings.net/1/"}),
+    ("POST", "/api/v1/competitions/{competition}/live/sync", None),
+    ("PUT", "/api/v1/athletes/{athlete}/records/splits", {"course": "scm", "stroke": "free", "distanceM": 100, "splits": []}),
+]
+SWIMMER_TO_TEAMMATE = [
+    ("PATCH", "/api/v1/athletes/{athlete}", {"name": "Intruso"}),
+    ("PUT", "/api/v1/athletes/{athlete}/records/splits", {"course": "scm", "stroke": "free", "distanceM": 100, "splits": []}),
+    ("POST", "/api/v1/athletes/{athlete}/swimrankings", {"url": "https://www.swimrankings.net/index.php?page=athleteDetail&athleteId=1"}),
+    ("DELETE", "/api/v1/goals/{goal}", None),
+    ("DELETE", "/api/v1/hr/{hr}", None),
+    ("GET", "/api/v1/hr/{hr}", None),
+]
+
+
+def _fill(value, ids: dict):
+    if isinstance(value, str):
+        return value.format(**ids)
+    if isinstance(value, list):
+        return [_fill(item, ids) for item in value]
+    if isinstance(value, dict):
+        return {k: _fill(v, ids) for k, v in value.items()}
+    return value
+
+
+def _blocked(client, admin_engine, team_id, ids, method, path, body):
+    before = _team_digest(admin_engine, team_id)
+    response = client.request(method, _fill(path, ids), json=_fill(body, ids), headers={"Idempotency-Key": uuid.uuid4().hex})
+    assert response.status_code in (403, 404), (method, path, response.status_code, response.text)
+    assert _team_digest(admin_engine, team_id) == before, (method, path)
+
+
+@pytest.mark.parametrize("method,path,body", COACH_TO_OTHER_TEAM, ids=[f"{m} {p}" for m, p, _ in COACH_TO_OTHER_TEAM])
+def test_coach_cannot_write_another_teams_data(world, api_engine, admin_engine, client_for, method, path, body):
+    client = client_for(api_engine, world.a.coach, "coach", world.a)
+    _blocked(client, admin_engine, world.b.team, _team_ids(admin_engine, world.b), method, path, body)
+
+
+@pytest.mark.parametrize("method,path,body", SWIMMER_TO_TEAMMATE, ids=[f"{m} {p}" for m, p, _ in SWIMMER_TO_TEAMMATE])
+def test_swimmer_cannot_touch_a_teammates_data(world, api_engine, admin_engine, client_for, method, path, body):
+    mate = SimpleNamespace(team=world.a.team, athletes=[world.a.athletes[1]], workout=world.a.workout, competition=world.a.competition)
+    client = client_for(api_engine, world.a.swimmers[0], "swimmer", world.a)
+    _blocked(client, admin_engine, world.a.team, _team_ids(admin_engine, mate), method, path, body)
+
+
+def test_another_teams_season_plan_id_creates_a_new_plan_instead(world, api_engine, admin_engine, client_for):
+    """An id the caller can't see is treated as new: the plan lands in the caller's team, with its own id."""
+    ids = _team_ids(admin_engine, world.b)
+    before = _team_digest(admin_engine, world.b.team)
+    client = client_for(api_engine, world.a.coach, "coach", world.a)
+    body = {"id": ids["plan"], "name": "Intruso", "start": TODAY, "end": "2027-06-30"}
+    response = client.put("/api/v1/season-plans", json=body, headers={"Idempotency-Key": uuid.uuid4().hex})
+    assert response.status_code == 200 and response.json()["id"] != ids["plan"], response.text
+    assert _team_digest(admin_engine, world.b.team) == before
+    with admin_engine.begin() as conn:
+        assert conn.execute(text("select team_id from season_plans where id = :p"), {"p": response.json()["id"]}).scalar() == world.a.team
+        conn.execute(text("delete from season_plans where id = :p"), {"p": response.json()["id"]})
