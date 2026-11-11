@@ -33,17 +33,32 @@ export function EvolutionChart({
   const margin = Math.max(0.1, (max - min) * 0.12);
   const lo = min - margin;
   const hi = max + margin;
+  // X is time, not position: a week apart sits closer than six months apart. One date only → centred.
+  const first = Date.parse(chronological[0].date);
+  const span = Date.parse(chronological[chronological.length - 1].date) - first;
   const x = (index: number) =>
-    chronological.length <= 1 ? pad.l + innerW / 2 : pad.l + (index / (chronological.length - 1)) * innerW;
+    span > 0 ? pad.l + ((Date.parse(chronological[index].date) - first) / span) * innerW : pad.l + innerW / 2;
   // Faster times sit higher: improvement reads as the line going up.
   const y = (time: number) => pad.t + ((time - lo) / (hi - lo)) * innerH;
   const path = chronological
     .map((record, index) => `${index === 0 ? "M" : "L"} ${x(index).toFixed(1)} ${y(record.timeS).toFixed(1)}`)
     .join(" ");
+  const best = chronological.reduce((a, b) => (b.timeS < a.timeS ? b : a));
+  const last = chronological[chronological.length - 1];
+  const summary = t("Evolução de tempos ({n} provas): melhor {best} a {bestDate}; última {last} a {lastDate}. Mais rápido em cima.", {
+    n: chronological.length,
+    best: formatRaceClock(best.timeS),
+    bestDate: formatDatePt(best.date),
+    last: formatRaceClock(last.timeS),
+    lastDate: formatDatePt(last.date),
+  });
 
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} className="h-auto w-full" role="img" aria-label={t("Evolução de tempos: mais rápido em cima")}>
+    <svg viewBox={`0 0 ${width} ${height}`} className="h-auto w-full" role="img" aria-label={summary}>
       <rect x="0" y="0" width={width} height={height} rx="14" fill="#0b2545" />
+      <text x={pad.l} y={16} fill="#a9bed3" fontSize="12">
+        {t("↑ mais rápido")}
+      </text>
       {[0, 0.5, 1].map((tick) => {
         const value = lo + (hi - lo) * tick;
         const yy = pad.t + tick * innerH;

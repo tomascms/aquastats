@@ -250,7 +250,8 @@ function EventBoard({
     setChartCourse(lcm.length >= scm.length ? "lcm" : "scm");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stroke, distanceM]);
-  const chartRows = chartCourse === "lcm" ? lcm : scm;
+  // The chart is the whole history of that pool; "last/best 10" only shapes the lists.
+  const chartRows = eventRecords(all, stroke, distanceM, chartCourse);
   return (
     <div className="space-y-4">
       <button type="button" onClick={onBack} className="text-sm font-semibold text-pool hover:underline">
