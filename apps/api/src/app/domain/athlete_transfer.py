@@ -27,13 +27,19 @@ def _merge_lists(mine: list, theirs: list, key) -> list:
     return mine + [item for item in theirs if isinstance(item, dict) and key(item) not in seen]
 
 
+def left_behind_by(user_id: UUID):
+    """Athlete rows a user left in teams they quit (removed, data kept): filtered in SQL, not by loading every
+    deleted athlete of the platform."""
+    return select(Athlete).where(Athlete.deleted_at.is_not(None), Athlete.extra["formerUserId"].astext == str(user_id))
+
+
 def migrate_history(session: Session, user_id: UUID, athlete: Athlete, stamp: datetime) -> int:
     """Moves every portable history of `user_id` from other teams onto `athlete`. Returns how many
     previous teams' histories were moved."""
     former = [
         row
-        for row in session.scalars(select(Athlete).where(Athlete.team_id != athlete.team_id, Athlete.deleted_at.is_not(None))).all()
-        if (row.extra or {}).get("formerUserId") == str(user_id) and (row.extra or {}).get("portable") and not (row.extra or {}).get("migratedTo")
+        for row in session.scalars(left_behind_by(user_id).where(Athlete.team_id != athlete.team_id)).all()
+        if (row.extra or {}).get("portable") and not (row.extra or {}).get("migratedTo")
     ]
     for old in former:
         _move(session, old, athlete, stamp)

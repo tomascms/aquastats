@@ -12,6 +12,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from ..core.client import stored_ip
 from ..core.config import get_settings
 from ..core.sessions import issue_refresh, set_auth_cookies, sign_access
+from .athlete_transfer import left_behind_by
 from .models import (
     Athlete,
     AttendanceSession,
@@ -214,16 +215,7 @@ def join_team(session: Session, user: User, code: str, request: Request) -> str:
         select(Athlete).where(Athlete.user_id == user.id, Athlete.team_id == team.id, Athlete.deleted_at.is_(None))
     )
     if not athlete:
-        alumni = next(
-            (
-                row
-                for row in session.scalars(
-                    select(Athlete).where(Athlete.team_id == team.id, Athlete.deleted_at.is_not(None))
-                ).all()
-                if (row.extra or {}).get("formerUserId") == str(user.id)
-            ),
-            None,
-        )
+        alumni = session.scalars(left_behind_by(user.id).where(Athlete.team_id == team.id)).first()
         if alumni:
             alumni.user_id = user.id
             alumni.deleted_at = None
@@ -385,9 +377,8 @@ def delete_user_account(session: Session, user: User, request: Request) -> None:
 
     for athlete in session.scalars(select(Athlete).where(Athlete.user_id == user.id)).all():
         _purge_athlete(session, athlete.team_id, athlete)
-    for athlete in session.scalars(select(Athlete).where(Athlete.deleted_at.is_not(None))).all():
-        if (athlete.extra or {}).get("formerUserId") == str(user.id):
-            _purge_athlete(session, athlete.team_id, athlete)
+    for athlete in session.scalars(left_behind_by(user.id)).all():
+        _purge_athlete(session, athlete.team_id, athlete)
 
     _hand_over(session, user.id)
     for model in (TeamMember, RefreshToken, PasswordResetToken, EmailVerificationToken, IdempotencyKey, OAuthAccount, AuditLog):

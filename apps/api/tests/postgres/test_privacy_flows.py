@@ -298,3 +298,48 @@ def test_export_includes_former_team_history_and_predictions(world, api_engine, 
     data = client_for(api_engine, team.swimmers[0], "swimmer", team).get("/api/v1/auth/export").json()
     assert {str(team.athletes[0]), str(former)} <= {a["id"] for a in data["athletes"]}
     assert data["predictions"] and all(p["athlete_id"] == str(team.athletes[0]) for p in data["predictions"])
+
+
+def test_retention_retries_a_kept_coach_in_30_days_and_never_picks_an_account_without_email(world, anonymous, monkeypatch, team):
+    """BE-10: a coach whose team still has athletes is kept, and comes back in 30 days, not on every run (filling
+    the batch). An account without an email can't be warned, so it is never listed."""
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "cron_secret", "c" * 40)
+    silent = uuid.uuid4()
+    with psycopg.connect(world.admin_url) as conn:
+        conn.execute(
+            "update users set created_at = now() - interval '4 years', last_login_at = now() - interval '4 years', "
+            "inactivity_notice_at = now() - interval '31 days' where id = %s", (team.coach,))
+        conn.execute("update refresh_tokens set created_at = now() - interval '4 years' where user_id = %s", (team.coach,))
+        conn.execute("insert into users (id, email, role, is_active, is_verified, created_at, last_login_at) "
+                     "values (%s, null, 'pending', true, true, now() - interval '4 years', now() - interval '4 years')", (silent,))
+    dry = _retention(anonymous, dry=True)
+    assert str(team.coach) in dry["accounts"]["delete"] and str(silent) not in dry["accounts"]["warn"]
+    assert _retention(anonymous)["skipped"] >= 1
+    with psycopg.connect(world.admin_url) as conn:
+        notice, users = conn.execute(
+            "select inactivity_notice_at > now() - interval '1 day', (select count(*) from users where id = %s) from users where id = %s",
+            (silent, team.coach)).fetchone()
+    assert notice and users == 1  # kept, and its next try is 30 days away
+    assert str(team.coach) not in _retention(anonymous, dry=True)["accounts"]["delete"]
+
+
+def test_rows_left_behind_are_found_in_sql_by_former_user(world, admin_engine, team):
+    """BE-5: one query for join, history transfer and account deletion; only deleted rows of that user."""
+    from sqlalchemy.orm import Session
+
+    from app.domain.athlete_transfer import left_behind_by
+    from app.domain.models import Athlete
+
+    user = str(team.swimmers[0])
+    mine, other, live = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    with psycopg.connect(world.admin_url) as conn:
+        for aid, owner, deleted in ((mine, user, "now()"), (other, str(uuid.uuid4()), "now()"), (live, user, "null")):
+            conn.execute(
+                f"insert into athletes (id, team_id, name, primary_stroke, is_placeholder, extra, deleted_at) values (%s, %s, 'Antes', 'free', true, %s, {deleted})",
+                (aid, team.team, Jsonb({"formerUserId": owner})),
+            )
+    with Session(admin_engine) as session:
+        found = {row.id for row in session.scalars(left_behind_by(team.swimmers[0]).where(Athlete.team_id == team.team))}
+    assert found == {mine}

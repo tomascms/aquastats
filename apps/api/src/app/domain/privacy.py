@@ -366,15 +366,22 @@ def run_retention(session: Session, stamp: datetime | None = None, limit: int = 
         counts["reactivated"] += 1
     session.flush()
 
+    # An account without an email can't be warned, so it is never picked (never deleted unwarned).
     due = session.scalars(
         select(User)
-        .where(User.deleted_at.is_(None), User.inactivity_notice_at.is_(None), last_seen < stamp - INACTIVE_AFTER + NOTICE_BEFORE)
+        .where(
+            User.deleted_at.is_(None),
+            User.inactivity_notice_at.is_(None),
+            func.coalesce(User.email, "") != "",
+            last_seen < stamp - INACTIVE_AFTER + NOTICE_BEFORE,
+        )
+        .order_by(last_seen)
         .limit(limit)
     ).all()
     listed: dict[str, list[str]] = {"warn": [str(u.id) for u in due]}
     for user in due:
         when = (stamp + NOTICE_BEFORE).date()
-        if not dry_run and user.email and not send_inactivity_notice(user.email, when.strftime("%d/%m/%Y")) and get_settings().is_production:
+        if not dry_run and not send_inactivity_notice(user.email, when.strftime("%d/%m/%Y")) and get_settings().is_production:
             continue  # mail down: warn on the next run, never delete unwarned
         user.inactivity_notice_at = stamp
         counts["warned"] += 1
@@ -383,6 +390,7 @@ def run_retention(session: Session, stamp: datetime | None = None, limit: int = 
     expired = session.scalars(
         select(User)
         .where(User.inactivity_notice_at <= stamp - NOTICE_BEFORE, last_seen <= User.inactivity_notice_at)
+        .order_by(last_seen)
         .limit(limit)
     ).all()
     listed["delete"] = [str(u.id) for u in expired]
@@ -394,6 +402,9 @@ def run_retention(session: Session, stamp: datetime | None = None, limit: int = 
         except HTTPException as exc:  # e.g. a coach whose team still has athletes
             log.warning("retention: account %s kept: %s", user.id, exc.detail)
             counts["skipped"] += 1
+            # Tried again in 30 days, not every day: a kept account no longer fills the batch (no new email,
+            # the warning step only picks accounts without a notice).
+            user.inactivity_notice_at = stamp
     counts.update(_athlete_retention(session, stamp, limit, dry_run))
     counts["technical"] = _technical_cleanup(session, stamp)
     if dry_run:
