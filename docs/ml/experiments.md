@@ -288,7 +288,7 @@ parar; o produto fica com a heurística + modelo atual, e isso documenta-se. Má
 |---|---|---|
 | ajuste | 7001–7005 | afinação; pode repetir-se |
 | desenvolvimento | 7101–7115 | decide H1–H4; **uma corrida por experiência**, sem segunda tentativa |
-| confirmação | 8001–8015 | **uso único**; recusada por código depois da primeira corrida (guarda implementada nas T30/T40; não existe neste commit) |
+| confirmação | 8001–8015 | **uso único**; recusada por código depois da primeira corrida (guarda implementada nas T30/T40; gastas na confirmação de 2026-11-11) |
 
 Fonte única em código: `V2_SEED_SETS` (`apps/web/src/lib/ml/runs.ts`); o harness Python repete os mesmos números e
 um teste compara-os (T30). Gastas, **nunca decidem nada**: 2001–2015, **4001–4015** (confirmação v1), 6201–6215;
@@ -653,7 +653,7 @@ H2/H3 e nenhum H4). As sementes 8001–8015 não são usadas. O v1.0.1 continua 
 
 Não há candidato v2 para congelar (paragem acima). Pelo pré-registo (§4.4: «Sem candidato → confirma-se só H1»), a
 confirmação em 8001–8015 avalia só a afirmação H1: v1.0.1 vs "devia fazer", média móvel k = 5 e ridge. O avaliador é
-`ml/src/aquastats_ml/h1.py` sem alterações, com os critérios de §4.5 e §4.5.3, ridge α = 100 (afinado só em
+`ml/src/aquastats_ml/h1.py` com os mesmos critérios e parâmetros do H1 em dev (refatorado em 3360145/1d2e709, hash diferente; pela leitura do diff o caminho H1 não muda), com os critérios de §4.5 e §4.5.3, ridge α = 100 (afinado só em
 7001–7005), B = 2000 e `default_rng(0)`; nenhum código que mexa nos números muda. O harness fica congelado no commit
 desta nota.
 
@@ -670,7 +670,7 @@ Exportação `export-ml-confirm` (commit `8d0a033`, `dirty: false`, 120 registos
 `python -m aquastats_ml.benchmark --seeds confirm --experiment H1 --save confirmacao-v2`, com pré-corrida às
 2026-11-11T15:17:30.350Z e linha `ok` às 2026-11-11T15:35:49.395Z em `runs.jsonl`. O registo marca `dirty: true`
 porque a linha da exportação ainda não estava no commit, como no H1 de desenvolvimento. Resultados completos em
-`docs/ml/results/confirmacao-v2.{md,json}`. Horizonte dia; ridge α = 100; avaliador `h1.py` sem alterações.
+`docs/ml/results/confirmacao-v2.{md,json}`. Horizonte dia; ridge α = 100; avaliador `h1.py` refatorado depois do H1 em dev (hash diferente), sem efeito no caminho H1 pela leitura do diff; não demonstrado por reexecução (sementes gastas).
 ΔX = X(v1.0.1) − X(baseline), em pp; IC 95 % BCa por cluster atleta-na-semente, B = 2000, `default_rng(0)`.
 
 | célula | n | vazias removidas | ΔMAPE vs devia fazer | ΔMAPE vs média móvel 5 | ΔMAPE vs ridge | PIT KS p do v1 |
