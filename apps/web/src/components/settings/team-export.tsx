@@ -3,6 +3,7 @@
 import { attendanceCsv, resultsCsv, workoutsCsv } from "@/lib/csv";
 import { todayIso } from "@/lib/dates";
 import { downloadText } from "@/lib/race";
+import { HistoryStatus } from "@/components/ui/history-status";
 import { useAppState } from "@/lib/store";
 import { useT } from "@/i18n/provider";
 
@@ -19,7 +20,7 @@ export function TeamExportSection() {
     <section className="card space-y-3 p-4">
       <div>
         <h2 className="text-lg font-semibold">{t("Exportar dados da equipa")}</h2>
-        <p className="mt-1 text-sm text-mute">{state.historyLoaded ? t("Folhas de cálculo com a época inteira.") : t("A carregar o histórico…")}</p>
+        <p className="mt-1 text-sm text-mute" role="status"><HistoryStatus empty={t("Folhas de cálculo com a época inteira.")} /></p>
       </div>
       {files.map(([label, slug, build]) => (
         <button

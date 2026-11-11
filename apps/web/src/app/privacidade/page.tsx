@@ -98,7 +98,7 @@ export default async function PrivacyPage() {
           <li>When you delete the account, all your data is deleted at once, with no anonymised copies.</li>
           <li>Health and wellbeing data of a child under 13: until consent is withdrawn.</li>
           <li>Single-use links: 30 minutes (password), 24 hours (email confirmation), 7 days (consent request).</li>
-          <li>Server logs, expired tokens and IP addresses in the activity log: up to 30 days. Database recovery history: up to 7 days.</li>
+          <li>Server logs, expired tokens and IP addresses in the activity log: up to 30 days. Database recovery history: up to 7 days once the daily backup is enabled (until then, 6 hours) [confirm].</li>
           <li>Athletes without an account created by the club: deleted after 3 years without activity, warning the coach 30 days before.</li>
           <li>Coach account requests: until they are decided.</li>
         </ul>
@@ -212,7 +212,7 @@ export default async function PrivacyPage() {
         <li>Links de uso único: 30 minutos (palavra-passe), 24 horas (confirmar email), 7 dias (pedido de autorização).</li>
         <li>
           Registos do servidor, tokens expirados e endereços IP do registo de atividade: até 30 dias. Histórico de recuperação
-          da base de dados: até 7 dias.
+          da base de dados: até 7 dias depois de ativado o backup diário (até lá, 6 horas) [confirmar].
         </li>
         <li>Atletas sem conta criados pelo clube: apagados após 3 anos sem atividade, com aviso ao treinador 30 dias antes.</li>
         <li>Pedidos de conta de treinador: até serem decididos.</li>

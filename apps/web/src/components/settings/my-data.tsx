@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { api, formatApiError, type ApiError } from "@/lib/api";
+import { actions } from "@/lib/store";
 import { useT } from "@/i18n/provider";
 
 export type Consent = "not_required" | "missing" | "pending" | "granted" | "withdrawn" | "health_missing";
@@ -11,8 +12,9 @@ export function showsOwnHealthConsent(consent: Consent, healthConsent: boolean):
   return consent === "health_missing" || (consent === "granted" && healthConsent);
 }
 
-/** Right of access (JSON export) and, for athletes, consent to health data: their own from 13, a guardian's below. */
-export function MyDataSection({ athlete = false }: { athlete?: boolean }) {
+/** Right of access (JSON export) and, for athletes, consent to health data: their own from 13, a guardian's below.
+ * `profileSaves`: bumped by the page after the profile is saved, so a birth date just entered is read again. */
+export function MyDataSection({ athlete = false, profileSaves = 0 }: { athlete?: boolean; profileSaves?: number }) {
   const t = useT();
   const [consent, setConsent] = useState<Consent>("not_required");
   const [birthKnown, setBirthKnown] = useState(true);
@@ -31,7 +33,7 @@ export function MyDataSection({ athlete = false }: { athlete?: boolean }) {
         setOwnConsentGiven(Boolean(me.healthConsent));
       })
       .catch(() => undefined);
-  }, []);
+  }, [profileSaves]);
 
   async function exportData() {
     setError("");
@@ -74,7 +76,10 @@ export function MyDataSection({ athlete = false }: { athlete?: boolean }) {
       setConsent(grant ? "granted" : "health_missing");
       setOwnConsentGiven(grant);
       setConfirmWithdraw(false);
-      if (!grant) setMessage(t("Autorização retirada. Apagámos o sono, RPE, recuperação e frequência cardíaca guardados."));
+      if (!grant) {
+        setMessage(t("Autorização retirada. Apagámos o sono, RPE, recuperação e frequência cardíaca guardados."));
+        void actions.refresh().catch(() => undefined); // the erased wellness and HR leave the screens too
+      }
     } catch (err) {
       setError(formatApiError(err as ApiError) || t("Não foi possível guardar a autorização."));
     } finally {

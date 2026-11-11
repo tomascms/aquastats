@@ -2038,5 +2038,12 @@ export const en = {
   "Usa o link dos resultados em direto (https://…).": "Use the live results link (https://…).",
   "Volume do grupo {group} nas últimas 4 semanas, por zona.": "{group} group volume over the last 4 weeks, by zone.",
   "Modelo inválido.": "Invalid model.",
+  "Demasiados pedidos. Espera um pouco.": "Too many requests. Please wait a moment.",
+  "Origem não autorizada.": "Origin not allowed.",
+  "Origem recusada.": "Origin refused.",
+  "A partir dos 13 anos é o atleta quem decide sobre os dados de saúde.": "From 13, the athlete decides about their own health data.",
+  "DATABASE_URL em falta": "DATABASE_URL missing",
+  "Base de dados indisponível": "Database unavailable",
+  "Sincronização anónima removida. Entra com Google ou email.": "Anonymous sync was removed. Sign in with Google or email.",
   // @@APPEND@@
 } as const;

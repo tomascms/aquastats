@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { type MessageKey } from "@/i18n";
 import { useT } from "@/i18n/provider";
+import { HistoryStatus } from "@/components/ui/history-status";
 import { todayIso } from "@/lib/dates";
 import { formatDatePt } from "@/lib/labels";
 import { periodComparison, sinceLastSession, type Period } from "@/lib/morning";
@@ -56,7 +57,7 @@ export function MorningView() {
       </div>
       {/* The month and year before need the older history, which arrives after the first 42 days. */}
       {!historyLoaded && (period === "month" || period === "year") ? (
-        <p className="mt-2 text-sm text-mute" role="status">{t("A carregar…")}</p>
+        <p className="mt-2 text-sm text-mute" role="status"><HistoryStatus empty="" /></p>
       ) : (
         <table className="mt-2 w-full text-sm">
           <caption className="sr-only">{t(shown.title)}</caption>

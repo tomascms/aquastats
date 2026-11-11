@@ -593,6 +593,10 @@ export const actions = {
       athletes: current.athletes.map((item) => (item.id === id ? athlete : item)),
     }));
   },
+  /** Reloads the recent weeks from the server, e.g. after it erased data (health consent withdrawn). */
+  refresh() {
+    return refreshSnapshot();
+  },
   /** `purge`: also delete every record of theirs in this team (times, races, goals…). */
   async removeAthlete(id: string, purge = false) {
     await api(`/api/v1/athletes/${id}${purge ? "?purge=1" : ""}`, { method: "DELETE", idempotencyKey: `athlete-del-${id}${purge ? "-purge" : ""}` });

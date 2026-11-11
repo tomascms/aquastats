@@ -78,6 +78,18 @@ describe("ledger offline queue", () => {
     assert.equal(storage.getItem("aq_ledger_queue"), null);
   });
 
+  it("sends a queued batch under the version that made it, not the current one", async () => {
+    offline();
+    await recordOrQueue("estado", "challenger", [item]);
+    const queued = JSON.parse(storage.getItem("aq_ledger_queue")!);
+    assert.equal(queued[0].modelVersion, LIGHT_MODELS.estado.version);
+    queued[0].modelVersion = "0.9.0"; // as if the app updated while the batch waited
+    storage.setItem("aq_ledger_queue", JSON.stringify(queued));
+    online();
+    assert.equal(await flushQueuedPredictions(), 1);
+    assert.match(calls[0], /"modelVersion":"0\.9\.0"/);
+  });
+
   it("keeps a batch queued while the network is still down", async () => {
     offline();
     await recordOrQueue("atual", "champion", [item]);

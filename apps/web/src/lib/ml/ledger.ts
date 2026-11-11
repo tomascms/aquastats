@@ -62,12 +62,18 @@ export function ledgerItems(predictions: Map<string, AppPrediction>, planned: Tr
   return items;
 }
 
-export async function recordPredictions(model: ModelId, role: LedgerEntry["role"], items: LedgerItem[]): Promise<number> {
+/** `modelVersion`: the version that made the predictions (a batch queued offline keeps its own across an update). */
+export async function recordPredictions(
+  model: ModelId,
+  role: LedgerEntry["role"],
+  items: LedgerItem[],
+  modelVersion: string = MODELS[model].version,
+): Promise<number> {
   let recorded = 0;
   for (let i = 0; i < items.length; i += BATCH) {
     const out = await api<{ recorded: number }>("/api/v1/predictions", {
       method: "POST",
-      body: JSON.stringify({ model: MODELS[model].id, modelVersion: MODELS[model].version, role, horizon: "day", items: items.slice(i, i + BATCH) }),
+      body: JSON.stringify({ model: MODELS[model].id, modelVersion, role, horizon: "day", items: items.slice(i, i + BATCH) }),
     });
     recorded += out.recorded;
   }
@@ -80,7 +86,8 @@ const QUEUE_KEY = "aq_ledger_queue";
 /** Older than this, a queued prediction is dropped: by then its rep has almost surely been swum. */
 const QUEUE_MAX_AGE_MS = 3 * 86_400_000;
 
-type QueuedBatch = { model: ModelId; role: LedgerEntry["role"]; items: LedgerItem[]; queuedAt: number };
+// modelVersion is optional only for batches queued before it was stored: those are sent under the current version.
+type QueuedBatch = { model: ModelId; modelVersion?: string; role: LedgerEntry["role"]; items: LedgerItem[]; queuedAt: number };
 
 function readQueue(): QueuedBatch[] {
   try {
@@ -118,7 +125,7 @@ export async function recordOrQueue(model: ModelId, role: LedgerEntry["role"], i
       if (!isNetworkError(error)) return; // the server answered: nothing to retry
     }
   }
-  writeQueue([...readQueue(), { model, role, items, queuedAt: Date.now() }]);
+  writeQueue([...readQueue(), { model, modelVersion: MODELS[model].version, role, items, queuedAt: Date.now() }]);
 }
 
 /** Sends what was queued while offline. Batches the server answered (even with refusals) leave the queue. */
@@ -129,7 +136,7 @@ export async function flushQueuedPredictions(): Promise<number> {
   let sent = 0;
   for (const batch of pending) {
     try {
-      sent += await recordPredictions(batch.model, batch.role, batch.items);
+      sent += await recordPredictions(batch.model, batch.role, batch.items, batch.modelVersion);
     } catch (error) {
       if (isNetworkError(error)) left.push(batch);
     }

@@ -40,6 +40,7 @@ import {
 } from "@/lib/swim-time";
 import type { CellRef, HrSession, Stroke, TimeLog, TimeParts, WorkoutBlock } from "@/lib/types";
 import { AthletePicker } from "@/components/matrix/athlete-picker";
+import { HistoryStatus } from "@/components/ui/history-status";
 import { IconBack, IconMinus, IconPlus } from "@/components/ui/icons";
 import { OfflinePill } from "@/components/ui/offline-pill";
 import { SwimKeyboard } from "@/components/matrix/swim-keyboard";
@@ -443,7 +444,7 @@ export function MatrixScreen() {
 
   if (!workout && !historyLoaded) {
     // An older workout arrives with the history, a moment after the recent weeks.
-    return <div className="px-4 py-16 text-center text-mute" role="status">{t("A carregar…")}</div>;
+    return <div className="px-4 py-16 text-center text-mute" role="status"><HistoryStatus empty="" /></div>;
   }
 
   if (!workout) {

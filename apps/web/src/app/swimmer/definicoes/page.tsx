@@ -42,6 +42,7 @@ export default function SwimmerDefinicoesPage() {
   const [gym, setGym] = useState<GymType | "">("");
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState("");
+  const [profileSaves, setProfileSaves] = useState(0);
   const [error, setError] = useState("");
   const [email, setEmail] = useState("");
   const [hasPassword, setHasPassword] = useState(false);
@@ -96,6 +97,7 @@ export default function SwimmerDefinicoesPage() {
       if (personalOnly) await actions.updateSwimmerProfile(payload);
       else await actions.updateAthlete(athleteId, payload);
       setSaved(t("Guardado"));
+      setProfileSaves((n) => n + 1);
       window.setTimeout(() => setSaved(""), 1800);
     } catch (err) {
       setError(td((err as { detail?: string }).detail || "Não foi possível guardar."));
@@ -208,7 +210,7 @@ export default function SwimmerDefinicoesPage() {
       <LeaveTeamDialog open={leaving} onClose={() => setLeaving(false)} onConfirm={leaveTeam} />
 
       <ChangePasswordSection hasPassword={hasPassword} onPasswordSet={() => setHasPassword(true)} />
-      <MyDataSection athlete />
+      <MyDataSection athlete profileSaves={profileSaves} />
       <DeleteAccountSection hasPassword={hasPassword} />
     </div>
   );
