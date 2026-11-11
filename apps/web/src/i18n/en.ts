@@ -2024,5 +2024,17 @@ export const en = {
   "Não foi possível carregar a frequência cardíaca.": "Couldn't load the heart rate.",
   "Escolhe um grupo para comparar com a referência da fase.": "Pick a group to compare with the phase reference.",
   "Presenças (4 sem.)": "Attendance (4 wk)",
+  "A Polar recusou a ligação.": "Polar refused the connection.",
+  "Confirma o nome, a piscina e as datas da competição.": "Check the meet's name, pool and dates.",
+  "Este email já tem conta. Entra com email e palavra-passe.": "This email already has an account. Sign in with email and password.",
+  "Intervalo inválido.": "Invalid interval.",
+  "Ligação à Polar expirou. Tenta outra vez.": "The Polar connection expired. Try again.",
+  "Ligação à Polar tem de ser concluída no mesmo browser.": "The Polar connection must be completed in the same browser.",
+  "Previsão inválida.": "Invalid prediction.",
+  "Previsões inválidas.": "Invalid predictions.",
+  "Recorde não encontrado.": "Record not found.",
+  "Só podes atualizar o teu perfil.": "You can only update your own profile.",
+  "Só podes editar os teus recordes.": "You can only edit your own records.",
+  "Usa o link dos resultados em direto (https://…).": "Use the live results link (https://…).",
   // @@APPEND@@
 } as const;
