@@ -1,0 +1,601 @@
+{
+  "experiment": "H3a",
+  "model": "mixedlm",
+  "cells": [
+    "arranque",
+    "esparso",
+    "tipico",
+    "denso"
+  ],
+  "seeds": [
+    7101,
+    7102,
+    7103,
+    7104,
+    7105,
+    7106,
+    7107,
+    7108,
+    7109,
+    7110,
+    7111,
+    7112,
+    7113,
+    7114,
+    7115
+  ],
+  "comparison": {
+    "cells": {
+      "arranque": {
+        "n": 38893,
+        "clusters": 90,
+        "mapeTeste": 6.47410851830395,
+        "mapeRef": 2.8942191234641736,
+        "dmape": 3.579889394839777,
+        "lo": 3.3143490280590444,
+        "hi": 3.912087063924669,
+        "dcrps": 3.861141811890395,
+        "dcrps_lo": 3.608459777026833,
+        "dcrps_hi": 4.167562428250179
+      },
+      "denso": {
+        "n": 226309,
+        "clusters": 90,
+        "mapeTeste": 5.532754694975651,
+        "mapeRef": 2.5638745524159887,
+        "dmape": 2.9688801425596627,
+        "lo": 2.80124064688137,
+        "hi": 3.164129663019832,
+        "dcrps": 2.9909551272196486,
+        "dcrps_lo": 2.8543341709845946,
+        "dcrps_hi": 3.130167655722463
+      },
+      "esparso": {
+        "n": 66148,
+        "clusters": 90,
+        "mapeTeste": 7.02117616530849,
+        "mapeRef": 2.895529286225954,
+        "dmape": 4.125646879082535,
+        "lo": 3.845200886130968,
+        "hi": 4.476908589126408,
+        "dcrps": 4.0387601886023905,
+        "dcrps_lo": 3.8001715607486957,
+        "dcrps_hi": 4.335563813561747
+      },
+      "tipico": {
+        "n": 189254,
+        "clusters": 120,
+        "mapeTeste": 5.91742722802722,
+        "mapeRef": 2.6493962120925327,
+        "dmape": 3.268031015934687,
+        "lo": 3.0992021385688284,
+        "hi": 3.4340392746583044,
+        "dcrps": 3.082787934122058,
+        "dcrps_lo": 2.9531778317915873,
+        "dcrps_hi": 3.203457582837402
+      }
+    },
+    "fallbackVazio": {
+      "arranque": {
+        "mixedlm": 1475,
+        "v1.0.1": 0,
+        "removidas": 1475
+      },
+      "denso": {
+        "mixedlm": 394,
+        "v1.0.1": 0,
+        "removidas": 394
+      },
+      "esparso": {
+        "mixedlm": 483,
+        "v1.0.1": 0,
+        "removidas": 483
+      },
+      "tipico": {
+        "mixedlm": 577,
+        "v1.0.1": 0,
+        "removidas": 577
+      }
+    },
+    "dm": {
+      "stat": 7.86236094955445,
+      "p": 1.4462954389075802e-09,
+      "weeks": 40
+    },
+    "pit": {
+      "arranque": {
+        "n": 31287,
+        "ksP": 0.0,
+        "ok": false
+      },
+      "denso": {
+        "n": 218653,
+        "ksP": 0.0,
+        "ok": false
+      },
+      "esparso": {
+        "n": 59236,
+        "ksP": 0.0,
+        "ok": false
+      },
+      "tipico": {
+        "n": 182513,
+        "ksP": 0.0,
+        "ok": false
+      }
+    },
+    "fiabilidade": {
+      "arranque": [
+        {
+          "nominal": 0.5,
+          "observed": 0.8321027902962892
+        },
+        {
+          "nominal": 0.8,
+          "observed": 0.9537827212580305
+        },
+        {
+          "nominal": 0.95,
+          "observed": 0.9883018506088791
+        }
+      ],
+      "denso": [
+        {
+          "nominal": 0.5,
+          "observed": 0.8518062866734049
+        },
+        {
+          "nominal": 0.8,
+          "observed": 0.9714067495072101
+        },
+        {
+          "nominal": 0.95,
+          "observed": 0.9946993638321907
+        }
+      ],
+      "esparso": [
+        {
+          "nominal": 0.5,
+          "observed": 0.8213923965156323
+        },
+        {
+          "nominal": 0.8,
+          "observed": 0.9521237085556081
+        },
+        {
+          "nominal": 0.95,
+          "observed": 0.9847558916874873
+        }
+      ],
+      "tipico": [
+        {
+          "nominal": 0.5,
+          "observed": 0.8288779429410508
+        },
+        {
+          "nominal": 0.8,
+          "observed": 0.9633067233566924
+        },
+        {
+          "nominal": 0.95,
+          "observed": 0.9934196468196786
+        }
+      ]
+    },
+    "cobertura": {
+      "próxima rep": {
+        "global": 0.9113606503215496,
+        "propria": 0.9649554901573962,
+        "grupos": [
+          {
+            "sexo": "F",
+            "escalão": "infantis_a",
+            "n": 28907,
+            "value": 0.9000588092849483,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "F",
+            "escalão": "infantis_b",
+            "n": 7989,
+            "value": 0.9231443234447365,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "F",
+            "escalão": "juniores",
+            "n": 19316,
+            "value": 0.9250362393870366,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "F",
+            "escalão": "juvenis_a",
+            "n": 22237,
+            "value": 0.9043486081755633,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "F",
+            "escalão": "juvenis_b",
+            "n": 21004,
+            "value": 0.9311559702913731,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "F",
+            "escalão": "seniores",
+            "n": 117157,
+            "value": 0.9123910649811791,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "M",
+            "escalão": "infantis_a",
+            "n": 23583,
+            "value": 0.9128609591655006,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "M",
+            "escalão": "infantis_b",
+            "n": 3043,
+            "value": 0.928360170883996,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "M",
+            "escalão": "juniores",
+            "n": 32395,
+            "value": 0.9319956783454236,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "M",
+            "escalão": "juvenis_a",
+            "n": 36608,
+            "value": 0.8985194493006993,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "M",
+            "escalão": "juvenis_b",
+            "n": 34117,
+            "value": 0.9143242371838086,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "M",
+            "escalão": "seniores",
+            "n": 174248,
+            "value": 0.9067765483678435,
+            "decide": true,
+            "dentro": false
+          }
+        ]
+      },
+      "dia": {
+        "global": 0.9113606503215496,
+        "propria": 0.9649554901573962,
+        "grupos": [
+          {
+            "sexo": "F",
+            "escalão": "infantis_a",
+            "n": 28907,
+            "value": 0.9000588092849483,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "F",
+            "escalão": "infantis_b",
+            "n": 7989,
+            "value": 0.9231443234447365,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "F",
+            "escalão": "juniores",
+            "n": 19316,
+            "value": 0.9250362393870366,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "F",
+            "escalão": "juvenis_a",
+            "n": 22237,
+            "value": 0.9043486081755633,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "F",
+            "escalão": "juvenis_b",
+            "n": 21004,
+            "value": 0.9311559702913731,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "F",
+            "escalão": "seniores",
+            "n": 117157,
+            "value": 0.9123910649811791,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "M",
+            "escalão": "infantis_a",
+            "n": 23583,
+            "value": 0.9128609591655006,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "M",
+            "escalão": "infantis_b",
+            "n": 3043,
+            "value": 0.928360170883996,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "M",
+            "escalão": "juniores",
+            "n": 32395,
+            "value": 0.9319956783454236,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "M",
+            "escalão": "juvenis_a",
+            "n": 36608,
+            "value": 0.8985194493006993,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "M",
+            "escalão": "juvenis_b",
+            "n": 34117,
+            "value": 0.9143242371838086,
+            "decide": true,
+            "dentro": false
+          },
+          {
+            "sexo": "M",
+            "escalão": "seniores",
+            "n": 174248,
+            "value": 0.9067765483678435,
+            "decide": true,
+            "dentro": false
+          }
+        ]
+      }
+    }
+  },
+  "pAdj": 2.8925908778151604e-09,
+  "otherP": null,
+  "fits": {
+    "n_fits": 11400,
+    "n_failed": 0,
+    "n_convergence_warnings": 0
+  },
+  "leak": {
+    "v1": 0,
+    "candidato": 0,
+    "detail": {
+      "arranque|7101|mixedlm|próxima rep": 0,
+      "arranque|7101|mixedlm|dia": 0,
+      "arranque|7102|mixedlm|próxima rep": 0,
+      "arranque|7102|mixedlm|dia": 0,
+      "arranque|7103|mixedlm|próxima rep": 0,
+      "arranque|7103|mixedlm|dia": 0,
+      "arranque|7104|mixedlm|próxima rep": 0,
+      "arranque|7104|mixedlm|dia": 0,
+      "arranque|7105|mixedlm|próxima rep": 0,
+      "arranque|7105|mixedlm|dia": 0,
+      "arranque|7106|mixedlm|próxima rep": 0,
+      "arranque|7106|mixedlm|dia": 0,
+      "arranque|7107|mixedlm|próxima rep": 0,
+      "arranque|7107|mixedlm|dia": 0,
+      "arranque|7108|mixedlm|próxima rep": 0,
+      "arranque|7108|mixedlm|dia": 0,
+      "arranque|7109|mixedlm|próxima rep": 0,
+      "arranque|7109|mixedlm|dia": 0,
+      "arranque|7110|mixedlm|próxima rep": 0,
+      "arranque|7110|mixedlm|dia": 0,
+      "arranque|7111|mixedlm|próxima rep": 0,
+      "arranque|7111|mixedlm|dia": 0,
+      "arranque|7112|mixedlm|próxima rep": 0,
+      "arranque|7112|mixedlm|dia": 0,
+      "arranque|7113|mixedlm|próxima rep": 0,
+      "arranque|7113|mixedlm|dia": 0,
+      "arranque|7114|mixedlm|próxima rep": 0,
+      "arranque|7114|mixedlm|dia": 0,
+      "arranque|7115|mixedlm|próxima rep": 0,
+      "arranque|7115|mixedlm|dia": 0,
+      "esparso|7101|mixedlm|próxima rep": 0,
+      "esparso|7101|mixedlm|dia": 0,
+      "esparso|7102|mixedlm|próxima rep": 0,
+      "esparso|7102|mixedlm|dia": 0,
+      "esparso|7103|mixedlm|próxima rep": 0,
+      "esparso|7103|mixedlm|dia": 0,
+      "esparso|7104|mixedlm|próxima rep": 0,
+      "esparso|7104|mixedlm|dia": 0,
+      "esparso|7105|mixedlm|próxima rep": 0,
+      "esparso|7105|mixedlm|dia": 0,
+      "esparso|7106|mixedlm|próxima rep": 0,
+      "esparso|7106|mixedlm|dia": 0,
+      "esparso|7107|mixedlm|próxima rep": 0,
+      "esparso|7107|mixedlm|dia": 0,
+      "esparso|7108|mixedlm|próxima rep": 0,
+      "esparso|7108|mixedlm|dia": 0,
+      "esparso|7109|mixedlm|próxima rep": 0,
+      "esparso|7109|mixedlm|dia": 0,
+      "esparso|7110|mixedlm|próxima rep": 0,
+      "esparso|7110|mixedlm|dia": 0,
+      "esparso|7111|mixedlm|próxima rep": 0,
+      "esparso|7111|mixedlm|dia": 0,
+      "esparso|7112|mixedlm|próxima rep": 0,
+      "esparso|7112|mixedlm|dia": 0,
+      "esparso|7113|mixedlm|próxima rep": 0,
+      "esparso|7113|mixedlm|dia": 0,
+      "esparso|7114|mixedlm|próxima rep": 0,
+      "esparso|7114|mixedlm|dia": 0,
+      "esparso|7115|mixedlm|próxima rep": 0,
+      "esparso|7115|mixedlm|dia": 0,
+      "tipico|7101|mixedlm|próxima rep": 0,
+      "tipico|7101|mixedlm|dia": 0,
+      "tipico|7102|mixedlm|próxima rep": 0,
+      "tipico|7102|mixedlm|dia": 0,
+      "tipico|7103|mixedlm|próxima rep": 0,
+      "tipico|7103|mixedlm|dia": 0,
+      "tipico|7104|mixedlm|próxima rep": 0,
+      "tipico|7104|mixedlm|dia": 0,
+      "tipico|7105|mixedlm|próxima rep": 0,
+      "tipico|7105|mixedlm|dia": 0,
+      "tipico|7106|mixedlm|próxima rep": 0,
+      "tipico|7106|mixedlm|dia": 0,
+      "tipico|7107|mixedlm|próxima rep": 0,
+      "tipico|7107|mixedlm|dia": 0,
+      "tipico|7108|mixedlm|próxima rep": 0,
+      "tipico|7108|mixedlm|dia": 0,
+      "tipico|7109|mixedlm|próxima rep": 0,
+      "tipico|7109|mixedlm|dia": 0,
+      "tipico|7110|mixedlm|próxima rep": 0,
+      "tipico|7110|mixedlm|dia": 0,
+      "tipico|7111|mixedlm|próxima rep": 0,
+      "tipico|7111|mixedlm|dia": 0,
+      "tipico|7112|mixedlm|próxima rep": 0,
+      "tipico|7112|mixedlm|dia": 0,
+      "tipico|7113|mixedlm|próxima rep": 0,
+      "tipico|7113|mixedlm|dia": 0,
+      "tipico|7114|mixedlm|próxima rep": 0,
+      "tipico|7114|mixedlm|dia": 0,
+      "tipico|7115|mixedlm|próxima rep": 0,
+      "tipico|7115|mixedlm|dia": 0,
+      "denso|7101|mixedlm|próxima rep": 0,
+      "denso|7101|mixedlm|dia": 0,
+      "denso|7102|mixedlm|próxima rep": 0,
+      "denso|7102|mixedlm|dia": 0,
+      "denso|7103|mixedlm|próxima rep": 0,
+      "denso|7103|mixedlm|dia": 0,
+      "denso|7104|mixedlm|próxima rep": 0,
+      "denso|7104|mixedlm|dia": 0,
+      "denso|7105|mixedlm|próxima rep": 0,
+      "denso|7105|mixedlm|dia": 0,
+      "denso|7106|mixedlm|próxima rep": 0,
+      "denso|7106|mixedlm|dia": 0,
+      "denso|7107|mixedlm|próxima rep": 0,
+      "denso|7107|mixedlm|dia": 0,
+      "denso|7108|mixedlm|próxima rep": 0,
+      "denso|7108|mixedlm|dia": 0,
+      "denso|7109|mixedlm|próxima rep": 0,
+      "denso|7109|mixedlm|dia": 0,
+      "denso|7110|mixedlm|próxima rep": 0,
+      "denso|7110|mixedlm|dia": 0,
+      "denso|7111|mixedlm|próxima rep": 0,
+      "denso|7111|mixedlm|dia": 0,
+      "denso|7112|mixedlm|próxima rep": 0,
+      "denso|7112|mixedlm|dia": 0,
+      "denso|7113|mixedlm|próxima rep": 0,
+      "denso|7113|mixedlm|dia": 0,
+      "denso|7114|mixedlm|próxima rep": 0,
+      "denso|7114|mixedlm|dia": 0,
+      "denso|7115|mixedlm|próxima rep": 0,
+      "denso|7115|mixedlm|dia": 0
+    }
+  },
+  "decision": {
+    "outcome": "rejeitada",
+    "ni": false,
+    "gain": false,
+    "meanDmape": 3.4856118581041655,
+    "criteria": {
+      "ni": {
+        "ok": false,
+        "cells": [],
+        "reason": "NI: IC hi de ΔMAPE < +0.05 pp em 0/4 células (—); exige ≥ 3"
+      },
+      "d": {
+        "ok": false,
+        "cells": [],
+        "reason": "(d) IC hi de ΔCRPS < +0.05 pp em 0/4 células; exige ≥ 3"
+      },
+      "e": {
+        "ok": false,
+        "cells": [],
+        "reason": "(e) PIT KS p > 0.01 em 0/4 células; exige as 4"
+      },
+      "f": {
+        "ok": false,
+        "fora": [
+          "próxima rep F×infantis_a 0.900 (n=28907)",
+          "próxima rep F×infantis_b 0.923 (n=7989)",
+          "próxima rep F×juniores 0.925 (n=19316)",
+          "próxima rep F×juvenis_a 0.904 (n=22237)",
+          "próxima rep F×juvenis_b 0.931 (n=21004)",
+          "próxima rep F×seniores 0.912 (n=117157)",
+          "próxima rep M×infantis_a 0.913 (n=23583)",
+          "próxima rep M×infantis_b 0.928 (n=3043)",
+          "próxima rep M×juniores 0.932 (n=32395)",
+          "próxima rep M×juvenis_a 0.899 (n=36608)",
+          "próxima rep M×juvenis_b 0.914 (n=34117)",
+          "próxima rep M×seniores 0.907 (n=174248)",
+          "dia F×infantis_a 0.900 (n=28907)",
+          "dia F×infantis_b 0.923 (n=7989)",
+          "dia F×juniores 0.925 (n=19316)",
+          "dia F×juvenis_a 0.904 (n=22237)",
+          "dia F×juvenis_b 0.931 (n=21004)",
+          "dia F×seniores 0.912 (n=117157)",
+          "dia M×infantis_a 0.913 (n=23583)",
+          "dia M×infantis_b 0.928 (n=3043)",
+          "dia M×juniores 0.932 (n=32395)",
+          "dia M×juvenis_a 0.899 (n=36608)",
+          "dia M×juvenis_b 0.914 (n=34117)",
+          "dia M×seniores 0.907 (n=174248)"
+        ],
+        "reason": "(f) cobertura 80 % fora de [0.77; 0.83]: próxima rep F×infantis_a 0.900 (n=28907), próxima rep F×infantis_b 0.923 (n=7989), próxima rep F×juniores 0.925 (n=19316), próxima rep F×juvenis_a 0.904 (n=22237), próxima rep F×juvenis_b 0.931 (n=21004), próxima rep F×seniores 0.912 (n=117157), próxima rep M×infantis_a 0.913 (n=23583), próxima rep M×infantis_b 0.928 (n=3043), próxima rep M×juniores 0.932 (n=32395), próxima rep M×juvenis_a 0.899 (n=36608), próxima rep M×juvenis_b 0.914 (n=34117), próxima rep M×seniores 0.907 (n=174248), dia F×infantis_a 0.900 (n=28907), dia F×infantis_b 0.923 (n=7989), dia F×juniores 0.925 (n=19316), dia F×juvenis_a 0.904 (n=22237), dia F×juvenis_b 0.931 (n=21004), dia F×seniores 0.912 (n=117157), dia M×infantis_a 0.913 (n=23583), dia M×infantis_b 0.928 (n=3043), dia M×juniores 0.932 (n=32395), dia M×juvenis_a 0.899 (n=36608), dia M×juvenis_b 0.914 (n=34117), dia M×seniores 0.907 (n=174248)"
+      },
+      "g": {
+        "ok": true,
+        "violations": 0,
+        "reason": "(g) 0 violações de fuga; exige 0"
+      },
+      "ab": {
+        "ok": false,
+        "cells": [],
+        "reason": "(a) IC hi < 0 e (b) ΔMAPE ≤ −0.05 pp em 0/4 células (—); exige ≥ 3"
+      },
+      "c": {
+        "ok": false,
+        "pHolm": 2.8925908778151604e-09,
+        "reason": "(c) DM-HLN estat. 7.862, p Holm 2.893e-09; exige p < 0.05 e estat. < 0"
+      }
+    },
+    "reasons": [
+      "NI: IC hi de ΔMAPE < +0.05 pp em 0/4 células (—); exige ≥ 3",
+      "(d) IC hi de ΔCRPS < +0.05 pp em 0/4 células; exige ≥ 3",
+      "(e) PIT KS p > 0.01 em 0/4 células; exige as 4",
+      "(f) cobertura 80 % fora de [0.77; 0.83]: próxima rep F×infantis_a 0.900 (n=28907), próxima rep F×infantis_b 0.923 (n=7989), próxima rep F×juniores 0.925 (n=19316), próxima rep F×juvenis_a 0.904 (n=22237), próxima rep F×juvenis_b 0.931 (n=21004), próxima rep F×seniores 0.912 (n=117157), próxima rep M×infantis_a 0.913 (n=23583), próxima rep M×infantis_b 0.928 (n=3043), próxima rep M×juniores 0.932 (n=32395), próxima rep M×juvenis_a 0.899 (n=36608), próxima rep M×juvenis_b 0.914 (n=34117), próxima rep M×seniores 0.907 (n=174248), dia F×infantis_a 0.900 (n=28907), dia F×infantis_b 0.923 (n=7989), dia F×juniores 0.925 (n=19316), dia F×juvenis_a 0.904 (n=22237), dia F×juvenis_b 0.931 (n=21004), dia F×seniores 0.912 (n=117157), dia M×infantis_a 0.913 (n=23583), dia M×infantis_b 0.928 (n=3043), dia M×juniores 0.932 (n=32395), dia M×juvenis_a 0.899 (n=36608), dia M×juvenis_b 0.914 (n=34117), dia M×seniores 0.907 (n=174248)",
+      "(a) IC hi < 0 e (b) ΔMAPE ≤ −0.05 pp em 0/4 células (—); exige ≥ 3",
+      "(c) DM-HLN estat. 7.862, p Holm 2.893e-09; exige p < 0.05 e estat. < 0"
+    ]
+  }
+}

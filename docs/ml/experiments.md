@@ -600,3 +600,51 @@ Média de ΔMAPE nas 4 células: +3,89 pp.
 
 **Decisão H2: rejeitada.** O H2 falha a não-inferioridade, (d) e (f), e não tem ganho. Na regra de paragem conta
 como pacote sem ganho.
+
+### H3 — efeitos mistos: H3a MixedLM vs v1.0.1; H3b bambi não executável (desenvolvimento 7101–7115, 2026-11-11, corrida única)
+
+Antes da corrida, o `runs.jsonl` tinha a linha `ok` do H2 (2026-11-11T14:31:50.912Z, decisão `rejeitada`), e não
+uma linha `aborted`. Mesma exportação `export-ml-dev` do H1 e do H2. A avaliação é
+`python -m aquastats_ml.benchmark --seeds dev --experiment H3a --save v2-h3a`, no commit `2a0f4d7` (pré-corrida
+`dirty: false`), com pré-corrida às 2026-11-11T14:32:57.982Z e linha `ok` às 2026-11-11T15:07:43.779Z em
+`runs.jsonl`. A linha `ok` marca `dirty: true` pela mesma razão que o H2. Resultados completos em
+`docs/ml/results/v2-h3a.{md,json}`. O H3b (bambi) não corre (§4.5.5). Mesmas convenções do H2:
+ΔX = X(MixedLM com a cadeia de fallback) − X(v1.0.1).
+
+| célula | n | vazias removidas | MAPE H3a | MAPE v1 | ΔMAPE [IC 95 %] | ΔCRPS [IC 95 %] | PIT KS p (n) |
+|---|---|---|---|---|---|---|---|
+| arranque | 38 893 | 1 475 | 6,474 | 2,894 | +3,58 [+3,31; +3,91] | +3,86 [+3,61; +4,17] | 0,0 (31 287) |
+| esparso | 66 148 | 483 | 7,021 | 2,896 | +4,13 [+3,85; +4,48] | +4,04 [+3,80; +4,34] | 0,0 (59 236) |
+| tipico | 189 254 | 577 | 5,917 | 2,649 | +3,27 [+3,10; +3,43] | +3,08 [+2,95; +3,20] | 0,0 (182 513) |
+| denso | 226 309 | 394 | 5,533 | 2,564 | +2,97 [+2,80; +3,16] | +2,99 [+2,85; +3,13] | 0,0 (218 653) |
+
+Média de ΔMAPE nas 4 células: +3,49 pp. Os p do KS são 0,0 em vírgula flutuante, ou seja, menores do que o menor
+número representável. Ajustes do MixedLM: 11 400, 0 falhados, 0 avisos de convergência.
+
+| critério | resultado |
+|---|---|
+| NI: limite sup. de ΔMAPE < +0,05 em ≥ 3/4 | 0/4 — falha |
+| (d) limite sup. de ΔCRPS < +0,05 em ≥ 3/4 | 0/4 — falha |
+| (e) PIT KS p > 0,01 (log-normal) nas 4 | 0/4 — falha |
+| (f) cobertura 80 % em [0,77; 0,83], grupos n ≥ 200, rep e dia | 0/12 grupos dentro, em rep e em dia — falha |
+| (g) fuga | v1 0; candidato 0 — cumpre |
+| (a)+(b) nas mesmas células | 0/4 — falha |
+| (c) DM-HLN estat. / p / p Holm | +7,86 / 1,4e-9 / 2,9e-9 (H3b sem resultado: 2p) — falha (estatística > 0: o v1 é melhor) |
+
+- **(f) Cobertura, leitura literal:** global 0,911 em rep e em dia. Os grupos vão de 0,899 (M juvenis A,
+  n = 36 608) a 0,932 (M juniores, n = 32 395), todos acima de 0,83, ou seja, intervalos largos de mais. Só nas reps
+  do próprio MixedLM (elo 0), a cobertura é 0,965. Este valor é relatado e não decide.
+- **Fallback:** 5,6 % das reps avaliadas são servidas pela cadeia de fallback (1 − 0,911/0,965). As reps de
+  fallback vazio são as mesmas do H1 e do H2.
+
+**Decisão H3: sem ganho.** O H3a é rejeitado: falha a não-inferioridade, (d), (e) e (f). O H3b não é executável e
+conta como sem ganho (§4.5.5).
+
+### Regra de paragem depois do H3 (2026-11-11)
+
+O código (`h234.stop_reason` sobre `history_from_runs` de `v2dev`) dá
+`[H1 aceite, H2 rejeitada, H3a rejeitada, H3b não executável]` → «2 pacotes seguidos sem ganho».
+`check_order_and_stop("H4", …)` recusa o H4.
+
+**2 pacotes seguidos sem ganho → parar; H4 não corre.** Não há candidato v2 (`choose_candidate`: nenhum ganho em
+H2/H3 e nenhum H4). As sementes 8001–8015 não são usadas. O v1.0.1 continua a ser o modelo em produção.
