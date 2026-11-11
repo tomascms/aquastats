@@ -20,7 +20,7 @@
     "e2e": "playwright test"
   },
   "dependencies": {
-    "@opennextjs/cloudflare": "^1.20.8",
+    "@opennextjs/cloudflare": "^1.20.16",
     "next": "16.4.5",
     "react": "19.3.0",
     "react-dom": "19.3.0"
@@ -48,6 +48,7 @@
   "overrides": {
     "body-parser": "2.4.0",
     "undici": "7.30.2",
-    "qs": "6.17.1"
+    "qs": "6.17.1",
+    "glob": "14.0.5"
   }
 }
