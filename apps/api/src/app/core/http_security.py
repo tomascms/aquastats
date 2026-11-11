@@ -6,6 +6,7 @@ import logging
 import re
 import secrets
 import time
+from urllib.parse import urlparse
 
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
@@ -123,6 +124,76 @@ UPLOAD_BODY_BYTES = 21 * 1024 * 1024  # 15 MB files, base64-encoded
 
 class _BodyTooLarge(Exception):
     pass
+
+
+# Vercel refuses request bodies over 4.5 MB, so the Worker stores a bigger upload as a private Vercel Blob and sends
+# its URL here instead; the body is read back before any other check sees the request.
+_BLOB_HEADER = b"x-aquastats-body-blob"
+_BLOB_HOST = re.compile(r"[a-z0-9]+\.private\.blob\.vercel-storage\.com")
+
+
+async def _download_blob(url: str, token: str) -> bytes | None:
+    import httpx
+
+    body = bytearray()
+    try:
+        async with httpx.AsyncClient(timeout=30.0, follow_redirects=False) as client:
+            async with client.stream("GET", url, headers={"authorization": f"Bearer {token}"}) as response:
+                if response.status_code != 200:
+                    return None
+                async for chunk in response.aiter_bytes():
+                    body.extend(chunk)
+                    if len(body) > UPLOAD_BODY_BYTES:
+                        return None
+    except httpx.HTTPError:
+        return None
+    return bytes(body)
+
+
+class BlobBodyMiddleware:
+    """Swaps an empty upload request for the body the Worker parked in Vercel Blob (header x-aquastats-body-blob).
+
+    Only edge-authenticated requests on upload paths may use it, and only blob URLs of a private store: the API
+    never fetches an arbitrary URL on a caller's behalf."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        headers = scope.get("headers") or []
+        url = dict(headers).get(_BLOB_HEADER, b"").decode("latin-1")
+        if not url:
+            return await self.app(scope, receive, send)
+        settings = get_settings()
+        edge, token = settings.edge_auth_token.strip(), settings.blob_read_write_token.strip()
+        parsed = urlparse(url)
+        allowed = (
+            bool(edge and token)
+            and hmac.compare_digest(dict(headers).get(b"x-edge-auth", b"").decode("latin-1"), edge)
+            and scope.get("path", "").startswith(_UPLOAD_PREFIXES)
+            and parsed.scheme == "https"
+            and parsed.port is None
+            and _BLOB_HOST.fullmatch(parsed.hostname or "") is not None
+        )
+        if not allowed:
+            return await JSONResponse({"detail": "Pedido inválido."}, status_code=400)(scope, receive, send)
+        body = await _download_blob(url, token)
+        if body is None:
+            return await JSONResponse({"detail": "Não foi possível ler o ficheiro. Tenta outra vez."}, status_code=502)(scope, receive, send)
+        kept = [(name, value) for name, value in headers if name not in (_BLOB_HEADER, b"content-length")]
+        scope = {**scope, "headers": [*kept, (b"content-length", str(len(body)).encode())]}
+        delivered = False
+
+        async def blob_receive():
+            nonlocal delivered
+            if not delivered:
+                delivered = True
+                return {"type": "http.request", "body": body, "more_body": False}
+            return await receive()
+
+        return await self.app(scope, blob_receive, send)
 
 
 class BodySizeLimitMiddleware:

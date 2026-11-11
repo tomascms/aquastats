@@ -2,7 +2,7 @@
 # The manual start is the owner's approval: GitHub Free has no required reviewers on private repositories.
 # Off by default: "publicar" unticked = rehearsal (build + `--dry-run`, nothing is published). Ticked: publishes
 # only the parts changed since the last successful publish, API before web, and checks each one live.
-# Official commands only (wrangler, opennextjs-cloudflare, gcloud), no deploy scripts of our own. Guide: docs/runbooks.md.
+# Official commands only (wrangler, opennextjs-cloudflare, vercel), no deploy scripts of our own. Guide: docs/runbooks.md.
 name: Deploy
 run-name: ${{ inputs.publicar && 'Publicar' || 'Ensaio' }} ${{ github.sha }}
 
@@ -29,8 +29,6 @@ concurrency:
 
 env:
   SHA: ${{ github.sha }}
-  GCP_PROJECT: gen-lang-client-0997549665
-  GCP_REGION: europe-west3
   # Read at build time by layout.tsx and sitemap.ts (static pages); without it they would point at 127.0.0.1.
   APP_URL: https://aquastats.net
 
@@ -57,9 +55,15 @@ jobs:
       - name: Worker de IA
         working-directory: apps/ai-worker
         run: ../web/node_modules/.bin/wrangler deploy --dry-run --outdir "$RUNNER_TEMP/ai" --tag "${SHA::12}"
-      # Cloud Run builds the same Dockerfile from source; building it here proves the image still builds.
+      # Vercel installs requirements.txt and imports index.py; doing the same here proves the function still loads.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
       - name: API
-        run: docker build -q apps/api
+        working-directory: apps/api
+        run: |
+          pip install -q -r requirements.txt
+          python -c "import index; print(index.app.title)"
 
   alteracoes:
     name: O que publicar
@@ -100,7 +104,7 @@ jobs:
           fi
           has() { grep -E "$1" <<<"$files" | grep -qvE "${2:-^$}" && echo true || echo false; }
           {
-            echo "api=$(has '^apps/api/(src/|db/|Dockerfile$|requirements\.txt$|\.dockerignore$|\.gcloudignore$)')"
+            echo "api=$(has '^apps/api/(src/|db/|index\.py$|vercel\.json$|requirements\.txt$|\.python-version$|\.vercelignore$)')"
             echo "web=$(has '^apps/web/' '^apps/web/(e2e/|scripts/|[^/]+\.md$|playwright\.config\.ts$)|\.test\.tsx?$')"
             echo "ai=$(has '^apps/ai-worker/(src/|wrangler\.jsonc$)')"
           } > partes.txt
@@ -111,49 +115,42 @@ jobs:
           tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY" < partes.txt
 
   api:
-    name: Publicar API (Cloud Run)
+    name: Publicar API (Vercel)
     needs: alteracoes
     if: needs.alteracoes.outputs.api == 'true'
     runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      id-token: write
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+      API_URL: https://aquastats-api.vercel.app
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      # Third-party actions that get credentials are pinned by commit (Dependabot bumps them).
-      # Workload Identity Federation: no key; the provider only accepts this workflow, from main, started by hand.
-      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          workload_identity_provider: projects/445938662978/locations/global/workloadIdentityPools/github/providers/aquastats-privado
-          service_account: github-deploy@gen-lang-client-0997549665.iam.gserviceaccount.com
-      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+          node-version: 24
+      # Builds on Vercel from apps/api and returns once the production alias serves the new deployment.
       - name: Deploy
+        working-directory: apps/api
         run: |
-          gcloud run services describe aquastats-api --region "$GCP_REGION" --project "$GCP_PROJECT" --format json \
-            | jq -r '.status.traffic[] | select(.percent == 100) | .revisionName' > "$RUNNER_TEMP/anterior"
-          gcloud run deploy aquastats-api --source apps/api --region "$GCP_REGION" --project "$GCP_PROJECT" \
-            --update-labels "commit-sha=$SHA" --quiet
-      - name: Verificar no site
+          [ -n "$VERCEL_TOKEN" ] || { echo "::error::Falta o secret VERCEL_TOKEN (docs/runbooks.md)."; exit 1; }
+          npx --yes vercel@65.4.0 deploy --prod --yes --token "$VERCEL_TOKEN" --meta "commit=$SHA" > "$RUNNER_TEMP/url"
+          echo "Deployment: $(cat "$RUNNER_TEMP/url")"
+      # Every API route, /health included, answers 403 without the Worker's x-edge-auth: that JSON proves the
+      # function booted (the boot checks the database roles and refuses to start otherwise).
+      - name: Verificar
         run: |
-          rev=$(gcloud run services describe aquastats-api --region "$GCP_REGION" --project "$GCP_PROJECT" --format json \
-            | jq -r '.status.traffic[] | select(.percent == 100) | .revisionName')
-          label=$(gcloud run revisions describe "$rev" --region "$GCP_REGION" --project "$GCP_PROJECT" \
-            --format 'value(metadata.labels.commit-sha)')
-          echo "Revisão com 100 % do tráfego: $rev (commit $label)"
-          [ "$label" = "$SHA" ] || { echo "::error::A revisão servida ($rev) não é a deste commit."; exit 1; }
-          curl -sf --retry 5 --retry-all-errors https://aquastats.net/api/v1/health | grep -q '"aquastats-api"'
-          echo "API $rev no ar, commit $SHA." >> "$GITHUB_STEP_SUMMARY"
+          curl -s --retry 5 --retry-all-errors "$API_URL/api/v1/health" | grep -q 'Origem não autorizada'
+          echo "API no ar ($API_URL), commit $SHA." >> "$GITHUB_STEP_SUMMARY"
       - name: Como reverter
         if: failure()
         run: |
-          cat >> "$GITHUB_STEP_SUMMARY" <<EOF
+          cat >> "$GITHUB_STEP_SUMMARY" <<'EOF'
           ### A publicação da API falhou
-          Reverter para a revisão anterior ($(cat "$RUNNER_TEMP/anterior" 2>/dev/null || echo '<REVISÃO_ANTERIOR>')):
-          \`\`\`bash
-          gcloud run revisions list --service aquastats-api --region $GCP_REGION --project $GCP_PROJECT
-          gcloud run services update-traffic aquastats-api --to-revisions <REVISÃO_ANTERIOR>=100 --region $GCP_REGION --project $GCP_PROJECT
-          \`\`\`
-          Se o tráfego estava preso a uma revisão (reversão antiga), a nova não recebe tráfego: \`update-traffic --to-latest\`.
+          A partir de `apps/api`, volta a pôr no ar o deployment de produção anterior:
+          ```bash
+          npx vercel@65.4.0 rollback --token <VERCEL_TOKEN>
+          ```
           EOF
 
   web:

@@ -14,8 +14,19 @@
   "placement": {
     "mode": "smart"
   },
+  // Edge rate limits per visitor (src/lib/edge-rate-limit.ts); one binding per tier of apps/api core/rate_limit.py.
+  "ratelimits": [
+    { "name": "RL_10", "namespace_id": "1010", "simple": { "limit": 10, "period": 60 } },
+    { "name": "RL_40", "namespace_id": "1040", "simple": { "limit": 40, "period": 60 } },
+    { "name": "RL_80", "namespace_id": "1080", "simple": { "limit": 80, "period": 60 } },
+    { "name": "RL_120", "namespace_id": "1120", "simple": { "limit": 120, "period": 60 } },
+    { "name": "RL_180", "namespace_id": "1180", "simple": { "limit": 180, "period": 60 } },
+    { "name": "RL_480", "namespace_id": "1480", "simple": { "limit": 480, "period": 60 } },
+    { "name": "RL_600", "namespace_id": "1600", "simple": { "limit": 600, "period": 60 } },
+    { "name": "RL_900", "namespace_id": "1900", "simple": { "limit": 900, "period": 60 } }
+  ],
   "vars": {
-    "API_URL": "https://aquastats-api-445938662978.europe-west3.run.app",
+    "API_URL": "https://aquastats-api.vercel.app",
     "APP_URL": "https://aquastats.net"
   },
   "routes": [

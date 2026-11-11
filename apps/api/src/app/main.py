@@ -21,6 +21,7 @@ from .core.observability import init_observability
 from .core.schema_sync import ensure_analysis_schema, ensure_auth_schema
 from .core.startup import validate_settings, verify_database_role
 from .core.http_security import (
+    BlobBodyMiddleware,
     BodySizeLimitMiddleware,
     CsrfOriginMiddleware,
     EdgeAuthMiddleware,
@@ -54,6 +55,7 @@ app.add_middleware(CsrfOriginMiddleware)
 app.add_middleware(EdgeAuthMiddleware)
 app.add_middleware(RateLimitMiddleware)
 app.add_middleware(BodySizeLimitMiddleware)
+app.add_middleware(BlobBodyMiddleware)  # outside the size limit: the swapped-in body is checked like any other
 app.add_middleware(ProbeBlockMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(RequestIdMiddleware)

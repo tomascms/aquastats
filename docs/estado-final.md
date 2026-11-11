@@ -4,14 +4,14 @@
 
 | Parte | Onde | Versão |
 |---|---|---|
-| API | Cloud Run `aquastats-api` (`europe-west3`) | revisão `aquastats-api-00045-vsz` (código `6e7ee49`) |
+| API | Vercel `aquastats-api` (`fra1`), a migrar do Cloud Run (faturação GCP fechada a 11/11/2026) | por publicar |
 | Site | Worker Cloudflare `aquastats-web` (`aquastats.net`) | versão `9f446eb7` (tag `6e7ee493d40d`) |
 | Worker de IA | Worker Cloudflare `aquastats-ai` | versão `c1761fd3` (tag `6e7ee493d40d`) |
-| Base de dados | Neon `polished-fog-70080186`, branch `production` | migrações até à 017 |
-| Retenção | Cloud Scheduler `aquastats-retencao`, todos os dias às 04:00 (Lisboa) | segredo `aquastats-cron-secret` |
+| Base de dados | Neon `polished-fog-70080186`, branch `production` | migrações até à 018 (11/11/2026) |
+| Retenção e backup | Crons do Worker `aquastats-ai` (03:00 e 02:00 UTC) | segredo `CRON_SECRET` |
 
 A API corre com as roles `aquastats_api` e `aquastats_auth` (RLS ativa, sem BYPASSRLS). A role antiga `aquastats_app`
-já não existe e a password de `neondb_owner` foi rodada a 21/10. Custo: 0 € (orçamento GCP de 1 € com alertas por email).
+já não existe e a password de `neondb_owner` foi rodada a 21/10. Custo: 0 € (Vercel Hobby, Cloudflare e Neon gratuitos).
 
 ## Como operar
 

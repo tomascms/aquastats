@@ -53,7 +53,7 @@ Why each screen looks the way it does, with sources: [docs/natacao/](docs/nataca
 ```mermaid
 flowchart LR
   P[Phone / browser] -->|HTTPS| W[Cloudflare Worker<br/>Next.js 16 via OpenNext]
-  W -->|/api/v1/* proxy, X-Edge-Auth| A[Cloud Run<br/>FastAPI · europe-west3]
+  W -->|/api/v1/* proxy, X-Edge-Auth| A[Vercel<br/>FastAPI · fra1]
   A -->|aquastats_api · RLS| D[(Neon Postgres 18<br/>eu-central-1)]
   A -->|aquastats_auth · sign-in only| D
   A --> G[Workers AI / Gemini<br/>document reading]
@@ -64,8 +64,8 @@ flowchart LR
 | Layer | Stack |
 |---|---|
 | Web | Next.js 16, React 19, TypeScript, Tailwind 4 on Cloudflare Workers (OpenNext) |
-| API | FastAPI, Python 3.12, SQLAlchemy, psycopg 3 on Cloud Run |
-| Data | Neon Postgres 18 with row-level security, secrets in Secret Manager |
+| API | FastAPI, Python 3.12, SQLAlchemy, psycopg 3 on Vercel (Python functions) |
+| Data | Neon Postgres 18 with row-level security, secrets in Vercel environment variables |
 | AI | Cloudflare Workers AI ([`apps/ai-worker`](apps/ai-worker/README.md)) for PDF reading |
 | CI | GitHub Actions, CodeQL, gitleaks, pip-audit, npm audit |
 
@@ -75,7 +75,7 @@ Data model, flows and decisions: [docs/arquitetura.md](docs/arquitetura.md) and 
 
 | Choice | What it buys | What it costs |
 |---|---|---|
-| Cloudflare Workers (OpenNext) + Cloud Run (FastAPI) + Neon, at €0 | No fixed bill. Cloud Run scales to zero (`min-instances` 0, max 3, CPU only during requests), Neon suspends its compute when idle, and a €1 GCP budget alerts early ([runbooks](docs/runbooks.md)) | The first request after an idle spell waits for both to wake up. There are no paid automatic alerts, only logs and a manual check |
+| Cloudflare Workers (OpenNext) + Vercel Hobby (FastAPI) + Neon, at €0 | No fixed bill and no card on file: Vercel pauses instead of charging, Neon suspends its compute when idle. Uploads over 4 MB go through a private Vercel Blob, rate limiting runs at the Cloudflare edge, and a 5-minute cron keeps the API warm ([runbooks](docs/runbooks.md)) | The first request after Neon idles waits for it to wake up. Vercel Hobby is for non-commercial use. There are no paid automatic alerts, only logs and a manual check |
 | Row-level security in Postgres | Tenant isolation does not depend on every query being right. A query without context returns nothing ([ADR 0002](docs/adr/0002-roles-e-rls.md)) | Every request sets user, team and role in the transaction. Two database roles to manage. The isolation tests have to run against a real Postgres |
 | ML in the browser (TypeScript, Web Worker) | No inference server and no cost per prediction. Navigation never waits for the model ([ADR 0003](docs/adr/0003-snapshot-e-modelo-fora-do-main-thread.md)) | The model has to live in TS. With 30 swimmers × 4 seasons, the first request of a session runs a full pass of about 3 s, and a reload runs it again ([ML card §6](docs/ml/README.md)). Python libraries (LightGBM, MixedLM) stay in the offline harness, where they did not beat v1 ([case study](docs/portfolio/caso-ml.md)) |
 | Shadow mode + append-only prediction ledger | A new model is judged on real times before anyone sees it. `ML_CHAMPION` / `ML_SHADOW` switch at runtime, without a build ([monitoring](docs/ml/monitorizacao.md)) | Promotion waits for ≥ 200 paired reps over ≥ 6 weeks. Until then the better synthetic model stays hidden |
@@ -188,7 +188,7 @@ and the production build of the site), plus `pip-audit`, `npm audit`, gitleaks a
 
 ## Deployment and operations
 
-Official CLIs only (`wrangler`, `gcloud`); rollback, restore and incident runbooks are kept in the private repository.
+Official CLIs only (`wrangler`, `vercel`); rollback, restore and incident runbooks are kept in the private repository.
 Changes per version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Licence

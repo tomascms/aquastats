@@ -9,6 +9,31 @@
 interface Env {
   AI: Ai;
   AI_KEY: string;
+  // Daily API jobs and the warm-up ping (wrangler.jsonc triggers); empty = the job is skipped.
+  API_URL?: string;
+  EDGE_AUTH_TOKEN?: string;
+  CRON_SECRET?: string;
+}
+
+// Cron expression (UTC) → API job. The ping keeps a Vercel instance warm without touching the database (Neon's
+// free compute hours would not last a month awake).
+export const JOBS: Record<string, { path: string; method: "GET" | "POST"; cron: boolean }> = {
+  "*/5 * * * *": { path: "/api/v1/health", method: "GET", cron: false },
+  "0 2 * * *": { path: "/api/v1/auth/internal/backup-branch", method: "POST", cron: true },
+  "0 3 * * *": { path: "/api/v1/auth/internal/retention", method: "POST", cron: true },
+};
+
+export async function runJob(schedule: string, env: Env, fetcher: typeof fetch = fetch): Promise<number | null> {
+  const job = JOBS[schedule];
+  const api = (env.API_URL ?? "").replace(/\/$/, "");
+  const edge = (env.EDGE_AUTH_TOKEN ?? "").trim();
+  const cronKey = (env.CRON_SECRET ?? "").trim();
+  if (!job || !api || !edge || (job.cron && !cronKey)) return null;
+  const headers: Record<string, string> = { "x-edge-auth": edge, Origin: "https://aquastats.net" };
+  if (job.cron) headers["x-cron-key"] = cronKey;
+  const response = await fetcher(`${api}${job.path}`, { method: job.method, headers });
+  if (!response.ok) console.error(`job ${job.path}: ${response.status}`);
+  return response.status;
 }
 
 const MODELS = ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/openai/gpt-oss-120b"] as const;
@@ -37,6 +62,10 @@ function parse(output: unknown): Record<string, unknown> | null {
 }
 
 export default {
+  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(runJob(controller.cron, env).then(() => undefined));
+  },
+
   async fetch(request: Request, env: Env): Promise<Response> {
     if (request.method !== "POST") return new Response("Not found", { status: 404 });
     // Fail closed: without a configured AI_KEY nobody gets in.

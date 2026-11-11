@@ -1,7 +1,8 @@
 # Runbooks
 
-Comandos oficiais apenas (sem scripts de deploy próprios). Projeto GCP `gen-lang-client-0997549665`, serviço
-`aquastats-api` (`europe-west3`), Worker `aquastats-web`, Neon `polished-fog-70080186` (branch `production`).
+Comandos oficiais apenas (sem scripts de deploy próprios). API no projeto Vercel `aquastats-api` (região `fra1`,
+plano Hobby), Workers `aquastats-web` e `aquastats-ai`, Neon `polished-fog-70080186` (branch `production`). O Google
+Cloud deixou de ser usado em 11/11/2026 (fim do período grátis).
 Qualquer passo em produção só com autorização explícita do dono.
 
 ## Objetivos
@@ -9,7 +10,7 @@ Qualquer passo em produção só com autorização explícita do dono.
 | Objetivo | Valor | Como se cumpre |
 |---|---|---|
 | RPO (perda máxima de dados) | 24 h | branch Neon diária `backup-AAAAMMDD`, guardada 7 dias; entre backups, PITR de 6 h |
-| RTO (tempo até voltar) | 4 h em horário de treino | restauro por branch (secção Restauro) + nova revisão Cloud Run |
+| RTO (tempo até voltar) | 4 h em horário de treino | restauro por branch (secção Restauro) + novo deploy Vercel com o `DATABASE_URL` restaurado |
 | SLO de disponibilidade | 99 % mensal em `/entrar` e `/api/v1/health` | 2 monitores UptimeRobot de 5 min (secção Monitorização) |
 
 Severidade:
@@ -23,10 +24,10 @@ Severidade:
 ## Deploy pelo GitHub (caminho principal)
 
 O workflow [`deploy.yml`](../.github/workflows/deploy.yml) chama os comandos oficiais diretamente (`opennextjs-cloudflare`,
-`wrangler`, `gcloud`), sem scripts próprios. **Só arranca à mão, e esse clique é a aprovação do dono:** no GitHub
+`wrangler`, `vercel`), sem scripts próprios. **Só arranca à mão, e esse clique é a aprovação do dono:** no GitHub
 Free, um repositório privado não tem *Environments* nem *required reviewers* (só em repositórios públicos ou no
-GitHub Enterprise). Só quem tem escrita no repositório pode arrancá-lo, e o GCP só aceita este workflow, em `main`,
-arrancado à mão.
+GitHub Enterprise). Só quem tem escrita no repositório pode arrancá-lo, e o token da Vercel só existe como segredo deste
+repositório.
 
 1. Fazer merge do PR em `main` e esperar pelo CI verde. Se o CI não estiver verde, o workflow recusa publicar.
 2. Se o merge trouxer uma migração, aplicá-la primeiro (ver [Migrações](#migrações)).
@@ -35,51 +36,41 @@ arrancado à mão.
    que não mudaram, marcar também **tudo** (`-f tudo=true`).
 4. O workflow publica só as partes que mudaram desde a última publicação com sucesso (API, site, Worker de IA). A
    API vai primeiro; o site só avança se a API não falhar.
-5. Cada parte é verificada no fim: a revisão do Cloud Run com 100 % do tráfego tem a etiqueta `commit-sha` deste
-   commit; a versão do Worker com 100 % do tráfego tem a *tag* com os 12 primeiros caracteres do commit;
+5. Cada parte é verificada no fim: o deploy da Vercel leva `commit=<sha>` nos metadados e
+   `https://aquastats-api.vercel.app/api/v1/health` responde (403 "Origem não autorizada." sem o segredo da edge); a versão do Worker com 100 % do tráfego tem a *tag* com os 12 primeiros caracteres do commit;
    `https://aquastats.net/api/v1/health` devolve `aquastats-api`; `/entrar`
    devolve 200. Se alguma verificação falhar, o job falha e o resumo da execução diz como reverter.
 6. No fim, confirmar no site: login, criar treino, cronometrar, competições.
 
 **Ensaio** (não publica nada): o mesmo **Run workflow** sem marcar **Publicar**, ou `gh workflow run deploy.yml`.
 Faz o build do site com `opennextjs-cloudflare build`, `deploy --dry-run` do site e do Worker de IA, e o
-`docker build` da imagem da API. Também corre sozinho em cada PR que mexa no `deploy.yml`.
+import da API (`python -c "import index"`) com as dependências de `requirements.txt`. Também corre sozinho em cada PR que mexa no `deploy.yml`.
 
 ### Configuração (uma vez, pelo dono)
 
 Nenhum valor secreto entra no repositório nem no chat. Cada passo na conta do dono é feito por ele, ou por mim com
-`gcloud` só depois de ele escrever "autorizo" para esse passo.
+`vercel`/`wrangler` só depois de ele escrever "autorizo" para esse passo.
 
-**1. GCP: Workload Identity Federation e conta de serviço** (sem chaves; custo 0 €). Num terminal com `gcloud`:
+**1. Vercel: conta, projeto, Blob e variáveis** (plano Hobby, 0 €, uso não comercial; se os limites forem
+ultrapassados a Vercel pausa o projeto, não cobra). Pelo dono, no painel da Vercel:
 
-```bash
-gcloud services enable iamcredentials.googleapis.com sts.googleapis.com --project gen-lang-client-0997549665
-gcloud iam workload-identity-pools create github --location global --display-name "GitHub Actions" --project gen-lang-client-0997549665
-gcloud iam workload-identity-pools providers create-oidc aquastats-privado --location global --workload-identity-pool github --issuer-uri https://token.actions.githubusercontent.com --attribute-mapping "google.subject=assertion.sub,attribute.repository=assertion.repository" --attribute-condition "assertion.workflow_ref == 'tomascms/aquastats-privado/.github/workflows/deploy.yml@refs/heads/main' && assertion.event_name == 'workflow_dispatch'" --project gen-lang-client-0997549665
-gcloud iam service-accounts create github-deploy --display-name "Deploy pelo GitHub" --project gen-lang-client-0997549665
-gcloud projects add-iam-policy-binding gen-lang-client-0997549665 --member serviceAccount:github-deploy@gen-lang-client-0997549665.iam.gserviceaccount.com --role roles/run.sourceDeveloper --condition None
-gcloud projects add-iam-policy-binding gen-lang-client-0997549665 --member serviceAccount:github-deploy@gen-lang-client-0997549665.iam.gserviceaccount.com --role roles/serviceusage.serviceUsageConsumer --condition None
-gcloud iam service-accounts add-iam-policy-binding aquastats-api@gen-lang-client-0997549665.iam.gserviceaccount.com --member serviceAccount:github-deploy@gen-lang-client-0997549665.iam.gserviceaccount.com --role roles/iam.serviceAccountUser --project gen-lang-client-0997549665
-gcloud iam service-accounts add-iam-policy-binding github-deploy@gen-lang-client-0997549665.iam.gserviceaccount.com --role roles/iam.workloadIdentityUser --member "principalSet://iam.googleapis.com/projects/445938662978/locations/global/workloadIdentityPools/github/attribute.repository/tomascms/aquastats-privado" --project gen-lang-client-0997549665
-```
-
-**PASSO DO DONO (não executado) — OP-11:** restringir o fornecedor também ao id numérico do repositório (impede
-que um repositório recriado com o mesmo nome herde o acesso). Obter o id com `gh api repos/tomascms/aquastats-privado --jq .id`
-e, com "autorizo", acrescentar `&& assertion.repository_id == '<id do repositório>'` ao `--attribute-condition`
-do comando `providers create-oidc` acima; num fornecedor já criado, o mesmo valor com `providers update-oidc`.
-Depois, correr o workflow de deploy uma vez para confirmar que a autenticação continua a passar.
-
-Papéis mínimos de deploy a partir do código: Cloud Run Source Developer e Service Usage Consumer no projeto, e
-Service Account User só na conta de serviço da API (`aquastats-api@…`). Também Service Account User na conta de build
-(`445938662978-compute@developer.gserviceaccount.com`), sem o qual o `gcloud run deploy --source` falha com
-`PERMISSION_DENIED` (acrescentado a 21/10). O build usa a conta do Cloud Build que já
-hoje faz os deploys. O pool e a conta de serviço já estão escritos no `deploy.yml`. Se o nome de algum mudar, o
-`deploy.yml` tem de mudar também.
+- Criar o projeto `aquastats-api` **sem** ligar o Git (o `vercel.json` desliga deploys por Git), *Root Directory*
+  `apps/api`, região `fra1`. Ou, a partir de `apps/api`: `npx vercel@65.4.0 link`.
+- *Storage* → *Create* → *Blob*, acesso **privado**, ligado ao projeto. Cria `BLOB_READ_WRITE_TOKEN` no projeto.
+- *Settings* → *Environment Variables* (Production): as mesmas variáveis que a API tinha no Cloud Run
+  (`DATABASE_URL` e `AUTH_DATABASE_URL` com o endpoint **pooled** da Neon, `SESSION_SECRET`, `EDGE_AUTH_TOKEN`,
+  `CRON_SECRET`, `AI_WORKER_URL`, `AI_WORKER_KEY`, `GEMINI_API_KEY`, `RESEND_API_KEY`, `COACH_REQUEST_EMAIL`, Polar,
+  chave de cifra de tokens, `NEON_API_KEY`/`NEON_PROJECT_ID`/`NEON_BACKUP_PARENT`, `ENVIRONMENT=production`).
+- *Account Settings* → *Tokens* → token com âmbito só nesta equipa, para o passo 3.
+- *Settings* → *General*: anotar *Project ID* e *Team ID* (não são secretos).
 
 **2. Cloudflare: token com permissão mínima.** Painel → *Manage Account* → *Account API Tokens* → *Create Token* →
 *Custom token*: *Account* → *Workers Scripts* → *Edit*. Se o painel deixar, limitar o token aos Workers
 `aquastats-web` e `aquastats-ai`. Não precisa de *Workers Routes*, porque os domínios `aquastats.net` e
 `www.aquastats.net` já estão ligados e o deploy não os altera. Copiar o valor do token só para o passo 3.
+Depois, os segredos dos Workers (a partir de `apps/web` e de `apps/ai-worker`): `npx wrangler secret put
+BLOB_READ_WRITE_TOKEN` no `aquastats-web` (o mesmo valor do Blob); `EDGE_AUTH_TOKEN` e `CRON_SECRET` no `aquastats-ai`
+(os mesmos da API; servem os crons).
 
 **Sem o token** (por exemplo, se for revogado): o workflow publica só a API e avisa que o site e o Worker de IA
 ficam por publicar; esses saem do PC (ver [Deploy manual](#deploy-manual-alternativa-a-partir-do-pc)). Se um dia o
@@ -88,7 +79,9 @@ publicação feita por ele.
 
 **3. GitHub: segredo e variável** (Settings → Secrets and variables → Actions):
 
-- *Secrets* → *New repository secret* → `CLOUDFLARE_API_TOKEN` = o token do passo 2.
+- *Secrets* → *New repository secret* → `CLOUDFLARE_API_TOKEN` = o token do passo 2; `VERCEL_TOKEN` = o token do
+  passo 1.
+- *Variables* → `VERCEL_ORG_ID` = *Team ID* e `VERCEL_PROJECT_ID` = *Project ID* (passo 1).
 - *Variables* → *New repository variable* → `CLOUDFLARE_ACCOUNT_ID` = o *Account ID* (painel da Cloudflare,
   página do Worker, lado direito). Não é secreto.
 
@@ -105,8 +98,8 @@ Se um dia o repositório passar para um plano com *required reviewers* em reposi
 ## Deploy manual (alternativa, a partir do PC)
 
 ```bash
-# API, a partir de apps/api (a revisão nova só recebe tráfego se arrancar)
-gcloud run deploy aquastats-api --source . --region europe-west3 --project gen-lang-client-0997549665 --quiet
+# API, a partir de apps/api (o deploy só passa a produção se o build terminar)
+npx vercel@65.4.0 deploy --prod
 # Site, a partir de apps/web
 npx opennextjs-cloudflare build && npx opennextjs-cloudflare deploy
 # Worker de IA, a partir de apps/ai-worker
@@ -125,12 +118,17 @@ uma alteração de código e novo deploy.
 Antes de cada deploy, confirmar:
 
 - Web: os segredos `TURNSTILE_SECRET_KEY` e `TURNSTILE_SITE_KEY` existem no Worker (`npx wrangler secret list`).
-- API: `COACH_REQUEST_EMAIL` está definida no Cloud Run (`gcloud run services describe`); sem ela os pedidos de conta
+- API: `COACH_REQUEST_EMAIL` está definida na Vercel (`npx vercel@65.4.0 env ls`); sem ela os pedidos de conta
   de treinador falham com 503.
 
-Custo 0 €: Cloud Run com `min-instances` 0 e no máximo 3 instâncias, CPU só durante pedidos; Neon suspende o compute
-quando parado (0,25–2 CU); orçamento GCP "aquastats 0 EUR" de 1 € com alertas por email a 1 %, 50 %, 100 % e
-previsão de 100 % (`gcloud billing budgets list --billing-account=01072B-666958-EE03A3`).
+Custo 0 €: Vercel Hobby (acima dos limites o projeto é pausado, não cobrado) e Neon suspende o compute quando
+parado (0,25–2 CU). Limites que a arquitetura contorna:
+
+- Corpo de pedido de 4,5 MB na Vercel: o `aquastats-web` estaciona corpos de upload acima de 4 MB no Blob privado e
+  envia à API só o endereço (`x-aquastats-body-blob`); a API lê-o com `BLOB_READ_WRITE_TOKEN` e o Worker apaga-o no fim.
+- Rate limit: na edge, com os bindings `RL_*` do `apps/web/wrangler.jsonc` (os mesmos escalões da API, por minuto e
+  por localização da Cloudflare); o da API continua como segunda barreira por instância.
+- Arranque a frio: o `aquastats-ai` faz `GET /api/v1/health` de 5 em 5 min (não acorda a Neon).
 
 Antes: CI verde, `npx tsc --noEmit`, `npm run lint`, `npm test`, `pytest` (com Postgres), build OpenNext.
 Depois: `https://aquastats.net/api/v1/health` → `aquastats-api`; login, criar
@@ -142,15 +140,13 @@ Reverter a API e o site **juntos**: as rotas do responsável mudaram (`GET/POST 
 `POST /auth/guardian/view|decide`), e com só um dos lados revertido a página do responsável deixa de funcionar.
 
 ```bash
-gcloud run revisions list --service aquastats-api --region europe-west3 --project gen-lang-client-0997549665
-gcloud run services update-traffic aquastats-api --to-revisions <REVISÃO_ANTERIOR>=100 --region europe-west3 --project gen-lang-client-0997549665
+cd apps/api && npx vercel@65.4.0 ls aquastats-api && npx vercel@65.4.0 rollback <URL_DO_DEPLOY_ANTERIOR>
 cd apps/web && npx wrangler deployments list && npx wrangler rollback
 cd apps/ai-worker && ../web/node_modules/.bin/wrangler rollback
 ```
 
-Depois de uma reversão com `--to-revisions`, o tráfego fica preso a essa revisão e os deploys seguintes não recebem
-tráfego (a verificação do workflow falha). Para voltar ao normal: `gcloud run services update-traffic aquastats-api
---to-latest --region europe-west3 --project gen-lang-client-0997549665`.
+Depois de um `vercel rollback`, os deploys seguintes já não passam sozinhos a produção. Para voltar ao normal:
+`npx vercel@65.4.0 promote <URL_DO_DEPLOY_NOVO>`.
 
 Modelo de previsão: `npx wrangler secret put ML_CHAMPION` com `atual` (reverte já, sem rebuild); `ML_SHADOW=off`
 para parar o desafiante.
@@ -205,21 +201,16 @@ fluxo de eliminar conta, as avisadas há 30 dias que não voltaram a entrar. Um 
 é apagado (fica no registo como `retention: account ... kept`) e volta a ser tentado 30 dias depois, não todos os dias.
 Uma conta sem email nunca é avisada, por isso nunca é apagada por esta regra: são contas geridas pelo treinador, que
 seguem o ciclo de vida da equipa (apagadas com o atleta ou a equipa), não a inatividade [confirmar]. Sem `CRON_SECRET` (≥ 32 caracteres) o endpoint
-responde 404. Corre uma vez por dia no Cloud Scheduler (3 jobs grátis por conta de faturação):
+responde 404. Corre todos os dias às 03:00 UTC pelo cron do Worker `aquastats-ai` (`JOBS` em
+`apps/ai-worker/src/index.ts`; precisa dos segredos `EDGE_AUTH_TOKEN` e `CRON_SECRET` nesse Worker, iguais aos da API).
+O resultado (`{"reactivated", "warned", "deleted", "skipped", "athletesWarned", "athletesDeleted", "technical": {...}}`)
+fica nos logs da API. Também avisa o dono da equipa, apaga atletas sem conta 3 anos inativos e limpa tokens expirados
+e IPs do registo de atividade com mais de 30 dias. Ensaio sem efeitos: o mesmo pedido com `?dry=1` devolve as contas
+que avisaria/apagaria (ids) e não grava nada. Correr à mão (valores fora do repositório):
 
 ```bash
-# Segredo novo na API (não fica no repositório)
-gcloud run services update aquastats-api --region europe-west3 --project gen-lang-client-0997549665 --update-env-vars CRON_SECRET=<segredo>
-# Job diário às 04:00 de Lisboa, direto ao Cloud Run (o Origin passa o CSRF; x-edge-auth passa a guarda da edge)
-gcloud scheduler jobs create http aquastats-retencao --location europe-west3 --project gen-lang-client-0997549665 \
-  --schedule "0 4 * * *" --time-zone "Europe/Lisbon" --http-method POST \
-  --uri "https://<URL do Cloud Run>/api/v1/auth/internal/retention" \
-  --headers "x-cron-key=<segredo>,x-edge-auth=<EDGE_AUTH_TOKEN>,Origin=https://aquastats.net"
-# Ensaio sem efeitos: o mesmo pedido com ?dry=1 devolve as contas que avisaria/apagaria (ids) e não grava nada
-# Correr já, e ver o resultado ({"reactivated", "warned", "deleted", "skipped", "athletesWarned",
-# "athletesDeleted", "technical": {...}}) nos logs. Também avisa o dono da equipa e apaga atletas sem conta
-# 3 anos inativos, e limpa tokens expirados e IPs do registo de atividade com mais de 30 dias.
-gcloud scheduler jobs run aquastats-retencao --location europe-west3 --project gen-lang-client-0997549665
+curl -X POST "https://aquastats-api.vercel.app/api/v1/auth/internal/retention?dry=1" \
+  -H "x-cron-key: $CRON_SECRET" -H "x-edge-auth: $EDGE_AUTH_TOKEN" -H "Origin: https://aquastats.net"
 ```
 
 ## Branch diária de backup — PASSO DO DONO (não executado)
@@ -228,29 +219,21 @@ gcloud scheduler jobs run aquastats-retencao --location europe-west3 --project g
 `backup-AAAAMMDD` a partir da produção, **sem compute** (0 CU) e com expiração a 7 dias. Falha da Neon → 502 só com
 o código. Nada disto foi executado. Com "autorizo" do dono:
 
-1. Criar uma chave da API Neon com o **menor âmbito disponível** e guardá-la no Secret Manager como `NEON_API_KEY`
-   (nunca no repositório); na revisão Cloud Run, `NEON_API_KEY` (do Secret Manager), `NEON_PROJECT_ID=<id do projeto Neon>`
-   e `NEON_BACKUP_PARENT=br-broad-bread-b1xob6r8`.
+1. Criar uma chave da API Neon com o **menor âmbito disponível** (nunca no repositório) e pô-la nas variáveis da
+   Vercel: `NEON_API_KEY`, `NEON_PROJECT_ID=<id do projeto Neon>` e `NEON_BACKUP_PARENT=br-broad-bread-b1xob6r8`.
 2. Confirmar na consola Neon o limite de branches do plano gratuito (produção + staging + 7 backups). Se não couber,
    baixar `KEEP_DAYS` em `apps/api/src/app/domain/backup.py` para 5.
-   Antes de ativar o job do Scheduler (passo 3), contar as branches que já existem no projeto (limite do Free: 10,
+   Antes de ativar o cron (passo 3), contar as branches que já existem no projeto (limite do Free: 10,
    incluindo branches de desenvolvimento). Sem folga, o job responde 502 todos os dias.
-3. Cloud Scheduler diário às 03:00 de Lisboa (igual ao job de retenção; o Origin passa o CSRF):
-
-```bash
-gcloud scheduler jobs create http aquastats-backup --location europe-west3 --project gen-lang-client-0997549665 \
-  --schedule "0 3 * * *" --time-zone "Europe/Lisbon" --http-method POST \
-  --uri "https://<URL do Cloud Run>/api/v1/auth/internal/backup-branch" \
-  --headers "x-cron-key=<CRON_SECRET>,x-edge-auth=<EDGE_AUTH_TOKEN>,Origin=https://aquastats.net"
-```
-
+3. O cron `0 2 * * *` (UTC) do `aquastats-ai` já chama o endpoint todos os dias. Sem `NEON_API_KEY` na API responde
+   404 e nada acontece; ativa-se ao pôr as três variáveis do passo 1 e fazer novo deploy da API.
 4. No dia seguinte, confirmar na consola Neon que `backup-AAAAMMDD` existe e expira em 7 dias.
 
 ## Restauro (PITR)
 
 Consola Neon → *Branches* → *New branch* → *Branch data and schema from a past point in time* → parent
 `production`, hora anterior ao incidente → verificar os dados na branch nova → se estiverem certos, *Reset from
-parent* ou apontar a API para a branch restaurada (nova revisão Cloud Run com o `DATABASE_URL` dessa branch).
+parent* ou apontar a API para a branch restaurada (variável `DATABASE_URL` da Vercel com o endpoint dessa branch e novo deploy).
 Ensaio (09/10/2026, branch `staging-hardening`, dados sintéticos):
 
 - Às 11:01:30Z foi inserida uma linha de teste em `organizations`, e às 11:01:38Z foi apagada.
@@ -263,8 +246,8 @@ Ensaio (09/10/2026, branch `staging-hardening`, dados sintéticos):
 - Limite: o PITR gratuito cobre 6 h. Uma reversão tem de ser decidida dentro dessa janela.
 
 Para além das 6 h (até 7 dias): consola Neon → *Branches* → `backup-AAAAMMDD` (sem compute; criar um endpoint de
-leitura/escrita nela) → verificar os dados → se estiverem certos, apontar a API para essa branch (nova revisão Cloud Run
-com o `DATABASE_URL` dela) ou copiar só as linhas necessárias. RPO e RTO em "Objetivos".
+leitura/escrita nela) → verificar os dados → se estiverem certos, apontar a API para essa branch (`DATABASE_URL` da
+Vercel com o endpoint dela e novo deploy) ou copiar só as linhas necessárias. RPO e RTO em "Objetivos".
 
 ## Manutenção anual
 
@@ -278,14 +261,14 @@ com o `DATABASE_URL` dela) ou copiar só as linhas necessárias. RPO e RTO em "O
 | Sinal | Primeiro passo |
 |---|---|
 | 5xx nos logs `aquastats.request` (`status >= 500`) | Ver o `requestId` nos logs; se começou com um deploy, reverter |
-| Dados de outra equipa visíveis | Reverter já a revisão; rodar `SESSION_SECRET`; rever logs de acesso; avisar os afetados |
+| Dados de outra equipa visíveis | Reverter já o deploy; rodar `SESSION_SECRET`; rever logs de acesso; avisar os afetados |
 | Erros de BD em todos os pedidos | Neon em baixo ou sem compute: consola Neon → estado do endpoint (`/health/ready` só responde com `x-edge-auth`, não é público) |
 | Cronometragem lenta | Logs: `PUT /times` ms; muitos snapshots em paralelo → mais instâncias (`--max-instances`) |
-| Fuga de segredo | Rodar no fornecedor, atualizar o segredo, nova revisão, revogar o antigo; correr gitleaks |
+| Fuga de segredo | Rodar no fornecedor, atualizar o segredo, novo deploy, revogar o antigo; correr gitleaks |
 
 ### Violação de dados
 
-1. Conter: reverter a revisão, rodar o segredo envolvido (tabela "Rotação de segredos").
+1. Conter: reverter o deploy, rodar o segredo envolvido (tabela "Rotação de segredos").
 2. Avaliar o risco para os titulares (que dados, quantos, menores?, saúde?) e anotar a hora em que se teve conhecimento.
 3. Se houver risco: notificar a CNPD **até 72 h** (art. 33.º do RGPD). Risco elevado: informar os titulares sem demora
    injustificada (art. 34.º); se envolver menores, o responsável parental.
@@ -294,30 +277,31 @@ com o `DATABASE_URL` dela) ou copiar só as linhas necessárias. RPO e RTO em "O
 
 ## Rotação de segredos
 
-Ordem geral: gerar o novo, pô-lo onde é lido, nova revisão/deploy, verificar, revogar o antigo (assim o serviço não
+Ordem geral: gerar o novo, pô-lo onde é lido, novo deploy, verificar, revogar o antigo (assim o serviço não
 corta). Os valores nunca vão para o repositório. **PASSO DO DONO (não executado)**: todas estas rotações mexem em
 produção. Começar pelo Turnstile.
 
 | Segredo | Onde se gera | Onde se põe | Ordem sem cortar | Verificar |
 |---|---|---|---|---|
-| `TURNSTILE_SECRET_KEY` | Painel Cloudflare → Turnstile → *Rotate secret* (aceita a antiga por algumas horas) | `npx wrangler secret put TURNSTILE_SECRET_KEY` (`apps/web`) e, se a API o lê, `--update-env-vars` no Cloud Run | Pôr o novo, depois deixar caducar o antigo | Login e registo no site passam o desafio |
-| `SESSION_SECRET` | `openssl rand -base64 48` | Secret Manager / `--update-env-vars` na API; wrangler secret se o web também o usa | Invalida todas as sessões: fazer fora de horas de treino | Login novo funciona; sessões antigas pedem login |
-| `EDGE_AUTH_TOKEN` | `openssl rand -base64 32` | **Os dois lados**: `npx wrangler secret put EDGE_AUTH_TOKEN` (web) e API (`--update-env-vars`) | Pôr na API e no web em seguida; entre os dois há segundos de 403 | `/api/v1/health` 200 pelo site; headers dos jobs do Scheduler atualizados |
-| `CRON_SECRET` (≥ 32 car.) | `openssl rand -base64 48` | API (`--update-env-vars`) e `--headers` dos jobs `aquastats-retencao` e `aquastats-backup` (`gcloud scheduler jobs update http`) | API primeiro, depois os jobs | `gcloud scheduler jobs run ...`; sem chave certa o endpoint dá 404 |
-| `AI_KEY` | Gerar um valor novo | Worker `aquastats-ai` (`wrangler secret put`) e quem o chama (`AI_WORKER_KEY` na API) | Pôr nos dois, nova revisão | Leitor de PDF funciona (logs sem `own reader failed`) |
-| Gemini | Google AI Studio: nova chave, apagar a antiga | `GEMINI_API_KEY` na API | Nova revisão e só depois apagar a antiga | Leitura de provas com fallback |
-| Resend | Painel Resend → *API Keys* → nova | Secret Manager / env da API | Nova revisão, depois apagar a antiga | Pedir recuperação de password e receber o email |
-| Polar | Polar → definições de desenvolvedor → novo token/segredo de webhook | Env da API | Nova revisão, depois revogar o antigo | Ligação de um relógio de teste; webhook entregue |
+| `TURNSTILE_SECRET_KEY` | Painel Cloudflare → Turnstile → *Rotate secret* (aceita a antiga por algumas horas) | `npx wrangler secret put TURNSTILE_SECRET_KEY` (`apps/web`) e, se a API o lê, variável na Vercel | Pôr o novo, depois deixar caducar o antigo | Login e registo no site passam o desafio |
+| `SESSION_SECRET` | `openssl rand -base64 48` | Variável da API na Vercel; wrangler secret se o web também o usa | Invalida todas as sessões: fazer fora de horas de treino | Login novo funciona; sessões antigas pedem login |
+| `EDGE_AUTH_TOKEN` | `openssl rand -base64 32` | **Os dois lados**: `npx wrangler secret put EDGE_AUTH_TOKEN` (web) , API (Vercel) e `aquastats-ai` (crons) | Pôr na API e no web em seguida; entre os dois há segundos de 403 | `/api/v1/health` 200 pelo site; logs do `aquastats-ai` sem `job ...: 403` |
+| `CRON_SECRET` (≥ 32 car.) | `openssl rand -base64 48` | API (Vercel) e `npx wrangler secret put CRON_SECRET` no `aquastats-ai` | API primeiro, depois o Worker | Retenção com `?dry=1` (secção Retenção); sem chave certa o endpoint dá 404 |
+| `AI_KEY` | Gerar um valor novo | Worker `aquastats-ai` (`wrangler secret put`) e quem o chama (`AI_WORKER_KEY` na API) | Pôr nos dois, novo deploy | Leitor de PDF funciona (logs sem `own reader failed`) |
+| Gemini | Google AI Studio: nova chave, apagar a antiga | `GEMINI_API_KEY` na API | Novo deploy e só depois apagar a antiga | Leitura de provas com fallback |
+| Resend | Painel Resend → *API Keys* → nova | Variáveis da API na Vercel | Novo deploy, depois apagar a antiga | Pedir recuperação de password e receber o email |
+| Polar | Polar → definições de desenvolvedor → novo token/segredo de webhook | Env da API | Novo deploy, depois revogar o antigo | Ligação de um relógio de teste; webhook entregue |
 | Chave de cifra de tokens | Gerar uma chave nova | Env da API; manter a antiga como chave de leitura até recifrar os tokens guardados | Nunca trocar sem recifrar: tokens antigos ficam ilegíveis | Um token existente lê-se; os novos escrevem-se com a nova |
 | Passwords das roles (`aquastats_api`, `aquastats_auth`) | Consola Neon → *Roles* → reset password (ou `ALTER ROLE ... PASSWORD`) | `DATABASE_URL` / `AUTH_DATABASE_URL` da API | Atualizar o URL e a revisão logo a seguir ao reset (há segundos de erros de BD) | `/api/v1/health/ready` e um login |
-| `NEON_API_KEY` | Consola Neon → *API keys*, menor âmbito | Secret Manager (`NEON_API_KEY`) | Nova versão do segredo, nova revisão, revogar a antiga | Correr `aquastats-backup` e ver a branch nova |
+| `BLOB_READ_WRITE_TOKEN` | Vercel → *Storage* → Blob → rodar o token | API (Vercel, no projeto ligado) e `npx wrangler secret put BLOB_READ_WRITE_TOKEN` (`apps/web`) | Novo deploy da API, depois o Worker; uploads > 4 MB falham entre os dois | Importar um PDF grande |
+| `NEON_API_KEY` | Consola Neon → *API keys*, menor âmbito | Variável `NEON_API_KEY` na Vercel | Valor novo, novo deploy, revogar a antiga | No dia seguinte, ver a branch `backup-AAAAMMDD` nova |
 
 ## Monitorização e alertas
 
 Sem alertas automáticos de erros, por decisão do dono (20/10/2026). A única exceção é a disponibilidade: os emails do
-UptimeRobot quando o site ou a API não respondem (abaixo, passo do dono). Os alertas do Cloud Monitoring passam a ser pagos a partir
-de 01/09/2027 e o plano grátis da Cloudflare não envia emails por erros dos Workers. Tudo o que existe é gratuito e
-sem prazo: logs da API no Cloud Logging (50 GiB/mês grátis) e Workers Logs da Cloudflare. A vigilância é manual:
+UptimeRobot quando o site ou a API não respondem (abaixo, passo do dono). O plano grátis da Cloudflare não envia
+emails por erros dos Workers. Tudo o que existe é gratuito: logs da API na Vercel (*Logs* do projeto; retenção curta
+no Hobby) e Workers Logs da Cloudflare. A vigilância é manual:
 olhar para os logs depois de cada deploy e quando um treinador se queixar.
 
 Erros no browser: `POST /api/v1/client-errors` (sem sessão; CSRF por Origin, segredo da edge, 10 por minuto por IP
@@ -331,32 +315,13 @@ Com "autorizo": criar conta UptimeRobot (plano Free) e 2 monitores HTTP(S) de 5 
 e `<URL da API>/api/v1/health`. **Nunca** `/health/ready` (acorda o Neon e gasta CU-h). Alertas por email ao dono.
 O SLO está em "Objetivos".
 
-### Artifact Registry — PASSO DO DONO (não executado)
-
-O deploy a partir do código acumula imagens no repositório `cloud-run-source-deploy`. Com "autorizo", guardar o ficheiro
-`cleanup-policy.json` (fora do repositório) e aplicar:
-
-```json
-[{"name": "manter-5-recentes", "action": {"type": "Keep"}, "mostRecentVersions": {"keepCount": 5}}]
-```
-
-```bash
-gcloud artifacts repositories set-cleanup-policies cloud-run-source-deploy --location europe-west3 \
-  --project gen-lang-client-0997549665 --policy cleanup-policy.json
-```
-
-Verificar também o bucket de fontes `run-sources-*` (consola GCP → Cloud Storage) e apagar fontes antigas à mão se crescer.
-
 ### Onde ver
 
-- Logs da API: consola GCP → Logging → `resource.type="cloud_run_revision"
-  resource.labels.service_name="aquastats-api"`.
+- Logs da API: painel Vercel → `aquastats-api` → *Logs* (ou `npx vercel@65.4.0 logs <URL_DO_DEPLOY>`).
   - Pedidos: `jsonPayload.logger="aquastats.request"`; erros do servidor com `jsonPayload.status>=500`.
   - Erros do browser: `jsonPayload.logger="aquastats.client_error"` (campos `route`, `error`, `stack`).
-  - Arranques falhados: `textPayload:"Container called exit"` ou `"probe failed"`.
+  - Arranques falhados: erros de *function invocation* no deploy novo.
   - Leitor de IA: `"own reader failed"` / `"own meet reader failed"` (o `aquastats-ai` falhou; o Gemini substitui).
-- Pela linha de comandos: `gcloud logging read 'jsonPayload.logger="aquastats.client_error"' --project
-  gen-lang-client-0997549665 --freshness 1d --limit 20`.
 - Workers: painel Cloudflare → Workers → `aquastats-web` / `aquastats-ai` → Observability (logs persistentes).
 - Saúde: `https://aquastats.net/api/v1/health` → `aquastats-api`. A prontidão da BD (`/health/ready`, acorda o Neon) só responde com
   `x-edge-auth`: o site recusa-a (404), não é verificável publicamente; um pedido por minuto gastaria ~183 CU-h/mês.
@@ -364,7 +329,7 @@ Verificar também o bucket de fontes `run-sources-*` (consola GCP → Cloud Stor
 ### Depois de um deploy (5 min)
 
 1. `/entrar` abre; `/api/v1/health` com 200.
-2. Logs da API dos últimos 15 min sem `status>=500`, sem `Container called exit` e sem `aquastats.client_error` novos.
+2. Logs da API dos últimos 15 min sem `status>=500`, sem falhas de arranque e sem `aquastats.client_error` novos.
 3. Workers Logs do `aquastats-web` sem exceções novas.
 
 ### Sintomas
@@ -373,7 +338,7 @@ Verificar também o bucket de fontes `run-sources-*` (consola GCP → Cloud Stor
 |---|---|
 | Site não abre | `npx wrangler deployments list` (a partir de `apps/web`); se começou com um deploy, `npx wrangler rollback`. Ver Workers Logs do `aquastats-web` |
 | API em baixo ou 5xx | Logs `aquastats.request` com `status>=500` → `requestId` → erro. 503 em todos: consola Neon (compute, quota de CU-h). Se começou com um deploy, reverter (ver Reversão) |
-| API lenta | Logs: `ms` por `path`; muitos snapshots em paralelo ou Neon a escalar. Ver instâncias no Cloud Run |
-| API não arranca | Logs da revisão nova: `validate_settings`/`verify_database_role` recusam arrancar com segredos ou roles errados. Corrigir o segredo ou reverter o tráfego |
+| API lenta | Logs: `ms` por `path`; muitos snapshots em paralelo ou Neon a escalar. Ver a duração das funções no painel Vercel; arranques a frio se o cron de 5 min parou |
+| API não arranca | Logs do deploy novo: `validate_settings`/`verify_database_role` recusam arrancar com segredos ou roles errados. Corrigir a variável ou reverter (ver Reversão) |
 | Ecrã "Algo correu mal" | Logs `aquastats.client_error` pela `route`; com `digest`, procurar o mesmo valor nos Workers Logs do `aquastats-web` |
 | Leitura de PDFs falha | Logs do `aquastats-ai`; quota do Workers AI (10 000 neurónios/dia no grátis) |

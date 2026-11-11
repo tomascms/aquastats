@@ -20,3 +20,24 @@ test("recusa quando AI_KEY falta (falha fechado)", async () => {
 test("com AI_KEY certa passa a autenticação", async () => {
   assert.equal((await call("k".repeat(32), "k".repeat(32))).status, 400); // bad json/missing fields, not 403
 });
+
+test("jobs agendados chamam a API com x-edge-auth e, nos diários, x-cron-key", async () => {
+  const { runJob } = await import("./index");
+  const calls: { url: string; init: RequestInit }[] = [];
+  const fetcher = (async (url: string, init: RequestInit) => (calls.push({ url, init }), new Response("{}"))) as typeof fetch;
+  const env = { API_URL: "https://api.test/", EDGE_AUTH_TOKEN: "edge", CRON_SECRET: "cron" } as never;
+  assert.equal(await runJob("0 3 * * *", env, fetcher), 200);
+  assert.equal(await runJob("*/5 * * * *", env, fetcher), 200);
+  assert.equal(calls[0].url, "https://api.test/api/v1/auth/internal/retention");
+  assert.deepEqual(calls[0].init.headers, { "x-edge-auth": "edge", Origin: "https://aquastats.net", "x-cron-key": "cron" });
+  assert.equal(calls[1].url, "https://api.test/api/v1/health");
+  assert.equal((calls[1].init.headers as Record<string, string>)["x-cron-key"], undefined);
+});
+
+test("sem configuração ou cron desconhecido não chama nada", async () => {
+  const { runJob } = await import("./index");
+  const fetcher = (async () => assert.fail("não devia chamar")) as unknown as typeof fetch;
+  assert.equal(await runJob("0 3 * * *", { API_URL: "https://api.test", EDGE_AUTH_TOKEN: "edge" } as never, fetcher), null);
+  assert.equal(await runJob("1 1 * * *", { API_URL: "https://api.test", EDGE_AUTH_TOKEN: "edge", CRON_SECRET: "c" } as never, fetcher), null);
+  assert.equal(await runJob("*/5 * * * *", {} as never, fetcher), null);
+});
