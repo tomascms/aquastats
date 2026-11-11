@@ -990,6 +990,9 @@ export const en = {
   "O ficheiro não tem nenhuma competição.": "The file has no meet.",
   "Só são suportadas piscinas de 25 e 50 m.": "Only 25 m and 50 m pools are supported.",
   "Pedido demasiado grande.": "Request too large.",
+  "Pedido inválido.": "Invalid request.",
+  "Não foi possível ler o ficheiro. Tenta outra vez.": "Couldn't read the file. Please try again.",
+  "Não foi possível enviar o ficheiro. Tenta outra vez.": "Couldn't upload the file. Please try again.",
   // ── Season plan ───────────────────────────────────────────────────────────
   "Época": "Season",
   "Ciclos, volume planeado e prioridade das competições. O que foi feito vem dos treinos registados.":

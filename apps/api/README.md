@@ -1,6 +1,6 @@
 # API
 
-FastAPI (Python 3.12) sobre PostgreSQL 18 (Neon) com isolamento por RLS. Corre no Cloud Run (`europe-west3`).
+FastAPI (Python 3.12) sobre PostgreSQL 18 (Neon) com isolamento por RLS. Corre na Vercel (função Python, região `fra1`; entrada `index.py`).
 É a única peça que fala com a base de dados: o site nunca lhe acede diretamente.
 
 ## O que faz

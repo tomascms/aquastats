@@ -1,10 +1,22 @@
+import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { NextRequest, NextResponse } from "next/server";
 
+import { overLimit } from "@/lib/edge-rate-limit";
 import { forwardCookies } from "@/lib/forward-cookies";
 import { TURNSTILE_PATHS, verifyTurnstile } from "@/lib/turnstile";
+import { DIRECT_BODY_LIMIT, dropUpload, parkUpload } from "@/lib/upload-blob";
 
 const apiOrigin = (process.env.API_URL || "").replace(/\/$/, "");
 const edgeAuthToken = process.env.EDGE_AUTH_TOKEN || "";
+const blobToken = process.env.BLOB_READ_WRITE_TOKEN || "";
+
+function cloudflareEnv(): Record<string, unknown> {
+  try {
+    return getCloudflareContext().env as unknown as Record<string, unknown>;
+  } catch {
+    return {}; // next dev / tests: no Workers bindings
+  }
+}
 
 const REQUEST_HEADERS = [
   "accept",
@@ -80,18 +92,31 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
   // The Worker's own subrequest carries its egress address; the API needs the visitor's for rate limits.
   const clientIp = request.headers.get("cf-connecting-ip");
   if (clientIp) headers.set("x-aquastats-client-ip", clientIp);
+  if (clientIp && (await overLimit(cloudflareEnv(), clientIp, new URL(target).pathname, request.method))) {
+    return NextResponse.json({ detail: "Demasiados pedidos. Espera um pouco." }, { status: 429, headers: { "retry-after": "60" } });
+  }
 
   const init: RequestInit = {
     method: request.method,
     headers,
     redirect: "manual",
   };
-  if (request.method !== "GET" && request.method !== "HEAD") {
-    init.body = await request.arrayBuffer();
-  }
-
   // Uploads read documents with AI (up to ~60 s); everything else answers well under 30 s.
   const slow = path[0] === "meet-files" || path[0] === "hr";
+  let parked: string | null = null;
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    const body = await request.arrayBuffer();
+    if (slow && blobToken && body.byteLength > DIRECT_BODY_LIMIT) {
+      try {
+        parked = await parkUpload(body, blobToken);
+      } catch {
+        return NextResponse.json({ detail: "Não foi possível enviar o ficheiro. Tenta outra vez." }, { status: 502 });
+      }
+      headers.set("x-aquastats-body-blob", parked);
+    } else {
+      init.body = body;
+    }
+  }
   init.signal = AbortSignal.timeout(slow ? 120_000 : 30_000);
 
   let upstream: Response;
@@ -102,6 +127,9 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
       return NextResponse.json({ detail: "A API demorou demasiado. Tenta outra vez." }, { status: 504 });
     }
     return NextResponse.json({ detail: "API indisponível." }, { status: 502 });
+  } finally {
+    // The API reads the parked body before it answers, so the blob is no longer needed once the response starts.
+    if (parked) await dropUpload(parked, blobToken).catch(() => undefined);
   }
 
   const responseHeaders = new Headers();

@@ -48,7 +48,9 @@ class Settings(BaseSettings):
     sentry_traces_sample_rate: float = 0.05
     recent_auth_seconds: int = 300
     edge_auth_token: str = ""
-    # Shared with Cloud Scheduler (header x-cron-key) for POST /api/v1/internal/retention; empty = off.
+    # Vercel Blob read-write token: uploads over Vercel's 4.5 MB request cap arrive as a private blob (BlobBodyMiddleware).
+    blob_read_write_token: str = ""
+    # Shared with the Cloudflare cron (header x-cron-key) for POST /api/v1/internal/retention; empty = off.
     cron_secret: str = ""
     # Daily backup branch (POST /api/v1/auth/internal/backup-branch); all three empty = off.
     neon_api_key: str = ""
