@@ -20,7 +20,7 @@ export function ZoneDistribution() {
 
   const { share, total, mixed, phase } = useMemo(() => {
     const phase = (planContext(seasonPlans ?? [], today)?.macro?.type as PhaseKind | undefined) ?? null;
-    return { ...zoneShare(workouts, addDays(today, -28), today, group), phase };
+    return { ...zoneShare(workouts, addDays(today, -27), today, group), phase };
   }, [workouts, seasonPlans, today, group]);
 
   // Speed and distance groups train differently: their sum is judged against no single phase range.
@@ -32,7 +32,7 @@ export function ZoneDistribution() {
         {t("A distribuição de zonas está certa para a fase?")}
       </h2>
       <p className="mt-1 text-sm text-mute">
-        {t("Volume da equipa nas últimas 4 semanas, por zona.")}{" "}
+        {group ? t("Volume do grupo {group} nas últimas 4 semanas, por zona.", { group: GROUP_LABEL[group] }) : t("Volume da equipa nas últimas 4 semanas, por zona.")}{" "}
         {phase ? `${t("Fase do plano:")} ${t(phaseOf(phase).label)}.` : t("Sem fase no plano: só a distribuição.")}
       </p>
       <div role="group" aria-label={t("Grupo")} className="mt-3 flex w-fit flex-wrap gap-1 rounded-xl border border-line bg-panel p-1">

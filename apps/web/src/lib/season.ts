@@ -86,6 +86,19 @@ function inside(iso: string, cycle: SeasonCycle): boolean {
 }
 
 /** Where a given day sits in the plan (for the calendar and the workout form). */
+export function planContext(plans: SeasonPlan[], iso: string) {
+  const plan = plans.find((item) => iso >= item.start && iso <= item.end);
+  if (!plan) return null;
+  const week = Math.floor((Date.parse(weekStartMonday(iso)) - Date.parse(weekStartMonday(plan.start))) / (7 * 86_400_000));
+  return {
+    plan,
+    week,
+    macro: plan.macros.find((cycle) => inside(iso, cycle)),
+    meso: plan.mesos.find((cycle) => inside(iso, cycle)),
+    planned: plan.weeklyVolumes.find((item) => item.week === week)?.meters ?? 0,
+  };
+}
+
 /**
  * Share of volume per band in [from, to]. With a group, only its sessions plus whole-team ones (no group).
  * `mixed`: the total blends sessions of different groups, so one phase reference can't judge it.
@@ -103,17 +116,4 @@ export function zoneShare(workouts: Workout[], from: string, to: string, group: 
   const total = Object.values(meters).reduce((a, b) => a + b, 0);
   const share = Object.fromEntries((Object.keys(meters) as Band[]).map((band) => [band, total ? (meters[band] / total) * 100 : 0])) as Record<Band, number>;
   return { share, total, mixed: !group && groups.size > 1 };
-}
-
-export function planContext(plans: SeasonPlan[], iso: string) {
-  const plan = plans.find((item) => iso >= item.start && iso <= item.end);
-  if (!plan) return null;
-  const week = Math.floor((Date.parse(weekStartMonday(iso)) - Date.parse(weekStartMonday(plan.start))) / (7 * 86_400_000));
-  return {
-    plan,
-    week,
-    macro: plan.macros.find((cycle) => inside(iso, cycle)),
-    meso: plan.mesos.find((cycle) => inside(iso, cycle)),
-    planned: plan.weeklyVolumes.find((item) => item.week === week)?.meters ?? 0,
-  };
 }

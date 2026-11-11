@@ -14,6 +14,7 @@ export default function TeamPage() {
   const t = useT();
   const { athletes, teamName, joinCode, meetResults, meetEntries, workouts, attendance } = useAppState();
   const activeAthletes = athletes.filter((athlete) => athlete.active !== false);
+  const today = todayIso();
   const [copied, setCopied] = useState(false);
   const inviteUrl = useMemo(() => {
     if (!joinCode || typeof window === "undefined") return "";
@@ -34,11 +35,11 @@ export default function TeamPage() {
           volume: athleteTotalM(workouts, athlete.id, undefined, undefined, attendance),
           results,
           last,
-          attendance: attendanceRate(attendance, athlete.id, todayIso()),
+          attendance: attendanceRate(attendance, athlete.id, today),
           age: ageFromDob(athlete.dateOfBirth),
         };
       }),
-    [activeAthletes, meetEntries, meetResults, workouts, attendance],
+    [activeAthletes, meetEntries, meetResults, workouts, attendance, today],
   );
 
   async function copyInvite() {

@@ -54,8 +54,8 @@ describe("attendanceRate", () => {
   });
   const today = "2026-11-11";
   const rows = [
-    session("2026-10-13", [["x", "absent"]]), // 29 days ago: outside the 4 weeks
-    session("2026-10-14", [["x", "present"]]),
+    session("2026-10-14", [["x", "absent"]]), // 28 days ago: outside the 4 weeks (28 days incl. today)
+    session("2026-10-15", [["x", "present"]]),
     session("2026-11-01", [["x", "late"], ["y", "present"]]),
     session("2026-11-10", [["x", "absent"]]),
   ];

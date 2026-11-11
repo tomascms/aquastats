@@ -37,3 +37,10 @@ test("evolução: aria-label com o resumo e legenda visível de mais rápido", (
   assert.match(label, /melhor 29,50 a 01\/03\/2026/);
   assert.match(out, /↑ mais rápido/);
 });
+
+test("evolução: uma só data fica ao centro", () => {
+  for (const records of [[rec("a", "2026-01-01", 30)], [rec("a", "2026-01-01", 30), rec("b", "2026-01-01", 31)]]) {
+    const cx = [...html(records).matchAll(/<circle cx="([\d.]+)"/g)].map((m) => Number(m[1]));
+    assert.deepEqual(cx, records.map(() => 62 + (720 - 62 - 22) / 2));
+  }
+});

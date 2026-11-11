@@ -60,7 +60,7 @@ export function sinceLastSession(workouts: Workout[], timeLogs: TimeLog[], today
 
 /** One athlete's attendance over the last 4 weeks (same rule as the team total: late counts as present). */
 export function attendanceRate(attendance: AttendanceSession[], athleteId: string, today: string): { present: number; marked: number } {
-  const from = addDays(today, -28);
+  const from = addDays(today, -27); // 28 days including today
   const marks = attendance
     .filter((session) => session.date >= from && session.date <= today)
     .flatMap((session) => session.marks.filter((mark) => mark.athleteId === athleteId));
