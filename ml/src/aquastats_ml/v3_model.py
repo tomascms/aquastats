@@ -420,10 +420,31 @@ FACTORS = ",".join(rf'"{t}":([-0-9.eE+]+)' for t in TERMS)
 FILES = ("ml/src/aquastats_ml/v3_model.py", "ml/src/aquastats_ml/v3_eval.py", "ml/src/aquastats_ml/export6.py", "apps/web/scripts/ml-v1-gerador6.ts")
 
 
-def inputs(df: pd.DataFrame, pred: pd.DataFrame, g6: pd.DataFrame) -> pd.DataFrame:
+def site_rest(df: pd.DataFrame, ds: dict) -> np.ndarray:
+    """Descanso planeado de cada rep de `df` com a entrada do site (pré-registo v3, Adenda A2), alinhado com `df["id"]`:
+    max(0, ciclo − ritmo causal), sem grelha. Ciclo = `sendOffSeconds` do segmento da série (a ponte tem um por bloco),
+    NaN com `noSendOff`. Ritmo = tempo médio do atleta nos TimeLogs com tempo (plausíveis ou não, como as `TeamData.rows`
+    do TS) de dias estritamente anteriores, com a mesma distância × estilo × piscina; sem nenhum → NaN. `ds` = Dataset
+    JSON da ponte (`<config>/<semente>.json`), nunca o `descanso` do `_g6.csv`."""
+    blocks = pd.DataFrame([(w["id"], w["date"], w["course"], b["id"], b["noSendOff"], b["segments"][0]["sendOffSeconds"],
+                            b["segments"][0]["distanceM"]) for w in ds["workouts"] for b in w["blocks"]],
+                          columns=["workoutId", "data", "curso", "blockId", "sem", "ciclo", "dist"])
+    logs = pd.DataFrame(ds["timeLogs"], columns=["id", "workoutId", "blockId", "athleteId", "mm", "ss", "cc", "stroke"])
+    cs = logs["mm"] * 6000 + logs["ss"] * 100 + logs["cc"]  # toCentiseconds; 0 = sem tempo (hasClockTime)
+    t = logs[cs > 0].assign(t=cs[cs > 0] / 100).merge(blocks, on=["workoutId", "blockId"], how="left", validate="many_to_one")
+    key = ["athleteId", "dist", "stroke", "curso"]
+    dia = t.groupby(key + ["data"])["t"].agg(["sum", "count"])
+    antes = dia.groupby(level=key).cumsum() - dia  # só dias anteriores: o próprio dia fica de fora
+    t = t.join((antes["sum"] / antes["count"].where(antes["count"] > 0)).rename("ritmo"), on=key + ["data"])
+    rest = np.maximum(0.0, t["ciclo"].where(~t["sem"].astype(bool)).to_numpy(float) - t["ritmo"].to_numpy(float))
+    return pd.Series(rest, index=t["id"].to_numpy()).reindex(df["id"]).to_numpy(float)
+
+
+def inputs(df: pd.DataFrame, pred: pd.DataFrame, g6: pd.DataFrame, rest: np.ndarray | None = None) -> pd.DataFrame:
     """Entrada do modelo alinhada com `df` (`<s>_reps.csv` do TS): previsão dia do v1 (`<s>_pred.csv`) com os termos de
     `factors`; do `<s>_g6.csv` a posição e o descanso planeado (alvo = 5·⌊descanso/5⌋ em Z1/Z2 e 10·⌊descanso/10⌋ em Z3,
-    Adenda A1 P5: sai o ruído U[0; 3) s; nunca a saída nem o descanso realizados)."""
+    Adenda A1 P5: sai o ruído U[0; 3) s; nunca a saída nem o descanso realizados). `rest` (alinhado com `df`) troca o
+    alvo pelo descanso do site (`site_rest`, Adenda A2): a entrada do v3.0 final."""
     v = pred[(pred["preditor"] == V1) & (pred["horizonte"] == DIA)].set_index("rep").reindex(df["id"])
     terms = v["factors"].str.extract(FACTORS).astype(float).set_axis(TERMS, axis=1)
     g = g6.set_index("id").reindex(df["id"])
@@ -431,7 +452,8 @@ def inputs(df: pd.DataFrame, pred: pd.DataFrame, g6: pd.DataFrame) -> pd.DataFra
     m = pd.DataFrame({"id": df["id"].to_numpy(), "data": df["data"].to_numpy(), "atleta": df["atleta"].to_numpy(),
                       "timeS": df["timeS"].to_numpy(float), "plausible": df["plausible"].to_numpy(bool),
                       "set_id": df["id"].str.rsplit("-", n=1).str[0].to_numpy(), "k": g["rep"].to_numpy(float) - 1,
-                      "rest": step * np.floor(g["descanso"].to_numpy(float) / step), "dist": df["distância"].to_numpy(float),
+                      "rest": step * np.floor(g["descanso"].to_numpy(float) / step) if rest is None else np.asarray(rest, float),
+                      "dist": df["distância"].to_numpy(float),
                       "estilo": df["estilo"].to_numpy(), "curso": df["piscina"].to_numpy(), "grupo": df["grupo"].to_numpy(),
                       **{c: v[c].to_numpy(float) for c in ("mean", "sd", "df", "lo", "hi")},
                       **{c: terms[c].to_numpy() for c in TERMS}}, index=df.index)
@@ -456,16 +478,26 @@ def _compact(f: pd.DataFrame) -> pd.DataFrame:
 
 
 def run_seed(job: tuple) -> dict:
-    g6, config, seed, chain, names = job
+    """`site` = entrada do site (Adenda A2, `site_rest`): a cadeia corre sobre ela e a mesma cadeia sobre o alvo exato
+    fica no frame como "alvo" (o relato compara as duas)."""
+    g6, config, seed, chain, names, site = job
     t0 = time.time()
     g = pd.read_csv(g6 / f"{seed}_g6.csv", usecols=["atleta", "data", "sessao", "turno", "serie", "rep", "distancia", "estilo", "zona", "descanso", "id"])
     df = pd.read_csv(g6 / config / f"{seed}_reps.csv")
     g["grupo"] = _atleta(g).map(df.groupby("atleta")["grupo"].first())  # param 27 (AthleteInfo.group), só para o S3
     pred = pd.read_csv(g6 / config / f"{seed}_pred.csv", usecols=["rep", "preditor", "horizonte", "mean", "lo", "hi", "sd", "df", "factors"])
     m = inputs(df, pred, g)
+    preds = {V1: _pred(m, df, V1)}
+    if site:
+        alvo = m
+        for cfg in chain:
+            alvo = predict(alvo, cfg)
+        preds["alvo"] = _pred(alvo, df, "alvo")
+        m = inputs(df, pred, g, rest=site_rest(df, json.loads((g6 / config / f"{seed}.json").read_text(encoding="utf-8"))))
+        del alvo
     del pred
     t1 = time.time()
-    preds, cur = {V1: _pred(m, df, V1)}, m
+    cur = m
     for cfg, name in zip(chain, names):
         cur = predict(cur, cfg)
         preds[name] = _pred(cur, df, name)
@@ -528,7 +560,7 @@ if __name__ == "__main__":
         check_dev_once(experiment, seeds, runs)
         _log(runs, a.seeds, seeds, a.save, sha[v3_eval.GERADOR6], status="inicio", **base)
     try:
-        jobs = [(g6, a.config, s, chain, names) for s in seeds]
+        jobs = [(g6, a.config, s, chain, names, False) for s in seeds]
         with ProcessPoolExecutor(min(a.workers, len(seeds))) as ex:
             out = list(ex.map(run_seed, jobs))
         f = pd.concat([o.pop("frame") for o in out], ignore_index=True)
