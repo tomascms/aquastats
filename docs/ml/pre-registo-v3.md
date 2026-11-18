@@ -173,3 +173,22 @@ Escrita e commitada **antes** de qualquer corrida do v1.0.1 sobre dados do gerad
 - dev5 e confirm5 não entram na seleção. As 4 configurações são relatadas.
 
 **Limitação a declarar no relatório final, seja qual for a seleção:** no gerador 6.0 o ritmo não depende da zona, e os ganhos de perfil velocidade-resistência (pacotes 2 e 4) leem-se com isso em mente.
+
+## Adenda A2 (v3.0 final, antes de qualquer corrida com a entrada do site) — 2026-11-18
+
+Escrita e commitada **antes** de qualquer cálculo com a entrada do site: nem paridade, nem golden, nem relato. Decisão do dono (Task 13, opção B): o v3.0 final usa como descanso planeado o que o site tem. O ramo de previsão parou pela R13 (runs.jsonl l.83). v3.0 = v1.0.1 `max-dn` (Adenda A1) + pacote 1 (aceite em dev5, l.67). Os pacotes 2 e 3 não entram. Não muda nenhum limiar das secções 2–8.
+
+- **(i) Definição.** Descanso planeado da rep = max(0, `sendOffSeconds` − ritmo causal do atleta). Ritmo causal = tempo médio do próprio atleta nas reps com tempo de dias estritamente anteriores, com a mesma distância × estilo × curso (piscina). Não há arredondamento à grelha.
+  - Sem ciclo (`noSendOff` / `sendOffSeconds` nulo), ou sem nenhuma rep anterior desse tipo → descanso desconhecido. Essa rep não leva correção do pacote 1 e não ensina β, nem ao atleta nem à equipa. O resultado nela é igual ao do v1.0.1.
+  - R = 60 s e λ = 100 ficam fixos, como aceites. Não se reafina nada e não há corrida dev5 (o dev5 do pacote 1 já foi gasto, l.67).
+  - Escolhas declaradas. O pacote 1 usa o descanso por série, igual em todas as reps (D_k = k·max(0, 1 − descanso/R)). Por isso usa o ciclo do segmento da série, tal como o v1 o recebe: `TrainingRep.restSeconds` (`sendOffFor`), nulo com `noSendOff`. Na ponte é sempre o `segment.sendOffSeconds` (`g6-bridge.test.ts`). Usa também o ritmo do tipo da série: as reps de uma série têm o mesmo atleta, dia e tipo. Se o site tiver ciclos diferentes dentro de uma série (`details`, `bands`), cada rep usa o seu ciclo na mesma fórmula. É uma aproximação, porque o pacote 1 foi desenhado com o descanso por série.
+  - "Reps com tempo" = todos os TimeLogs com tempo do atleta, plausíveis ou não (os que o v1 vê em `TeamData.rows`). β aprende-se, como no `v3_model.py`, só das reps plausíveis com previsão dia do v1 (as reps do `mlTables`). A posição é k = `repNumber` − 1 (= `rep` − 1 do gerador).
+  - Só no horizonte dia. Nos outros horizontes o v3.0 devolve a previsão do v1.0.1 sem alteração (o horizonte rep é desvio registado, l.75).
+- **(ii) Razão.** O site só regista o ciclo de saída (`RepDetail.sendOffSeconds` e `SetSegment.sendOffSeconds`, `apps/web/src/lib/types.ts:78` e `:100`; `TrainingRep.restSeconds`, `training-context.ts:155`). Não regista o descanso planeado. O dev5 aceitou o pacote 1 com o alvo exato do gerador (param 26, l.67). Por isso a confirmação testa uma variante mais ruidosa do modelo aceite, decidida pelo dono antes de correr.
+  - Contagem só da entrada, sem modelo, feita no Passo 0 da Task 13 antes desta adenda (semente 5001, a partir do `_g6.csv` e do `export6.ciclo`). Na ponte, o descanso do site = alvo + o erro do arredondamento do ciclo à grelha de 5 s, em [−2,5; 2,5] s. É desconhecido nas séries `noSendOff` (1,9 % das reps).
+- **(iii) Paridade Python/TS.** Os dois lados são `ml/src/aquastats_ml/v3_model.py` e `apps/web/src/lib/ml/v3.ts`. No Python, a entrada do site calcula-se dos dados exportados da ponte, nunca do `descanso` do `_g6.csv`.
+  - Tolerância: max |Δ| ≤ 1e-6 s em mean, lo e hi por rep. Os dois lados calculam em float64; só a ordem das somas pode diferir.
+  - Verifica-se num golden de 3 atletas da semente tune5 5001 (teste da CI web) e na semente 5001 inteira (registo `kind: "paridade"` em runs.jsonl).
+  - Acima da tolerância, pára e não se alarga a tolerância.
+- **(iv) Confirmação (R22).** Avalia este v3.0: superioridade no total contra o v1.0.1 `max-dn` (o pacote 1 é de total, l.83). Os critérios (a)–(d), (g) e a guarda ficam inalterados.
+- **Relato (só informativo, não decide nada).** Na mesma corrida de tune5 (5001–5005): ΔMAPE dia e cobertura a 80 % por célula do v3.0, contra o v1.0.1 `max-dn` e contra o pacote 1 com o alvo exato (l.65). Fica registado com `kind: "relato"`.
