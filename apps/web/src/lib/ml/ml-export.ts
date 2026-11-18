@@ -66,7 +66,8 @@ export const EXPORT_PREDICTORS: { label: string; predictor: Predictor }[] = [
 
 const seasonEnd = (date: string) => Number(date.slice(0, 4)) + (Number(date.slice(5, 7)) >= 8 ? 1 : 0);
 
-export function mlTables(dataset: Dataset, horizons: Horizon[] = [HORIZONS.rep, HORIZONS.day]): { reps: RepRow[]; predictions: PredRow[] } {
+/** `predictors`: subconjunto de EXPORT_PREDICTORS (p. ex. só o v1.0.1 nas corridas de seleção da ponte v3); por omissão, todos. */
+export function mlTables(dataset: Dataset, horizons: Horizon[] = [HORIZONS.rep, HORIZONS.day], predictors = EXPORT_PREDICTORS): { reps: RepRow[]; predictions: PredRow[] } {
   const team = teamData(dataset);
   const evals = evaluationRows(team, dataset);
   const expected = new Map<string, number>();
@@ -105,7 +106,7 @@ export function mlTables(dataset: Dataset, horizons: Horizon[] = [HORIZONS.rep, 
   });
 
   const predictions: PredRow[] = [];
-  for (const { label, predictor } of EXPORT_PREDICTORS) {
+  for (const { label, predictor } of predictors) {
     for (const horizon of horizons) {
       const out = predictor.predict(team, horizon);
       for (const rep of reps) {
