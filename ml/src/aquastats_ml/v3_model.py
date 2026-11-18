@@ -270,8 +270,10 @@ def similar_profile_prior(athlete_profile: np.ndarray, team_profiles: np.ndarray
     `same_group` = colega do mesmo grupo de treino. Cada um com o tipo e ≥ 1 tipo comum dá o seu ritmo + a diferença
     habitual (`peer_fill`) e pesa 1/σ², σ² = max(var das diferenças, τ²)·(1 + 1/c), c = tipos comuns: quem difere do
     atleta por um desvio constante (perfil semelhante) pesa mais do que quem ora é mais rápido ora mais lento; não é a
-    média da equipa. sigma² = 1/Σ pesos. Com colegas do grupo que fizeram o tipo, só eles; senão a equipa, com + τ_g²
-    (outros grupos respondem diferente: intervalo largo). (NaN, inf) sem ninguém."""
+    média da equipa. sigma² = (N + 1)/(2·Σ pesos), N = colegas usados: a var das diferenças é metade do atleta e metade
+    do colega, e a do atleta (o seu perfil) é comum a todos os desvios e não cai com N (1/Σ pesos caía; afinação t1).
+    Com colegas do grupo que fizeram o tipo, só eles; senão a equipa, com + τ_g² (outros grupos respondem diferente:
+    intervalo largo). (NaN, inf) sem ninguém."""
     off, var, c = _offsets(athlete_profile, team_profiles, key)
     ok = (c > 0) & ~np.isnan(team_profiles[:, key])
     if not ok.any():
@@ -280,7 +282,7 @@ def similar_profile_prior(athlete_profile: np.ndarray, team_profiles: np.ndarray
     peers = ok & same_group
     use = peers if peers.any() else ok
     mu = math.log(peer_fill(key, team_profiles[use], off[use], w[use]))
-    return mu, math.sqrt(1 / w[use].sum() + (0.0 if peers.any() else cfg.tau_g ** 2))
+    return mu, math.sqrt((use.sum() + 1) / (2 * w[use].sum()) + (0.0 if peers.any() else cfg.tau_g ** 2))
 
 
 def p3_correction(m: pd.DataFrame, cfg: Config) -> tuple[np.ndarray, np.ndarray]:
@@ -322,7 +324,8 @@ def p3_correction(m: pd.DataFrame, cfg: Config) -> tuple[np.ndarray, np.ndarray]
 
 def apply(m: pd.DataFrame, corr: np.ndarray, term: str, var: np.ndarray | None = None) -> pd.DataFrame:
     """Referência + peça: média, sd, lo e hi escalados por exp(corr) e o termo da peça somado (os termos somam o log).
-    `var` (log) alarga o intervalo: sd e as distâncias log de lo/hi à média × √(1 + var/(sd/média)²)."""
+    `var` (log) alarga o intervalo: sd e as distâncias de lo/hi à média × √(1 + var/(sd/média)²), lineares como os
+    quantis t do v1 (q = média + sd·t; o alargamento log dava lo NaN com lo ≤ 0, afinação t1)."""
     out = m.copy()
     e = np.exp(corr)
     for c in SCALE:
@@ -334,7 +337,8 @@ def apply(m: pd.DataFrame, corr: np.ndarray, term: str, var: np.ndarray | None =
         mean = out["mean"].to_numpy(float)
         out["sd"] = out["sd"].to_numpy(float) * f
         for c in ("lo", "hi"):
-            out[c] = np.where(wide, mean * (out[c].to_numpy(float) / mean) ** f, out[c].to_numpy(float))
+            x = out[c].to_numpy(float)
+            out[c] = np.where(wide, mean + (x - mean) * f, x)
     return out
 
 

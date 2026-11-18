@@ -89,6 +89,25 @@ def test_no_peers_team_fallback_with_wide_interval():
     assert similar_profile_prior(a, e[None, :], 2, np.array([False]), cfg)[1] >= cfg.tau_g
 
 
+def test_prior_sigma_keeps_athlete_error_with_many_peers():
+    """O erro do perfil do próprio atleta é comum a todos os desvios: 10 colegas iguais não dão σ/√10 de 1 colega."""
+    a = np.log([0.60, 0.65, np.nan])
+    p = np.array([a[0] + 0.01, a[1] - 0.01, L(0.70)])
+    one = similar_profile_prior(a, p[None, :], 2, np.array([True]))[1]
+    ten = similar_profile_prior(a, np.tile(p, (10, 1)), 2, np.ones(10, bool))[1]
+    assert ten > 0.7 * one
+
+
+def test_widening_is_linear_and_finite_with_nonpositive_lo():
+    from aquastats_ml.v3_model import apply
+    m = pd.DataFrame({"mean": [100.0, 100.0], "sd": [10.0, 10.0], "lo": [-5.0, 90.0], "hi": [205.0, 110.0], "df": [5.0, 5.0],
+                      "structural": [0.0, 0.0]})
+    out = apply(m, np.zeros(2), "structural", np.array([0.03, 0.0]))
+    f = math.sqrt(1 + 0.03 / 0.1 ** 2)
+    assert np.allclose(out["lo"], [100 - 105 * f, 90]) and np.allclose(out["hi"], [100 + 105 * f, 110])
+    assert np.allclose(out["sd"], [10 * f, 10])
+
+
 def test_own_evidence_turns_prior_off_with_kappa_zero():
     """κ3 = 0: só tipos que o atleta nunca nadou em dias anteriores; com κ3 > 0 o prior pesa κ3/(n + κ3) da incerteza."""
     hist = profile("a", 1.02, 0.70) + profile("b", 1.0, 0.75) + profile("c", 1.0, 0.75) + profile("d", 1.0, 0.75)
