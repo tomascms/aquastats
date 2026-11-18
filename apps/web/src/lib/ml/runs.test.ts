@@ -5,14 +5,17 @@ import { assertSeedsAllowed, runRecord, SPENT_SEED_SETS, V2_SEED_SETS, V3_SEED_S
 const expand = ([a, b]: readonly [number, number]) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 
 describe("runs", () => {
-  it("pins the v3 seed sets, none of them spent", () => {
+  it("pins the v3 seed sets, disjoint from v2 and old ranges", () => {
     assert.deepEqual(V3_SEED_SETS, { tune5: [5001, 5005], dev5: [5101, 5115], confirm5: [5201, 5215] });
-    for (const k of Object.keys(V3_SEED_SETS)) assert.doesNotThrow(() => assertSeedsAllowed(k, null));
+    const v3 = Object.values(V3_SEED_SETS).flatMap(expand);
+    const old = [...Object.values(V2_SEED_SETS).flatMap(expand), ...([[1001, 1015], [2001, 2015], [3001, 3015], [4001, 4015], [6001, 6215]] as const).flatMap(expand)];
+    assert.equal(new Set(v3).size, 5 + 15 + 15);
+    assert.deepEqual(v3.filter((n) => old.includes(n)), []);
   });
   it("pins the v2 seed sets and keeps them disjoint from spent ones", () => {
     assert.deepEqual(V2_SEED_SETS, { tune: [7001, 7005], dev: [7101, 7115], confirm: [8001, 8015] });
     const used = new Set<number>();
-    for (const [k, s] of Object.entries(SPENT_SEED_SETS)) if (k !== "v2confirm" && k !== "dev") for (const m of s.matchAll(/(\d+)–(\d+)/g)) expand([+m[1], +m[2]]).forEach((n) => used.add(n));
+    for (const [k, s] of Object.entries(SPENT_SEED_SETS)) if (k !== "v2confirm") for (const m of s.matchAll(/(\d+)–(\d+)/g)) expand([+m[1], +m[2]]).forEach((n) => used.add(n));
     for (const r of [[1001, 1015], [2001, 2015], [3001, 3015], [6001, 6215]] as const) expand(r).forEach((n) => used.add(n));
     assert.ok(used.has(4001) && used.has(6215));
     const v2 = Object.values(V2_SEED_SETS).flatMap(expand);

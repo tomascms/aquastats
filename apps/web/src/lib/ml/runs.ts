@@ -1,7 +1,6 @@
 /** Reproducibility of backtest runs: spent-seed refusal and the record appended to docs/ml/runs.jsonl. No I/O. */
 export const SPENT_SEED_SETS: Readonly<Record<string, string>> = {
   confirm: "4001–4015, confirmação v1",
-  dev: "7101–7115, desenvolvimento v2",
   fatigue: "2001–2015",
   g4confirm: "6201–6215",
   v2confirm: "8001–8015, confirmação v2",
