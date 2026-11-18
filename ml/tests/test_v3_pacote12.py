@@ -151,7 +151,7 @@ def test_inputs_never_takes_races_or_realized_rest():
     """A entrada do modelo são só as reps do TS (as provas do g6 ficam de fora) e o descanso é o planeado (alvo)."""
     df = pd.DataFrame({"id": ["g6-a001-s1-r1-1", "g6-a001-s1-r1-2"], "data": ["2026-01-01"] * 2, "atleta": ["g6-a001"] * 2,
                        "timeS": [70.0, 71.0], "plausible": [True, True], "distância": [100, 100], "estilo": ["free"] * 2,
-                       "piscina": ["scm"] * 2})
+                       "piscina": ["scm"] * 2, "grupo": ["grupo-1"] * 2})
     fac = '{"structural":4.0,"form":0.1,"returnDeficit":0,"day":0,"session":-0.05,"set":0.01}'
     pred = pd.DataFrame({"rep": list(df["id"]) * 2, "preditor": ["v1.0.1"] * 4, "horizonte": ["dia"] * 2 + ["próxima rep"] * 2,
                          "mean": [math.exp(4.06)] * 4, "lo": [50.0] * 4, "hi": [70.0] * 4, "sd": [1.0] * 4, "df": [5.0] * 4,

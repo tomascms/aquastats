@@ -17,6 +17,12 @@ curso) que o atleta nunca nadou em treino antes de D, o termo estrutural do acum
 interpolado entre os ritmos estruturais que já tem no mesmo estilo e curso (`interpolate_monotone`); fora da gama, com
 o declive individual do perfil, encolhido para o da equipa. Provas nunca entram; cursos nunca se convertem.
 
+Pacote 3, prior por semelhança de perfil e colegas: num tipo (estilo, curso, distância) com poucos dias do atleta, o
+termo estrutural do acumulado puxa-se para o ritmo que os colegas do grupo de treino (`AthleteInfo.group`) tiveram no
+tipo, ajustado pela diferença habitual atleta − colega nos outros tipos (`peer_fill`), com mais peso a quem tem um perfil
+semelhante (`similar_profile_prior`); sem colegas, a equipa com intervalo largo. Colegas só de dias < D. A chave do S3
+(número de reps com tempo da série) nunca entra.
+
 Corrida (de ml/): `python -m aquastats_ml.v3_model --pacote 1 --seeds tune5 --g6 ../.local/ml/g6 [hiperparâmetros]`."""
 import argparse
 import json
@@ -33,6 +39,7 @@ import pandas as pd
 from . import h1, runlog, v3_eval
 from .baselines import day_number
 from .causality import check_causality
+from .export6 import _atleta
 from .seeds import SEED_SETS, check_dev_once
 from .stats import holm
 
@@ -51,6 +58,11 @@ class Config:
     w2: float = 1.0  # peso do termo estrutural interpolado (1 = substitui o do acumulado)
     kappa: float = 0.0  # dias de evidência no estilo × curso que dão meio peso: w = w2·n/(n + κ); 0 = sempre w2
     skip_sets: int = 0  # as primeiras N séries do atleta em cada estilo × distância não entram no perfil (adaptação)
+    p3: bool = False  # pacote 3 por cima da referência dada
+    sigma0: float = 0.03  # incerteza (log) do estrutural do acumulado num tipo que o atleta nunca nadou
+    kappa3: float = 0.0  # dias do atleta no tipo que reduzem essa incerteza a metade; 0 = só tipos nunca nadados
+    tau: float = 0.02  # mínimo (log, > 0) do desvio da diferença atleta − colega entre tipos
+    tau_g: float = 0.03  # desvio (log) entre grupos, somado ao prior da equipa quando nenhum colega do grupo fez o tipo
 
 
 @dataclass(frozen=True)
@@ -228,15 +240,101 @@ def _weight(cfg: Config, n_days) -> float:
     return cfg.w2 * (n_days / (n_days + cfg.kappa) if cfg.kappa > 0 else 1.0)
 
 
+# ---------- pacote 3 ----------
+
+def _offsets(athlete_profile: np.ndarray, team_profiles: np.ndarray, key: int):
+    """Diferença habitual atleta − cada um (média do log-ritmo nos tipos que os dois têm, sem `key`), a sua variância
+    entre tipos e o nº de tipos comuns. Perfis: log-ritmo estrutural médio por tipo, NaN = sem reps."""
+    common = ~np.isnan(team_profiles) & ~np.isnan(athlete_profile)
+    common[:, key] = False
+    d = np.where(common, athlete_profile - team_profiles, 0.0)
+    c = common.sum(1)
+    off = d.sum(1) / np.maximum(c, 1)
+    var = np.where(common, (d - off[:, None]) ** 2, 0.0).sum(1) / np.maximum(c, 1)
+    return np.where(c > 0, off, np.nan), var, c
+
+
+def peer_fill(series_key: int, peers_reps: np.ndarray, offset: np.ndarray, weights: np.ndarray | None = None) -> float:
+    """Ritmo (s/m) do atleta no tipo `series_key` a partir dos colegas que o fizeram: média (pesada por `weights`) do
+    log-ritmo estrutural de cada colega no tipo (`peers_reps`: linhas = colegas, colunas = tipos, NaN = sem reps) mais a
+    diferença habitual atleta − colega (`offset`; NaN = sem tipos comuns, fica de fora). NaN sem nenhum colega."""
+    w = np.ones(len(offset)) if weights is None else np.asarray(weights, float)
+    v = peers_reps[:, series_key] + offset
+    ok = ~np.isnan(v) & (w > 0)
+    return float(np.exp(np.average(v[ok], weights=w[ok]))) if ok.any() else math.nan
+
+
+def similar_profile_prior(athlete_profile: np.ndarray, team_profiles: np.ndarray, key: int, same_group: np.ndarray,
+                          cfg: Config = Config()) -> tuple[float, float]:
+    """(mu, sigma) do log-ritmo estrutural do atleta no tipo `key`. `team_profiles` = os outros atletas (linhas),
+    `same_group` = colega do mesmo grupo de treino. Cada um com o tipo e ≥ 1 tipo comum dá o seu ritmo + a diferença
+    habitual (`peer_fill`) e pesa 1/σ², σ² = max(var das diferenças, τ²)·(1 + 1/c), c = tipos comuns: quem difere do
+    atleta por um desvio constante (perfil semelhante) pesa mais do que quem ora é mais rápido ora mais lento; não é a
+    média da equipa. sigma² = 1/Σ pesos. Com colegas do grupo que fizeram o tipo, só eles; senão a equipa, com + τ_g²
+    (outros grupos respondem diferente: intervalo largo). (NaN, inf) sem ninguém."""
+    off, var, c = _offsets(athlete_profile, team_profiles, key)
+    ok = (c > 0) & ~np.isnan(team_profiles[:, key])
+    if not ok.any():
+        return math.nan, math.inf
+    w = 1 / (np.maximum(var, cfg.tau ** 2) * (1 + 1 / np.maximum(c, 1)))
+    peers = ok & same_group
+    use = peers if peers.any() else ok
+    mu = math.log(peer_fill(key, team_profiles[use], off[use], w[use]))
+    return mu, math.sqrt(1 / w[use].sum() + (0.0 if peers.any() else cfg.tau_g ** 2))
+
+
+def p3_correction(m: pd.DataFrame, cfg: Config) -> tuple[np.ndarray, np.ndarray]:
+    """(correção log, variância log acrescentada) por rep. Tipo = (estilo, curso, distância); perfis = log-ritmo
+    estrutural médio (`_structural_pace`) das reps de treino plausíveis de dias anteriores, de todos os atletas
+    (horizonte dia: o próprio dia fica de fora, também o dos colegas). Incerteza do estrutural do acumulado num tipo com
+    n dias do atleta: σa² = σ0²·κ3/(n + κ3) (κ3 = 0: σ0² só com n = 0). Peso do prior w = σa²/(σa² + sigma²), correção
+    w·(log d + mu − estrutural) e variância w·sigma²; 0 sem prior."""
+    t = day_number(m)
+    t = t - t.min()
+    a, ath = pd.factorize(m["atleta"])
+    k, keys = pd.factorize(pd.MultiIndex.from_arrays([m["estilo"], m["curso"], m["dist"]]))
+    grp = pd.Series(m["grupo"].to_numpy()).groupby(a).first().to_numpy()
+    pl = m["plausible"].to_numpy(bool)
+    S, C = np.zeros((int(t.max()) + 1, len(ath), len(keys))), np.zeros((int(t.max()) + 1, len(ath), len(keys)))
+    np.add.at(S, (t[pl], a[pl], k[pl]), _structural_pace(m)[pl])
+    np.add.at(C, (t[pl], a[pl], k[pl]), 1)
+    N = np.cumsum(C > 0, 0) - (C > 0)  # dias do atleta com reps do tipo, estritamente anteriores
+    S, C = np.cumsum(S, 0) - S, np.cumsum(C, 0) - C
+    prof = np.where(C > 0, S / np.where(C > 0, C, 1), np.nan)
+    corr, var = np.zeros(len(m)), np.zeros(len(m))
+    logd, struct, idx = np.log(m["dist"].to_numpy(float)), m["structural"].to_numpy(float), np.arange(len(ath))
+    for (ai, ti, ki), r in pd.Series(np.arange(len(m))).groupby([a, t, k]).indices.items():
+        n = N[ti, ai, ki]
+        s0 = cfg.sigma0 ** 2 * (cfg.kappa3 / (n + cfg.kappa3) if cfg.kappa3 > 0 else float(n == 0))
+        if s0 == 0:
+            continue
+        others = idx != ai
+        mu, sigma = similar_profile_prior(prof[ti, ai], prof[ti][others], ki, grp[others] == grp[ai], cfg)
+        if math.isnan(mu):
+            continue
+        w = s0 / (s0 + sigma ** 2)
+        corr[r] = w * (logd[r] + mu - struct[r])
+        var[r] = w * sigma ** 2
+    return corr, var
+
+
 # ---------- modelo ----------
 
-def apply(m: pd.DataFrame, corr: np.ndarray, term: str) -> pd.DataFrame:
-    """Referência + peça: média, sd, lo e hi escalados por exp(corr) e o termo da peça somado (os termos somam o log)."""
+def apply(m: pd.DataFrame, corr: np.ndarray, term: str, var: np.ndarray | None = None) -> pd.DataFrame:
+    """Referência + peça: média, sd, lo e hi escalados por exp(corr) e o termo da peça somado (os termos somam o log).
+    `var` (log) alarga o intervalo: sd e as distâncias log de lo/hi à média × √(1 + var/(sd/média)²)."""
     out = m.copy()
     e = np.exp(corr)
     for c in SCALE:
         out[c] = m[c].to_numpy(float) * e
     out[term] = m[term].to_numpy(float) + corr
+    if var is not None:
+        wide = var > 0
+        f = np.sqrt(1 + var / np.where(wide, m["sd"].to_numpy(float) / m["mean"].to_numpy(float), 1) ** 2)
+        mean = out["mean"].to_numpy(float)
+        out["sd"] = out["sd"].to_numpy(float) * f
+        for c in ("lo", "hi"):
+            out[c] = np.where(wide, mean * (out[c].to_numpy(float) / mean) ** f, out[c].to_numpy(float))
     return out
 
 
@@ -246,6 +344,9 @@ def predict(m: pd.DataFrame, cfg: Config) -> pd.DataFrame:
         m = apply(m, p1_correction(m, cfg), "set")
     if cfg.p2:
         m = apply(m, p2_correction(m, cfg), "structural")
+    if cfg.p3:
+        corr, var = p3_correction(m, cfg)
+        m = apply(m, corr, "structural", var)
     return m
 
 
@@ -327,7 +428,7 @@ def inputs(df: pd.DataFrame, pred: pd.DataFrame, g6: pd.DataFrame) -> pd.DataFra
                       "timeS": df["timeS"].to_numpy(float), "plausible": df["plausible"].to_numpy(bool),
                       "set_id": df["id"].str.rsplit("-", n=1).str[0].to_numpy(), "k": g["rep"].to_numpy(float) - 1,
                       "rest": step * np.floor(g["descanso"].to_numpy(float) / step), "dist": df["distância"].to_numpy(float),
-                      "estilo": df["estilo"].to_numpy(), "curso": df["piscina"].to_numpy(),
+                      "estilo": df["estilo"].to_numpy(), "curso": df["piscina"].to_numpy(), "grupo": df["grupo"].to_numpy(),
                       **{c: v[c].to_numpy(float) for c in ("mean", "sd", "df", "lo", "hi")},
                       **{c: terms[c].to_numpy() for c in TERMS}}, index=df.index)
     if m[["mean", "k", *TERMS]].isna().any().any():
@@ -353,8 +454,9 @@ def _compact(f: pd.DataFrame) -> pd.DataFrame:
 def run_seed(job: tuple) -> dict:
     g6, config, seed, chain, names = job
     t0 = time.time()
-    g = pd.read_csv(g6 / f"{seed}_g6.csv", usecols=["atleta", "data", "rep", "distancia", "estilo", "zona", "descanso", "id"])
+    g = pd.read_csv(g6 / f"{seed}_g6.csv", usecols=["atleta", "data", "sessao", "turno", "serie", "rep", "distancia", "estilo", "zona", "descanso", "id"])
     df = pd.read_csv(g6 / config / f"{seed}_reps.csv")
+    g["grupo"] = _atleta(g).map(df.groupby("atleta")["grupo"].first())  # param 27 (AthleteInfo.group), só para o S3
     pred = pd.read_csv(g6 / config / f"{seed}_pred.csv", usecols=["rep", "preditor", "horizonte", "mean", "lo", "hi", "sd", "df", "factors"])
     m = inputs(df, pred, g)
     del pred
@@ -368,6 +470,7 @@ def run_seed(job: tuple) -> dict:
     t3 = time.time()
     f = v3_eval.frame(df, preds, pd.Series(v3_eval.cells(g).to_numpy(), index=g["id"]), seed)
     f["s2"] = f["id"].isin(set(g.loc[v3_eval.s2(g).to_numpy(), "id"]))
+    f["s3"] = f["id"].isin(set(g.loc[v3_eval.s3(g).to_numpy(), "id"]))
     f = _compact(f)
     return {"seed": seed, "frame": f, "leaks": len(leaks), "examples": leaks[:5], "reps": len(df),
             "seconds": {"read": round(t1 - t0, 1), "model": round(t2 - t1, 1), "causality": round(t3 - t2, 1), "frame": round(time.time() - t3, 1)}}
@@ -390,8 +493,8 @@ def _log(runs: Path, *args, **kw) -> None:
 
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(description="Pacotes 1–2 do v3 sobre a ponte do gerador 6.0 (pré-registo v3 §3).")
-    ap.add_argument("--pacote", type=int, required=True, choices=[1, 2])
+    ap = argparse.ArgumentParser(description="Pacotes 1–3 do v3 sobre a ponte do gerador 6.0 (pré-registo v3 §3).")
+    ap.add_argument("--pacote", type=int, required=True, choices=[1, 2, 3])
     ap.add_argument("--seeds", required=True, choices=["tune5", "dev5"])
     ap.add_argument("--g6", required=True)
     ap.add_argument("--config", default="max-dn")  # referência v1.0.1 (Adenda A1, runs.jsonl l.63)
@@ -428,13 +531,13 @@ if __name__ == "__main__":
         v1_leak = sum(x["violations"] for x in man["perSeed"])
         leak = v1_leak + sum(o["leaks"] for o in out)
         total = v3_eval.evaluate(f, "candidato", ref)
-        if a.pacote == 2:
-            sub = v3_eval.evaluate(f[f["s2"]], "candidato", ref)
+        if a.pacote in (2, 3):
+            sub = v3_eval.evaluate(f[f[f"s{a.pacote}"]], "candidato", ref)
             dec = v3_eval.decide_subset(sub, total, leak)
         else:
             sub, dec = None, v3_eval.decide(total, leak)
         p_before = [float(x) for x in a.p_antes.split(",") if x]
-        res = {"decisao": dec, "dm": holm8((sub or total)["dm"]["p"], p_before), "total": total, "S2": sub,
+        res = {"decisao": dec, "dm": holm8((sub or total)["dm"]["p"], p_before), "total": total, f"S{a.pacote}": sub,
                "fugas": {"v1": v1_leak, "v3": sum(o["leaks"] for o in out), "exemplos": [e for o in out for e in o["examples"]][:5]},
                "perSeed": out}
     except BaseException as e:
@@ -447,4 +550,4 @@ if __name__ == "__main__":
          dm=res["dm"], cells=(sub or total)["cells"], totalCells=total["cells"] if sub else None, fugas=res["fugas"], perSeed=out, **base)
     print(json.dumps({"ganho": dec["ganho"], "reasons": dec["reasons"], "dm": res["dm"], "fugas": res["fugas"]["v3"],
                       "cells": {c: {k: v[k] for k in ("n", "dmape", "lo", "hi", "dcrps_hi", "cob_test", "cob_ref", "cob_testV1", "cob_v1")}
-                                for c, v in (sub or total)["cells"].items()}}, ensure_ascii=False, indent=1, default=float))
+                                for c, v in (sub or total)["cells"].items()}}, ensure_ascii=True, indent=1, default=float))

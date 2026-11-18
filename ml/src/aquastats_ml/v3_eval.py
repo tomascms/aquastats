@@ -1,7 +1,7 @@
 """Avaliador comum do pré-registo v3 (docs/ml/pre-registo-v3.md §2, linhas 31–37): horizonte dia, 4 células R17,
 ΔMAPE/ΔCRPS com IC BCa por cluster atleta-na-semente (B = 2000, default_rng(0)), DM-HLN agregado com Bonferroni
 0,05/8 (R1), fallback como experiments.md §4.5 e guarda de cobertura R16. Subconjunto S2 e decisão em subconjunto
-(pacote 2): `s2`, `decide_subset`. S3/S5 e horizonte mês ficam para os pacotes 3/5/7.
+(pacotes 2 e 3): `s2`, `s3`, `decide_subset`. S5 e horizonte mês ficam para os pacotes 5/7.
 
 Seleção da referência v1.0.1 da ponte gerador 6 (Adenda A1): `select_reference`; corrida sobre as tabelas já
 exportadas, com registo em runs.jsonl: `python -m aquastats_ml.v3_eval --g6 ../.local/ml/g6` (de ml/)."""
@@ -121,6 +121,31 @@ def s2(reps: pd.DataFrame) -> pd.Series:
     Índice = o de `reps`. As reps do 1.º dia de um tipo são todas S2 (nenhuma é anterior à data)."""
     first = reps.groupby(["atleta", "estilo", "distancia"])["data"].transform("min")
     return reps["data"] == first
+
+
+S3_COLEGAS = 3  # pré-registo §3, linha 53
+
+
+def s3(reps: pd.DataFrame) -> pd.Series:
+    """Subconjunto S3 (pré-registo §3, pacote 3, linha 53): reps de uma série nova para o atleta — tipo de série = estilo
+    × distância × máximo do índice `rep` entre as reps com tempo da série (chave só de avaliação, nunca entra no modelo),
+    sem nenhuma série igual com tempo antes do início da sessão — com ≥ 3 colegas do mesmo grupo de treino (param 27,
+    coluna `grupo`) que fizeram esse tipo com tempo antes do início da sessão. `reps` = todas as reps com tempo do gerador
+    (treino e provas, como o S2 e as contagens da §2; colunas atleta, data, turno, sessao, serie, rep, estilo, distancia,
+    grupo). Início da sessão = (data, turno), manhã antes de tarde: as séries da mesma sessão e as dos colegas à mesma
+    hora não são anteriores. Não depende da ordem das linhas. Índice = o de `reps`."""
+    if reps["grupo"].isna().any() or not reps["turno"].isin(["manha", "tarde"]).all():
+        raise ValueError("S3 precisa do grupo de treino de cada atleta e do turno (manha/tarde) de cada rep")
+    day = (pd.to_datetime(reps["data"]).to_numpy("datetime64[D]") - np.datetime64("1970-01-01")).astype(int)
+    key, tipo = ["atleta", "sessao", "serie"], ["estilo", "distancia", "top"]
+    ser = (reps.assign(ts=2 * day + (reps["turno"] == "tarde").to_numpy())
+           .groupby(key, sort=False).agg(ts=("ts", "first"), grupo=("grupo", "first"), estilo=("estilo", "first"),
+                                         distancia=("distancia", "first"), top=("rep", "max")).reset_index())
+    nova = ser[ser["ts"] == ser.groupby(["atleta", *tipo])["ts"].transform("min")]
+    primeira = ser.groupby(["grupo", *tipo, "atleta"], as_index=False)["ts"].min().rename(columns={"atleta": "colega", "ts": "ts_c"})
+    j = nova.merge(primeira, on=["grupo", *tipo])
+    n = j[j["ts_c"] < j["ts"]].groupby(key).size()  # o próprio atleta não entra: numa série nova, a sua 1.ª sessão é esta
+    return pd.Series(pd.MultiIndex.from_frame(reps[key]).isin(n.index[n >= S3_COLEGAS]), index=reps.index)
 
 
 def decide_subset(sub: dict, total: dict, leak: int | None) -> dict:
