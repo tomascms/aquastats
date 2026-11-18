@@ -377,7 +377,7 @@ def _dev(a, runs: Path) -> None:
          sha256=sha, shaModuloDev=sha256(a.modulo), plantado=m_p, base=m_b,
          estados={"plantado": dict(sum((Counter(s["estados"]) for s in out_p), Counter())),
                   "base": dict(sum((Counter(s["estados"]) for s in out_b), Counter()))},
-         segundos=round(time.time() - t0), detalhe=str(det.relative_to(ROOT)).replace("\\", "/"))
+         segundos=round(time.time() - t0), detalhe=str(det.resolve().relative_to(ROOT)).replace("\\", "/"))
     print(json.dumps({"corrida": n, "plantado": m_p, "base": m_b}, ensure_ascii=False, indent=1, default=float))
 
 

@@ -179,9 +179,10 @@ class _Periodo:
         return m1 - m0, var, g, g1, g0, n1, n0
 
 
-def _linha(fam, atleta, var, nivel, c, t, df, atletas):
+def _linha(fam, atleta, var, nivel, c, t, df, atletas, e=None):
+    """`c` = contraste (tamanho); `e` = efeito testado (no âmbito atleta, o desvio do atleta à média dos colegas)."""
     return {"familia": fam, "atleta": atleta, "variavel": var, "nivel": nivel, "c": float(c), "t": float(t),
-            "df": float(df), "atletas": frozenset(atletas)}
+            "df": float(df), "atletas": frozenset(atletas), "e": float(c if e is None else e)}
 
 
 def _testes(P: _Periodo, atletas: pd.Index) -> list[dict]:
@@ -206,8 +207,14 @@ def _testes(P: _Periodo, atletas: pd.Index) -> list[dict]:
                 continue
             c, v, g, g1, g0, n1, n0 = P.contraste(rows, x)
             if var_ in DENTRO:
-                for i in np.flatnonzero((g1 >= MIN_SESS) & (g0 >= MIN_SESS) & (v > 0)):
-                    out.append(_linha("atleta", atletas[i], var_, nivel, c[i], c[i] / np.sqrt(v[i]), g[i] - 1, {atletas[i]}))
+                # Desvio à mediana dos atletas: um efeito de toda a equipa fica nas famílias equipa/sessão e não gera
+                # descobertas de atleta; a mediana não se desloca com um subconjunto (variância da mediana ≈ π/2 · v/n).
+                ok = np.flatnonzero((g1 >= MIN_SESS) & (g0 >= MIN_SESS) & (v > 0))
+                if len(ok) >= 2:
+                    e = c[ok] - np.median(c[ok])
+                    ve = v[ok] + np.pi / 2 * v[ok].mean() / len(ok)
+                    for i, ei, vi in zip(ok, e, ve):
+                        out.append(_linha("atleta", atletas[i], var_, nivel, c[i], ei / np.sqrt(vi), g[i] - 1, {atletas[i]}, ei))
             if var_ in EQUIPA:
                 ok = np.flatnonzero((n1 >= MIN_REPS) & (n0 >= MIN_REPS))
                 if len(ok) >= MIN_ATL:
@@ -291,7 +298,7 @@ CHAVE = ["familia", "atleta", "variavel", "nivel"]
 
 def _tabela(res, cat, mask, atletas) -> pd.DataFrame:
     t = pd.DataFrame(_testes(_Periodo(res[mask], cat[mask], atletas), atletas))
-    return t if len(t) else pd.DataFrame(columns=CHAVE + ["c", "t", "df", "atletas"])
+    return t if len(t) else pd.DataFrame(columns=CHAVE + ["c", "t", "df", "atletas", "e"])
 
 
 def explore(residuals: pd.DataFrame, catalog: pd.DataFrame, temporal_split: Corte) -> list[Finding]:
@@ -299,13 +306,20 @@ def explore(residuals: pd.DataFrame, catalog: pd.DataFrame, temporal_split: Cort
     atletas = pd.Index(pd.unique(residuals["atleta"]))
     h = _tabela(residuals, catalog, per == "h", atletas)
     h["p"] = 2 * stats.t.sf(np.abs(h["t"].to_numpy(float)), h["df"].to_numpy(float))
-    h["q"] = bh_por_familia(h["p"], h["familia"])
-    h = h[(h["q"] <= Q) & (h["c"].abs() >= EFEITO_MIN)]  # levadas à confirmação: estado "hipotese"
+    # Triagem (regra livre da A3 (v)): BH por família × variável, para que um efeito num subconjunto de atletas não
+    # se perca entre os milhares de testes de atleta das outras variáveis. A confirmação usa o BH por família.
+    h["q"] = bh_por_familia(h["p"], h["familia"].astype(str) + "|" + h["variavel"].fillna("").astype(str))
+    h = h[(h["q"] <= Q) & (h["e"].abs() >= EFEITO_MIN)]
+    # Por unidade e variável leva-se só o nível com maior |t|: os outros níveis de "nível − resto" são sobretudo o
+    # complemento do mesmo padrão. Estas são as hipóteses levadas à confirmação (estado "hipotese").
+    if len(h):
+        top = h["t"].abs().groupby([h["familia"], h["atleta"].astype(str), h["variavel"].astype(str)], dropna=False).idxmax()
+        h = h.loc[top.to_numpy()]
     c = _tabela(residuals, catalog, per == "c", atletas)
     key = lambda t: ["|".join(map(str, r)) for r in t[CHAVE].itertuples(index=False)]  # noqa: E731
     m = h.assign(k=key(h)).merge(c.assign(k=key(c))[["k", "c", "t", "df", "atletas"]], on="k", how="left",
                                   suffixes=("_h", "_c"))
-    sinal = np.sign(m["c_h"].to_numpy(float))
+    sinal = np.sign(m["e"].to_numpy(float))
     testada = m["t_c"].notna().to_numpy()
     p = np.where(testada, stats.t.sf(sinal * m["t_c"].fillna(0).to_numpy(float), m["df_c"].fillna(1).to_numpy(float)), np.nan)
     q = np.full(len(m), np.nan)

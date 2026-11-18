@@ -87,8 +87,10 @@ def test_bh_e_por_familia_de_ambito():
 
 @pytest.mark.parametrize(("valor", "descobre"), [(0.25, False), (0.35, True)])
 def test_descoberta_exige_efeito_de_pelo_menos_0_3_por_cento(valor, descobre):
-    res, cat = _equipa(efeito=(range(30), valor), sd_sessao=0.1, sd_rep=0.1)
-    assert bool(_gym(ex.explore(res, cat, _corte(res)))) is descobre
+    res, cat = _equipa(efeito=(range(30), valor), sd_sessao=0.1, sd_rep=0.1)  # toda a equipa: âmbito equipa
+    fs = ex.descobertas(ex.explore(res, cat, _corte(res)))
+    assert any(f.ambito == "equipa" and f.variavel == "ginasio_antes" for f in fs) is descobre
+    assert not _gym(fs)  # efeito comum a todos: nenhum atleta se desvia dos colegas
 
 
 # ---------- estados ----------
