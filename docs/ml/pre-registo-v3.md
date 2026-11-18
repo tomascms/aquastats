@@ -192,3 +192,83 @@ Escrita e commitada **antes** de qualquer cálculo com a entrada do site: nem pa
   - Acima da tolerância, pára e não se alarga a tolerância.
 - **(iv) Confirmação (R22).** Avalia este v3.0: superioridade no total contra o v1.0.1 `max-dn` (o pacote 1 é de total, l.83). Os critérios (a)–(d), (g) e a guarda ficam inalterados.
 - **Relato (só informativo, não decide nada).** Na mesma corrida de tune5 (5001–5005): ΔMAPE dia e cobertura a 80 % por célula do v3.0, contra o v1.0.1 `max-dn` e contra o pacote 1 com o alvo exato (l.65). Fica registado com `kind: "relato"`.
+
+## Adenda A3 (explorador: plantação selada, vocabulário, correspondência e bins, antes de qualquer código do explorador) — 2026-11-18
+
+Escrita e commitada **antes** de qualquer código, dado ou corrida do explorador. São as decisões do controlador sobre as perguntas Q1–Q6 da Task 14 (`.superpowers/sdd/2026-11-18-ml-v3-explorador/task-14-rulings.md`). Não muda nenhum mínimo da secção 6: R11, R12, R18, R19 e R26 mantêm-se. Esta adenda concretiza-os e regista um desvio.
+
+- **(i) Desvio à l.90 (plantação).** A l.90 diz "plantados pelo gerador (`efeitos` ≠ None)", mas a lista selada é livre: sinal, tamanho, atletas afetados e forma funcional, escrita antes do gerador. A API `efeitos={coluna: amp}` do `gerador6.generate` não exprime essa lista: o sinal sai U[-1, 1] por atleta, não há subconjuntos de atletas, e não há colunas para o dia da semana nem para interações. Por isso a plantação é feita por um módulo do **plantador**, um agente isolado que nunca vê o código do explorador. O módulo atua sobre a saída de `gerador6.generate(semente, 100, efeitos=None, dias=334)`. O script `ml/scripts/avaliar_explorador_selado.py` substitui `gerador6.generate` em processo: chama o original e aplica `plantar`. `gerador6.py`, `export6.py` e `ml-v1-gerador6.ts` ficam intactos. Tudo o resto da l.90 mantém-se: passo isolado, só métricas agregadas, uma vez, sem segunda tentativa.
+- **(ii) Interface do módulo.** O caminho é fixo: `C:\Users\tcmso\Documents\aquastats-selado\plantar_selado.py`, fora do repositório e nunca commitado. O construtor nunca o abre. O script carrega-o por caminho (`importlib.util.spec_from_file_location`).
+  - `carregar(caminho_json: str) -> verdade`: objeto opaco.
+  - `plantar(df, verdade, semente: int) -> df`: `df` é a saída de `gerador6.generate` (colunas `gerador6.COLUNAS`; `data` como `datetime.date`; `atleta` inteiro 0–99; `turno` manha/tarde; `curso` PC/PL; `attrs["verdade"]` = a verdade do gerador, um dict de listas por atleta com `tipo` e `grupo`, entre outros). Devolve o mesmo df: mesmas linhas, mesma ordem, mesmas colunas e `attrs` intactos. Só muda `tempo`, multiplicativamente, `tempo *= 1 + Σ efeito%/100`. É determinístico dada a semente. Pode tocar qualquer linha, incluindo as provas.
+  - `verdade_selada(df, verdade, semente: int) -> list[dict]`: aqui `df` são **só as reps que o explorador analisa no período de confirmação** da semente, ou seja, as linhas de treino do df plantado com data ≥ início da confirmação (iv) que estão nas reps plausíveis da ponte. Tem as mesmas colunas e `attrs["verdade"]`. Devolve um dict por efeito selado:
+    - `id`: estável entre sementes;
+    - `tipo`: texto, só para a sensibilidade por tipo;
+    - `variavel`: do vocabulário (iii);
+    - `ambito`: atleta, equipa ou sessao;
+    - `sinal`: +1/−1, só informativo;
+    - `atletas`: set de `atleta` inteiros dessa semente;
+    - `tamanho`: {atleta: efeito médio em % do tempo de rep sobre as reps afetadas do atleta nesse `df`}.
+  - `nao_plantaveis(verdade) -> int`: número de efeitos com `variavel == "fora_do_catalogo"`.
+- **(iii) Vocabulário fixo, partilhado entre o plantador e o explorador.** A coluna do gerador indicada é a que o plantador pode usar. Cada entrada traz o campo do site de onde o explorador tira a variável.
+  - `descanso`: descanso entre reps. No gerador, coluna `descanso`. No explorador, o descanso planeado do site, max(0, `sendOffSeconds` − ritmo causal) (Adenda A2, `v3_model.site_rest`).
+  - `posicao`: `rep` (`TimeLog.repNumber`).
+  - `dia_semana`: dia da semana de `data` (`Workout.date`).
+  - `turno`: `turno` (`Workout.shift`).
+  - `treino_anterior`: o atleta teve outra sessão de treino no mesmo dia num turno anterior (manhã antes de tarde) (`Workout` do atleta na mesma data).
+  - `ginasio_antes` / `ginasio_depois`: as colunas do mesmo nome. No site, `WellnessEntry.gym` do dia, com antes/depois como registado pelo atleta.
+  - `dias_desde_prova`: dias desde a última data com provas da equipa, estritamente anterior (`RaceResult.date`). No gerador, as linhas `serie_prova`.
+  - `fase`: fase do plano da equipa (`SeasonPlan.macros`). No gerador6 deriva-se das provas A (`gerador6.A_DATAS`): taper = 0–14 d antes de uma prova A; pre = 15–35 d antes; senão geral de setembro a novembro e especifica nos outros meses.
+  - `curso`: `curso` (`Workout.course`).
+  - `material`: `SetSegment.gear`. No gerador6 é sempre [].
+  - `grupo`: `attrs["verdade"]["grupo"]` (`AthleteInfo.group`).
+  - `erros_colegas`: resíduo médio dos outros atletas na mesma sessão da equipa (data × turno), com ≥ 3 colegas.
+  - Uma interação escreve-se `"a×b"`, com os nomes por ordem alfabética. Uma variável fora do vocabulário escreve-se `"fora_do_catalogo"`.
+  - O catálogo analisa resíduos depois do facto (não é um preditor). Por isso usa valores realizados do próprio dia, incluindo os erros dos colegas. Não há campo de motivo de pausa.
+- **(iv) Corte temporal (R18), concretizado por semente.** O primeiro dia é a data mínima das reps da semente e D é o número de dias de calendário até à data máxima. Seja n_h = ⌊0,59 · D⌋.
+  - Hipótese: dias 0 … n_h − 1. Lacuna: n_h … n_h + 27 (28 dias, sem dados usados). Confirmação: dias ≥ n_h + 28.
+  - No gerador6 (D = 334, 2025-09-01 a 2026-07-31) fica: hipótese 2025-09-01 a 2026-03-16; lacuna 2026-03-17 a 2026-04-13; confirmação 2026-04-14 a 2026-07-31.
+- **(v) Explorador (elementos fixos).**
+  - Resíduo por rep = 100 · (tempo / μ − 1) em % do tempo. μ é a média do v3.0 no horizonte dia (Adenda A2, entrada do site), sobre as reps plausíveis da ponte (só treino; as provas não são TimeLogs).
+  - Cada semente é uma equipa e explora-se à parte.
+  - Uma hipótese é (âmbito, unidade, variável, nível) com o contraste do resíduo nível − resto. As variáveis binárias testam um só nível: tarde, sim, sim, PC.
+  - As famílias do BH são três:
+    - **atleta**: por atleta, as variáveis que variam dentro do atleta (todas as testadas menos `grupo`), mais o viés do atleta sem variável;
+    - **equipa**: por semente, as variáveis que variam entre atletas dentro de uma sessão (`descanso`, `posicao`, `treino_anterior`, `ginasio_antes`, `erros_colegas`, `grupo`) e as interações `a×b` entre variáveis que variam dentro do atleta, com uma unidade por atleta;
+    - **sessao**: por semente, as variáveis da sessão da equipa (`dia_semana`, `turno`, `dias_desde_prova`, `fase`, `curso`), com uma unidade por sessão da equipa.
+  - As hipóteses saem do período de hipótese com estado **hipotese**. Na confirmação, cada uma tem um teste unilateral no sinal da hipótese. O BH a q = 0,10 aplica-se por família, sobre todas as hipóteses levadas à confirmação.
+  - **Descoberta** = q ≤ 0,10 e |tamanho_est| ≥ 0,3 % com o mesmo sinal (R12). Senão fica **hipotese**. O viés de atleta confirmado com os mesmos critérios fica **sem_explicacao**.
+  - Numa semente, as descobertas de âmbito atleta com a mesma (variável, nível, sinal) formam **uma** descoberta: os atletas são a união e o tamanho_est é a média dos contrastes por atleta. No FDR, uma descoberta conta uma vez.
+  - Fica livre para o desenvolvimento em 5001–5005 (≤ 10 corridas registadas): estatísticas de teste, contagens mínimas e a regra que leva hipóteses à confirmação. Fica congelado pelo commit antes da avaliação selada, e o registo leva os SHA-256.
+- **(vi) Bins (Q3)**, fixos agora, sem olhar para dados selados. Intervalos [a; b):
+  - `descanso`, em s: [0; 7,5), [7,5; 12,5), [12,5; 17,5), [17,5; 25), [25; 45), ≥ 45. Sem ciclo ou ritmo → fora do teste.
+  - `posicao`: 1, 2, 3, 4–5, ≥ 6.
+  - `dias_desde_prova`: 1–3, 4–7, 8–14, 15–28, ≥ 29. Sem prova anterior → fora.
+  - `erros_colegas`, em %: < −0,5; [−0,5; 0,5]; > 0,5.
+  - `dia_semana`: 7 níveis. `fase`: 4 níveis. `grupo`: 4 níveis.
+- **(vii) Tamanho (Q3) e correspondência (R19, Q2), por semente.**
+  - tamanho_est = média, sobre os atletas da descoberta, do contraste do resíduo do atleta no período de confirmação (nível − resto). Nas interações é a diferença de diferenças. Em `grupo`, a média dos atletas do grupo − a dos outros.
+  - Uma descoberta D corresponde ao efeito selado e da mesma semente se:
+    - `variavel` for igual;
+    - E_s = {a ∈ `atletas` : `tamanho[a]` ≠ 0, com o sinal de D} for não vazio, com Jaccard(atletas de D, E_s) ≥ 0,5;
+    - v = média de `tamanho` sobre D ∩ E_s for não vazia;
+    - sinal(tamanho_est) = sinal de D e |tamanho_est − v| ≤ 0,5 · |v|.
+- **(viii) Conhecida (Q4, R26).** A verdade do gerador são termos por rep em % do tempo da rep. Calculam-se por regeneração contrafactual com as funções do `gerador6` sem as editar: 100 · ((tempo − viés)/(tempo_cf − viés) − 1), com o mesmo RNG.
+  - e9: `desgaste_amp` = 0. e11: `ginasio_ef` = 0. e13: `fora_turno_ef` = 0. e26: `wprime` = ∞. e27: tabela da série nova = 0.
+  - e25 = −3 nas reps em PC (base × 0,97, `gerador6.py:191`), senão 0.
+  - Mapa: treino_anterior ← e9; ginasio_antes ← e11; turno ← e13; descanso e posicao ← e26; grupo ← e27; curso e fase ← e25. `material`, `dia_semana`, `dias_desde_prova` e `erros_colegas` não têm verdade do gerador. Numa interação usa-se a soma dos termos das duas variáveis.
+  - A verdade por atleta é o contraste de tamanho_est sobre esses termos, nas mesmas reps e bins. "Parâmetro ≠ 0" quer dizer |contraste| > 1e-9. Aplica-se depois a regra (vii) com esses atletas.
+  - Classes por prioridade: verdadeira (corresponde a um efeito selado) > conhecida > falsa.
+- **(ix) Medidas (Q5, Q6).**
+  - Sensibilidade global: um efeito (`id`) conta como acerto se houver ≥ 1 descoberta correspondente em pelo menos uma semente. O denominador são todos os efeitos selados, incluindo os não plantáveis (texto literal). À parte, e só informativas: `nao_plantaveis`, a sensibilidade sem eles e a fração de pares (efeito × semente) com acerto.
+  - Por tipo: todos os `tipo` com ≥ 2 efeitos têm ≥ 1 acerto. Responde-se sim/não e dá-se o número desses tipos.
+  - FDR = falsas / (falsas + verdadeiras), somadas nas 15 sementes.
+  - Falsas em nulos: os pares são atleta com `tipo == "nulo"` × variável testada. Variável testada = do conjunto (x) com ≥ 2 níveis no período de confirmação da semente. Um par é falso se uma descoberta falsa com essa variável (ou uma interação que a contenha) incluir o atleta. A taxa é pares falsos / pares, com n ≥ 1000 e o mínimo ≤ 5 %.
+  - O script só escreve estes agregados e as contagens verdadeiras/falsas/conhecidas (em runs.jsonl, `kind: "explorador-selado"`). Não escreve nomes, tamanhos, atletas nem resultados por efeito.
+- **(x) Conjunto testado e limites conhecidos.**
+  - Testam-se: descanso, posicao, dia_semana, turno, treino_anterior, ginasio_antes, dias_desde_prova, fase, curso, grupo, erros_colegas e as interações (só âmbito equipa, sem `grupo`).
+  - Ficam fora: `material` (sempre [] no gerador6) e `ginasio_depois` (sem efeito no gerador6), por decisão do controlador (Q4). Um efeito selado nestas variáveis, em `fora_do_catalogo` ou numa interação com `grupo` conta como não encontrado.
+  - No gerador6 a confirmação é toda em PL (PC só de outubro a fevereiro). Efeitos em `curso` não se podem confirmar e contam como não encontrados. O mesmo vale para o nível geral de `fase`.
+- **(xi) Regra do SHA.** Antes de qualquer registo ou geração, o script confere o SHA-256 do JSON selado contra `docs/ml/sealed-efeitos.sha256` e o SHA-256 do módulo contra o valor dado pelo controlador (`--sha-modulo`). Se algum não bater, sai com código 1 sem correr nem registar.
+  - Depois aplica a guarda "uma vez" (`check_dev_once("explorador-selado", 5101–5115)`). Escreve a linha `inicio` com os SHA-256 do código commitado e no fim `feito` ou `aborted`. Se abortar, regista só o tipo do erro.
+  - Os dados vão para `.local/ml/g6-selado/` (git-ignorado), nunca para `.local/ml/g6/`.
