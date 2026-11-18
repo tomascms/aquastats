@@ -49,6 +49,7 @@ class Config:
     lam: float = 100.0  # encolhimento de β para o da equipa, em unidades de Σ x̃²
     lam2: float = 1.0  # encolhimento do declive do perfil para o da equipa, em unidades de Σ (log d − média)²
     w2: float = 1.0  # peso do termo estrutural interpolado (1 = substitui o do acumulado)
+    kappa: float = 0.0  # dias de evidência no estilo × curso que dão meio peso: w = w2·n/(n + κ); 0 = sempre w2
 
 
 @dataclass(frozen=True)
@@ -64,6 +65,7 @@ class AthleteParams:
     sxx: float = 0.0
     sxz: float = 0.0
     pace: dict = field(default_factory=dict)  # pacote 2: {(estilo, curso): {distância: ritmo estrutural s/m}}
+    days: dict = field(default_factory=dict)  # pacote 2: {(estilo, curso): Σ por distância dos dias com reps}
     slope: float = math.nan  # pacote 2: d log-ritmo / d log-distância; NaN = declive do último segmento
 
 
@@ -168,7 +170,7 @@ def _shrink(sxx, sxy, pool, lam2):
 
 
 def p2_correction(m: pd.DataFrame, cfg: Config) -> np.ndarray:
-    """Correção log por rep: w2·(log d + log ritmo interpolado − estrutural do acumulado) nas reps de tipo (estilo,
+    """Correção log por rep: w·(log d + log ritmo interpolado − estrutural do acumulado), w = `_weight`, nas reps de tipo (estilo,
     distância, curso) sem nenhuma rep de treino plausível do atleta em dias anteriores e com ≥ 1 distância conhecida
     no mesmo estilo e curso; 0 nas outras."""
     day = day_number(m)
@@ -181,6 +183,8 @@ def p2_correction(m: pd.DataFrame, cfg: Config) -> np.ndarray:
     S, C = np.zeros((len(groups), len(dists), T)), np.zeros((len(groups), len(dists), T))
     np.add.at(S, (g[ok], j[ok], t[ok]), _structural_pace(m)[ok])
     np.add.at(C, (g[ok], j[ok], t[ok]), 1)
+    seen = C > 0
+    N = np.cumsum(seen, 2) - seen  # dias com reps (atleta, estilo, curso, distância) estritamente anteriores
     S, C = np.cumsum(S, 2) - S, np.cumsum(C, 2) - C  # dias estritamente anteriores
     known = C > 0
     u = np.where(known, S / np.where(known, C, 1), 0.0)
@@ -198,8 +202,13 @@ def p2_correction(m: pd.DataFrame, cfg: Config) -> np.ndarray:
     for r in rows:
         kn = known[g[r], :, t[r]]
         pace = interpolate_monotone(dict(zip(dists[kn], np.exp(u[g[r], kn, t[r]]))), dist[r], slope[a[g[r]], t[r]])
-        out[r] = cfg.w2 * (math.log(dist[r] * pace) - struct[r])
+        out[r] = _weight(cfg, N[g[r], kn, t[r]].sum()) * (math.log(dist[r] * pace) - struct[r])
     return out
+
+
+def _weight(cfg: Config, n_days) -> float:
+    """Peso do perfil do atleta face ao estrutural do acumulado: w2·n/(n + κ), n = dias de evidência no estilo × curso."""
+    return cfg.w2 * (n_days / (n_days + cfg.kappa) if cfg.kappa > 0 else 1.0)
 
 
 # ---------- modelo ----------
@@ -256,8 +265,10 @@ def fit_athlete(reps: pd.DataFrame, cfg: Config = Config(), prior: Prior = Prior
     ok = reps["plausible"].to_numpy(bool)
     u = pd.Series(_structural_pace(reps)[ok]).groupby([reps["estilo"].to_numpy()[ok], reps["curso"].to_numpy()[ok], reps["dist"].to_numpy(float)[ok]]).mean()
     sxx = sxy = 0.0
+    days = reps[ok].groupby(["estilo", "curso", "dist"])["data"].nunique().groupby(level=[0, 1]).sum()
     for (e, c), s in u.groupby(level=[0, 1]):
         p.pace[(e, c)] = {float(d): float(np.exp(v)) for (_, _, d), v in s.items()}
+        p.days[(e, c)] = int(days[(e, c)])
         xx, xy = _slope_sums(np.log(s.index.get_level_values(2).to_numpy(float)), s.to_numpy(), np.ones(len(s), bool))
         sxx, sxy = sxx + float(xx), sxy + float(xy)
     p.slope = float(_shrink(np.array(sxx), np.array(sxy), np.array(prior.slope), cfg.lam2))
@@ -273,7 +284,8 @@ def predict_rep(params: AthleteParams, rep: dict, cfg: Config = Config()) -> tup
         corr += params.beta * (D - rep["D_mean"]) - (rep["set"] - rep["set_mean"])
     known = params.pace.get((rep["estilo"], rep["curso"]), {})
     if cfg.p2 and known and float(rep["dist"]) not in known:
-        corr += cfg.w2 * (math.log(rep["dist"] * interpolate_monotone(known, rep["dist"], params.slope)) - rep["structural"])
+        w = _weight(cfg, params.days[(rep["estilo"], rep["curso"])])
+        corr += w * (math.log(rep["dist"] * interpolate_monotone(known, rep["dist"], params.slope)) - rep["structural"])
     e = math.exp(corr)
     return rep["mean"] * e, rep["lo"] * e, rep["hi"] * e
 

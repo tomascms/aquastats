@@ -117,6 +117,14 @@ def test_p2_never_swum_interpolates_same_style_and_course_only():
     assert math.isclose(corr[7], math.log(400 * 0.75 * 2 ** slope) - math.log(400 * 0.7), rel_tol=1e-6)
 
 
+def test_p2_weight_by_days_of_evidence():
+    """κ: com n dias de evidência no estilo × curso, a correção é n/(n + κ) da de κ = 0."""
+    m = rows([{"day": 1, "dist": 50, "struct": math.log(50 * 0.6)}, {"day": 2, "dist": 50, "struct": math.log(50 * 0.6)},
+              {"day": 2, "dist": 200, "struct": math.log(200 * 0.75)}, {"day": 3, "dist": 100}])
+    full, half = p2_correction(m, P2)[3], p2_correction(m, Config(p2=True, kappa=3.0))[3]
+    assert full != 0 and math.isclose(half, full * 3 / (3 + 3))  # n = 2 dias em 50 + 1 em 200
+
+
 def test_course_25_50_separate():
     """Só PL conhecido: a rep em PC é de tipo nunca nadado no curso e sem vizinhos no curso → sem correção (nunca se
     converte PL → PC)."""
@@ -153,9 +161,9 @@ def test_fit_athlete_predict_rep_match_vectorized():
             + [{"day": 2, "dist": 200, "struct": math.log(200 * 0.78), "set": 7}])
     today = fatigue_set("a", 3, 0.0, dist=100)  # 100 nunca nadado: entre 50 e 200
     m = rows(hist + today)
-    cfg = Config(p1=True, p2=True, lam=5.0, lam2=2.0)
+    cfg = Config(p1=True, p2=True, lam=5.0, lam2=2.0, kappa=1.5)
     acum = predict(m, Config(p1=True, lam=5.0))
-    vec = predict(acum, Config(p2=True, lam2=2.0))
+    vec = predict(acum, Config(p2=True, lam2=2.0, kappa=1.5))
     assert (vec["structural"] != acum["structural"]).iloc[len(hist):].all() and (acum["set"] != m["set"]).iloc[len(hist):].all()
     h = acum.iloc[: len(hist)]  # o pacote 2 lê-se sobre o acumulado (v1 + pacote 1); o β não muda com isso
     own = fit_athlete(h, cfg)
