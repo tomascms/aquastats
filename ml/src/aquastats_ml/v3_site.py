@@ -81,9 +81,11 @@ def paridade(g6: Path, ts: Path) -> dict:
     if t["mean"].isna().any():
         raise SystemExit(f"{int(t['mean'].isna().sum())} reps sem previsão do TS")
     d = {c: float(np.nanmax(np.abs(out[c].to_numpy(float) - t[c].to_numpy(float)))) for c in ("mean", "lo", "hi")}
+    # Um NaN só de um dos lados escaparia ao nanmax: conta-se à parte e chumba a paridade.
+    nan = sum(int((out[c].isna().to_numpy() != t[c].isna().to_numpy()).sum()) for c in ("mean", "lo", "hi"))
     moved = int((out["mean"].to_numpy() != m["mean"].to_numpy()).sum())
     return {"n": len(out), "corrigidas": moved, "semDescanso": int(m["rest"].isna().sum()), "maxAbsS": d,
-            "ok": all(v <= TOL for v in d.values())}
+            "nanSoDeUmLado": nan, "ok": nan == 0 and all(v <= TOL for v in d.values())}
 
 
 def relato(g6: Path, workers: int) -> dict:
