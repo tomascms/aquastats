@@ -1,7 +1,7 @@
 """Avaliador comum do pré-registo v3 (docs/ml/pre-registo-v3.md §2, linhas 31–37): horizonte dia, 4 células R17,
 ΔMAPE/ΔCRPS com IC BCa por cluster atleta-na-semente (B = 2000, default_rng(0)), DM-HLN agregado com Bonferroni
-0,05/8 (R1), fallback como experiments.md §4.5 e guarda de cobertura R16. Subconjuntos S2/S3/S5 e horizonte mês
-ficam para os pacotes 2/3/5/7 (não implementados aqui).
+0,05/8 (R1), fallback como experiments.md §4.5 e guarda de cobertura R16. Subconjunto S2 e decisão em subconjunto
+(pacote 2): `s2`, `decide_subset`. S3/S5 e horizonte mês ficam para os pacotes 3/5/7.
 
 Seleção da referência v1.0.1 da ponte gerador 6 (Adenda A1): `select_reference`; corrida sobre as tabelas já
 exportadas, com registo em runs.jsonl: `python -m aquastats_ml.v3_eval --g6 ../.local/ml/g6` (de ml/)."""
@@ -109,6 +109,33 @@ def decide(ev: dict, leak: int | None) -> dict:
     crit["guarda"] = guard(ev["cells"])
     fails = [v["reason"] for v in crit.values() if not v["ok"]]
     return {"ganho": not fails, "criteria": crit, "reasons": fails}
+
+
+S_MIN = 200  # R5: n mínimo de reps do subconjunto (S2/S3) por célula
+
+
+def s2(reps: pd.DataFrame) -> pd.Series:
+    """Subconjunto S2 (pré-registo §3, pacote 2): rep cujo tipo (estilo × distância da rep) o atleta não tem em nenhuma
+    rep com tempo estritamente anterior à data da previsão. `reps` = todas as reps com tempo do gerador (treino e
+    provas, colunas `atleta`, `data`, `estilo`, `distancia`), como nas contagens da §2; o curso não entra no tipo.
+    Índice = o de `reps`. As reps do 1.º dia de um tipo são todas S2 (nenhuma é anterior à data)."""
+    first = reps.groupby(["atleta", "estilo", "distancia"])["data"].transform("min")
+    return reps["data"] == first
+
+
+def decide_subset(sub: dict, total: dict, leak: int | None) -> dict:
+    """Pacotes 2/3 (pré-registo §3, R4/R5): "ganho" + guarda **no subconjunto**, com células de n < 200 não avaliáveis
+    (contam como não cumpridas no ≥ 3/4 sobre as 4), e NI no total (IC sup. de ΔMAPE < +0,05 pp em ≥ 3/4 células)."""
+    sub = {**sub, "cells": {c: v for c, v in sub["cells"].items() if v["n"] >= S_MIN}}
+    dec = decide(sub, leak)
+    ni = [c for c in CELLS if c in total["cells"] and total["cells"][c]["hi"] < GAIN]
+    dec["criteria"]["avaliaveis"] = {"ok": len(sub["cells"]) >= MIN_CELLS, "cells": list(sub["cells"]),
+                                     "reason": f"células avaliáveis (n ≥ {S_MIN}) {len(sub['cells'])}/4; exige ≥ {MIN_CELLS}"}
+    dec["criteria"]["ni"] = {"ok": len(ni) >= MIN_CELLS, "cells": ni,
+                             "reason": f"NI no total: IC sup. de ΔMAPE < +{GAIN} pp em {len(ni)}/4 células ({', '.join(ni) or '—'}); exige ≥ {MIN_CELLS}"}
+    dec["reasons"] = [v["reason"] for v in dec["criteria"].values() if not v["ok"]]
+    dec["ganho"] = not dec["reasons"]
+    return dec
 
 
 REF_CONFIGS = ("zona-dn", "zona", "max-dn", "max")  # Adenda A1 (export6.CONFIGS); empate → zona-dn
