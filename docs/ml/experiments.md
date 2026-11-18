@@ -712,3 +712,5 @@ v2 não entra no produto; v1.0.1 continua em produção.
 - **(d) Edições no lugar depois da confirmação.** O commit `9394dcb` alterou no lugar as linhas 291 (dentro de §4.3),
   656 (a nota antes da exportação) e 673 (a confirmação), contra a regra deste documento de só emendar em
   subsecção. O texto novo é mais exato; o original fica no git (`git show 9394dcb -- docs/ml/experiments.md`).
+
+- **ML v3 (2026-11-18):** pré-registo dos pacotes, mínimos de recuperação de parâmetros e do explorador em `docs/ml/pre-registo-v3.md` (escrito antes de qualquer corrida do modelo).
