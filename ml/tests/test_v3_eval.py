@@ -3,9 +3,10 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from aquastats_ml import h1, v3_eval
-from aquastats_ml.v3_eval import CELLS, V1, decide, evaluate
+from aquastats_ml.v3_eval import CELLS, V1, decide, evaluate, reference_metrics, select_reference
 
 
 def hist(atleta: str, por_dia: dict[int, int]) -> pd.DataFrame:
@@ -88,3 +89,23 @@ def test_coverage_3pp_lower_in_two_cells_fails_guard():
     assert g["acumulado"] == ["esparso", "tipico"]  # −3,0 pp < −2,0 pp vs acumulado
     assert g["v1"] == list(CELLS)  # −3,0 pp vs v1.0.1 ainda cumpre (fronteira inclusiva)
     assert r["criteria"]["ab"]["ok"] and r["criteria"]["c"]["ok"]  # só a guarda falha
+
+
+def test_select_reference_rule_and_tie():
+    """Adenda A1: menor MAPE do v1 no dia; `zona-dn` a menos de 0,01 pp da melhor fica (empate)."""
+    m = {"zona-dn": 4.93, "zona": 4.95, "max-dn": 4.74, "max": 4.78}
+    assert select_reference(m) == "max-dn"
+    assert select_reference({**m, "zona-dn": 4.749}) == "zona-dn"  # 0,009 pp: empate
+    assert select_reference({**m, "zona-dn": 4.751}) == "max-dn"  # 0,011 pp: sem empate
+    assert select_reference({**m, "zona": 4.70, "zona-dn": 4.709}) == "zona-dn"  # empate também contra outra melhor
+    assert select_reference({**m, "zona-dn": 4.70}) == "zona-dn"
+    with pytest.raises(ValueError):
+        select_reference({k: v for k, v in m.items() if k != "max"})
+
+
+def test_reference_metrics_counts_fallback_error_and_uncovered():
+    f = pd.DataFrame({"timeS": [100.0] * 4, "mean": [101.0, 98.0, 110.0, np.nan], "lo": [95.0, 99.0, np.nan, np.nan],
+                      "hi": [105.0, 101.0, np.nan, np.nan], "link": [0, 0, 1, -1]})
+    r = reference_metrics(f)
+    assert r["MAPE"] == pytest.approx((1 + 2 + 10) / 3)  # fallback com o seu erro; vazio fora
+    assert (r["n"], r["fallback"], r["vazio"], r["cob80"]) == (4, 1, 1, 0.5)  # fallback e vazio = não cobertos

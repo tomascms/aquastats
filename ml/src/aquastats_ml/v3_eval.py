@@ -1,13 +1,24 @@
 """Avaliador comum do pré-registo v3 (docs/ml/pre-registo-v3.md §2, linhas 31–37): horizonte dia, 4 células R17,
 ΔMAPE/ΔCRPS com IC BCa por cluster atleta-na-semente (B = 2000, default_rng(0)), DM-HLN agregado com Bonferroni
 0,05/8 (R1), fallback como experiments.md §4.5 e guarda de cobertura R16. Subconjuntos S2/S3/S5 e horizonte mês
-ficam para os pacotes 2/3/5/7 (não implementados aqui)."""
+ficam para os pacotes 2/3/5/7 (não implementados aqui).
+
+Seleção da referência v1.0.1 da ponte gerador 6 (Adenda A1): `select_reference`; corrida sobre as tabelas já
+exportadas, com registo em runs.jsonl: `python -m aquastats_ml.v3_eval --g6 ../.local/ml/g6` (de ml/)."""
+import argparse
+import hashlib
+import json
+import subprocess
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 
-from . import h1
+from . import h1, runlog
 from .fallback import with_fallback
 from .metrics import coverage
+from .seeds import SEED_SETS
 from .stats import cluster_bootstrap_bca, dm_hln, week_index
 
 CELLS = h1.CELLS  # arranque, esparso, tipico, denso
@@ -98,3 +109,80 @@ def decide(ev: dict, leak: int | None) -> dict:
     crit["guarda"] = guard(ev["cells"])
     fails = [v["reason"] for v in crit.values() if not v["ok"]]
     return {"ganho": not fails, "criteria": crit, "reasons": fails}
+
+
+REF_CONFIGS = ("zona-dn", "zona", "max-dn", "max")  # Adenda A1 (export6.CONFIGS); empate → zona-dn
+REF_TIE = 0.01  # pp
+REF_FILES = ("ml/src/aquastats_ml/v3_eval.py", "ml/src/aquastats_ml/export6.py", "apps/web/scripts/ml-v1-gerador6.ts")
+GERADOR6 = "ml/src/aquastats_ml/gerador6.py"
+
+
+def reference_metrics(f: pd.DataFrame) -> dict:
+    """v1 no horizonte dia sobre um `frame` de todas as sementes (Adenda A1): MAPE (%) com o fallback a contar com o seu
+    erro; cobertura do intervalo a 80 % com o fallback como não coberto; fallback vazio fora do MAPE, contado."""
+    ok = f["link"].to_numpy() >= 0
+    ape = ((f["mean"] - f["timeS"]).abs() / f["timeS"] * 100).to_numpy()
+    cov = (f["timeS"] >= f["lo"]) & (f["timeS"] <= f["hi"])
+    return {"n": len(f), "fallback": int((f["link"] > 0).sum()), "vazio": int((~ok).sum()),
+            "MAPE": float(ape[ok].mean()), "cob80": float(cov.mean())}
+
+
+def select_reference(mape: dict[str, float]) -> str:
+    """Regra da Adenda A1: menor MAPE do v1 no dia; se `zona-dn` ficar a menos de 0,01 pp da melhor, fica `zona-dn`."""
+    if sorted(mape) != sorted(REF_CONFIGS):
+        raise ValueError(f"a regra exige as 4 configurações {REF_CONFIGS}, não {sorted(mape)}")
+    best = min(REF_CONFIGS, key=lambda c: mape[c])
+    return "zona-dn" if mape["zona-dn"] - mape[best] < REF_TIE else best
+
+
+def load_config(g6: Path, config: str, seeds) -> pd.DataFrame:
+    """`frame` do v1 (dia) de uma configuração da ponte; células R17 pelo `<s>_g6.csv` (historial com treino e provas, §2)."""
+    fs = []
+    for s in seeds:
+        g = pd.read_csv(g6 / f"{s}_g6.csv", usecols=["atleta", "data", "id"])
+        df = pd.read_csv(g6 / config / f"{s}_reps.csv")
+        pred = pd.read_csv(g6 / config / f"{s}_pred.csv", usecols=["rep", "preditor", "horizonte", "mean", "lo", "hi", "sd", "df"])
+        fs.append(frame(df, {V1: h1.v1_pred(pred, df, DECIDE_H)}, pd.Series(cells(g).to_numpy(), index=g["id"]), s))
+    return pd.concat(fs, ignore_index=True)
+
+
+def _metrics(g6: Path, config: str, seeds: list[int]) -> dict:
+    return reference_metrics(load_config(g6, config, seeds))
+
+
+def _committed_sha(root: Path, path: str) -> str:
+    """SHA-256 do blob em HEAD; recusa se o ficheiro em disco for outro (o registo tem de apontar para código commitado)."""
+    blob = subprocess.run(["git", "show", f"HEAD:{path}"], cwd=root, capture_output=True, check=True).stdout
+    if (root / path).read_bytes().replace(b"\r\n", b"\n") != blob.replace(b"\r\n", b"\n"):
+        raise SystemExit(f"{path} difere de HEAD: commita antes de avaliar")
+    return hashlib.sha256(blob).hexdigest()
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description="Seleção da referência v1.0.1 (Adenda A1) sobre as tabelas da ponte em tune5.")
+    ap.add_argument("--g6", required=True, help="pasta do export6 com <config>/<s>_reps.csv, _pred.csv e o manifest")
+    g6 = Path(ap.parse_args().g6)
+    root = Path(__file__).resolve().parents[3]
+    runs = root / "docs" / "ml" / "runs.jsonl"
+    seeds = list(SEED_SETS["tune5"])
+    sha = {p: _committed_sha(root, p) for p in (*REF_FILES, GERADOR6)}
+    lines = [json.loads(x) for x in runs.read_text(encoding="utf-8").splitlines() if x.strip()]
+    mans = {c: json.loads((g6 / c / f"manifest_{seeds[0]}-{seeds[-1]}.json").read_text(encoding="utf-8")) for c in REF_CONFIGS}
+    with ProcessPoolExecutor(len(REF_CONFIGS)) as ex:
+        configs = dict(zip(REF_CONFIGS, ex.map(_metrics, [g6] * 4, REF_CONFIGS, [seeds] * 4)))
+    refers = []
+    for c, m in configs.items():
+        man = mans[c]
+        if man["seeds"] != seeds or man["predictors"] != [V1] or man["generatorSha256"] != sha[GERADOR6]:
+            raise SystemExit(f"{c}: manifest não é a corrida v1.0.1 de tune5 sobre o gerador 6.0 congelado")
+        if m["n"] != sum(x["timeLogs"] for x in man["perSeed"]):
+            raise SystemExit(f"{c}: n avaliado {m['n']} ≠ reps de treino com tempo do export")
+        m["fugas"] = sum(x["violations"] for x in man["perSeed"])
+        line = next(i + 1 for i, r in enumerate(lines) if r.get("date") == man["date"] and r.get("save") == man["save"])
+        refers.append({"line": line, "date": man["date"], "save": man["save"]})
+        print(c, json.dumps(m), flush=True)
+    escolhida = select_reference({c: m["MAPE"] for c, m in configs.items()})
+    print("escolhida:", escolhida)
+    runlog.append(runlog.record("tune5", seeds, f"selecao-referencia:{escolhida}", sha[GERADOR6], generator="6.0", prefix="",
+                                kind="selecao-referencia", configs=configs, escolhida=escolhida, refersTo=refers,
+                                sha256={p: sha[p] for p in REF_FILES}), runs)
