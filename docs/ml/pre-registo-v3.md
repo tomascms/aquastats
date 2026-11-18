@@ -140,3 +140,36 @@ Avaliado à parte; um explorador fraco não bloqueia a versão de previsão (spe
 | R26 | Classe "conhecida" só se cumprir a regra R19 contra a verdade do gerador; senão falsa | Estreita aumenta as falsas aparentes e pressiona o FDR; larga esconde falsas |
 
 **Confirmação (F18, G2, H2):** uma única vez em 5201–5215, só se algum pacote foi aceite, depois dos pacotes e do explorador fechados (o explorador não corre aqui; dados sem efeitos selados, R25): o acumulado final contra o v1.0.1. Pacotes aceites de total (1, 4, 6): superioridade (a)–(d), (g) + guarda no total. Pacotes aceites de subconjunto (2, 3, 5): superioridade nos subconjuntos (união dos S dos pacotes aceites, mesmos critérios e n) **mais** NI no total. Se foi aceite o pacote 7: (e) teto D ≤ 3,0 pp por célula e (f) banda [77, 83] % decidem; senão só se reportam (candidato sem calibração reivindicada). Se só 7 e/ou 8 foram aceites: NI de MAPE + (d), (g), guarda, e (e)/(f) se o 7 foi aceite. Relatado passe ou não; sem segunda corrida. Nada aceite → não corre, 5201–5215 não se gastam, regista-se. Sem passe → o produto fica com o `atual`.
+
+## Adenda A1 (ponte v1.0.1, antes de qualquer corrida do v1 sobre o gerador 6) — 2026-11-18
+
+Escrita e commitada **antes** de qualquer corrida do v1.0.1 sobre dados do gerador 6.0. Origem: rulings P1–P5 da Task 6a (`.superpowers/sdd/2026-11-18-ml-v3-explorador/task-6a-rulings.md`). Princípio: a referência é o v1.0.1 mais forte que for razoável e honesto; recebe tudo o que o site regista e o gerador produz como observável, desde que causal. Ponte: `ml/src/aquastats_ml/export6.py` (gerador → `Dataset`) e `apps/web/scripts/ml-v1-gerador6.ts` (v1.0.1 → CSV do harness). Não muda nenhum limiar das secções 2–8.
+
+**Mapeamento comum às 4 configurações:**
+- **Provas (P1):** só em `Dataset.races` (E3 como no v1.0.1). Não são TimeLogs de treino e não têm previsão no `mlTables`. Os pacotes 1–4 e 6–8 avaliam só as reps de treino com tempo (−0,28 % do n da secção 2; o mínimo por célula continua muito acima de 200). O caminho do S5 (pacote 5) decide-se na Task 9. As células R17 contam o historial com todas as reps com tempo do gerador (treino e provas), como nas contagens da secção 2.
+- **Turno (P3):** `shift` = turno (manhã → `morning`, tarde → `afternoon`).
+- **Grupo e sexo (P4):** `AthleteInfo.group` = grupo de treino do gerador (param 27). O sexo não se passa (o gerador não o tem); o campo é opcional no v1 (prior do motor = média M/F; o crescimento por idade usa a curva F por omissão).
+- **Descanso (P5):** a `saida` e o `descanso` realizados nunca se passam. O gerador tem um descanso **planeado** por série (param 26): alvo ∈ {5, 10, 15, 20} s em Z1/Z2 e {30, 40, 50, 60} s em Z3, sorteado ao planear a série, antes do ruído U[0; 3] s de cada rep. Recupera-se exatamente do CSV (alvo = 5·⌊descanso/5⌋ em Z1/Z2 e 10·⌊descanso/10⌋ em Z3). No v1, o descanso de uma rep é ciclo − tempo nadado (`fatigue.ts`). Por isso, o alvo passa como ciclo planeado do segmento: `sendOffSeconds` = ritmo + alvo, arredondado à grelha do site (múltiplo de 5 s em [30; 600], `send-off.ts`). Ritmo = média do tempo do atleta na mesma distância × estilo × piscina nos dias **anteriores** (causal: o próprio dia fica de fora). Sem historial dessa combinação, a série fica `noSendOff` (descanso nulo, o valor por omissão do v1).
+- **Não passados:**
+  - ginásio: o termo do dia do v1 só entra com sono registado, que o gerador não tem, e o `ginasio_depois` não tem efeito no gerador;
+  - `fato`, estilo principal, `truth` e `athleteTypes`.
+- **Limitação:** o gerador não devolve as reps sem tempo. Assim, as reps sem tempo no fim de uma série e as séries sem nenhuma rep com tempo perdem-se. `segment.reps` = maior índice `rep` com tempo, e as falhas no meio da série contam como metros nadados.
+
+**4 configurações (P2 × P4):**
+
+| Nome | Intensidade das reps de treino | `dateOfBirth` |
+|---|---|---|
+| `zona-dn` | (i) Z1 → A1, Z2 → A2, Z3 → A3 | derivado da faixa |
+| `zona` | (i) | sem |
+| `max-dn` | (ii) todas → MAX | derivado da faixa |
+| `max` | (ii) | sem |
+
+`dateOfBirth` derivado: o atleta tem a idade do meio da faixa na data da 1.ª sessão (11-12 → 12,0; 13 → 13,5; 14-15 → 15,0; elite → 19,0 anos). A data é a 1.ª sessão − round(idade × 365,25) dias. É determinístico.
+
+**Regra de seleção:**
+- Corre-se o v1.0.1 nas 4 configurações, só em tune5 (5001–5005): só o preditor v1.0.1, nos horizontes rep e dia. Cada corrida fica registada em `runs.jsonl`.
+- A referência v1.0.1 de todos os pacotes e da confirmação é a configuração com o **menor MAPE do v1 no horizonte dia, agregado sobre todas as reps de treino com tempo das 5 sementes**. O fallback é o da secção 2: uma rep sem previsão do v1 conta com o erro do fallback.
+- Empate: se `zona-dn` ficar a menos de 0,01 pp da melhor, fica `zona-dn`.
+- dev5 e confirm5 não entram na seleção. As 4 configurações são relatadas.
+
+**Limitação a declarar no relatório final, seja qual for a seleção:** no gerador 6.0 o ritmo não depende da zona, e os ganhos de perfil velocidade-resistência (pacotes 2 e 4) leem-se com isso em mente.
