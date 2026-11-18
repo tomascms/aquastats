@@ -52,8 +52,10 @@ def test_export_prefix_is_exact(tmp_path, guards_before_close):
 
 def test_seed_sets_match_ts():
     src = (ROOT / "apps/web/src/lib/ml/runs.ts").read_text(encoding="utf-8")
-    body = re.search(r"V2_SEED_SETS = \{(.*?)\} as const", src).group(1)
-    ts = {k: (int(a), int(b)) for k, a, b in re.findall(r"(\w+): \[(\d+), (\d+)\]", body)}
+    ts = {}
+    for name in ("V2_SEED_SETS", "V3_SEED_SETS"):
+        body = re.search(name + r" = \{(.*?)\} as const", src).group(1)
+        ts |= {k: (int(a), int(b)) for k, a, b in re.findall(r"(\w+): \[(\d+), (\d+)\]", body)}
     assert ts == {k: (r.start, r.stop - 1) for k, r in SEED_SETS.items()}
 
 
@@ -80,3 +82,18 @@ def test_benchmark_refuses_second_dev_run(tmp_path, guards_before_close):
     with pytest.raises(ValueError, match="uma corrida por experiência"):
         benchmark.main(["--seeds", "dev", "--experiment", "H1"], runs, tmp_path, tmp_path / "nao-existe")
     assert len(runs.read_text(encoding="utf-8").splitlines()) == 1  # recusa antes de registar
+
+
+def test_v3_sets_free_and_dev5_once(tmp_path):
+    from aquastats_ml.seeds import SPENT, check_dev_once
+    runs = tmp_path / "runs.jsonl"
+    assert resolve("tune5", runs) == list(range(5001, 5006))
+    assert resolve("dev5", runs) == list(range(5101, 5116))
+    assert len(resolve("confirm5", runs)) == 15 and resolve("confirm5", runs)[0] == 5201
+    assert not SPENT & set(range(5001, 5300))
+    check_dev_once("P1", [5101], runs)
+    runs.write_text(json.dumps({"seedSet": "dev5", "seeds": list(range(5101, 5116)), "save": "p1", "experiment": "P1"}) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="uma corrida por experiência"):
+        check_dev_once("P1", [5115], runs)
+    check_dev_once("P2", [5101], runs)
+    check_dev_once("P1", [5001], runs)

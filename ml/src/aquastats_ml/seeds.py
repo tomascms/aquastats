@@ -2,7 +2,9 @@
 import json
 from pathlib import Path
 
-SEED_SETS = {"tune": range(7001, 7006), "dev": range(7101, 7116), "confirm": range(8001, 8016)}
+SEED_SETS = {"tune": range(7001, 7006), "dev": range(7101, 7116), "confirm": range(8001, 8016),
+             # v3 (gerador 6.0, pré-registo-v3 §2): não gastas; dev5 uma corrida por experiência (check_dev_once)
+             "tune5": range(5001, 5006), "dev5": range(5101, 5116), "confirm5": range(5201, 5216)}
 # Desenvolvimento e confirmação fechados (2026-11-11): gastas por pertença, seja qual for o spec (nome, "7101-7114"…).
 SPENT = {*range(2001, 2016), *range(4001, 4016), *range(6201, 6216), *range(7101, 7116), *range(8001, 8016)}
 DEFAULT_RUNS = Path(__file__).resolve().parents[3] / "docs" / "ml" / "runs.jsonl"
@@ -29,13 +31,13 @@ def _check_confirm(runs_path: Path) -> None:
 def check_dev_once(experiment: str, seeds: list[int], runs_path: Path = DEFAULT_RUNS) -> None:
     """Desenvolvimento 7101-7115: uma corrida por experiência (§4.3). Conta qualquer linha não-ensaio dessa experiência
     em v2dev, também abortada; a exportação TS (`export-ml-*`) não conta."""
-    dev = set(SEED_SETS["dev"])
+    dev = set(SEED_SETS["dev"]) | set(SEED_SETS["dev5"])
     if not dev & set(seeds) or not runs_path.exists():
         return
     rows = (json.loads(x) for x in runs_path.read_text(encoding="utf-8").splitlines() if x.strip())
-    if any((r.get("seedSet") == "v2dev" or dev & set(r.get("seeds", []))) and r.get("experiment") == experiment
+    if any((r.get("seedSet") in ("v2dev", "dev5") or dev & set(r.get("seeds", []))) and r.get("experiment") == experiment
            and not r.get("ensaio") and not str(r.get("save", "")).startswith("export-ml-") for r in rows):
-        raise ValueError(f"Sementes 7101-7115: uma corrida por experiência e {experiment} já correu (também se abortada).")
+        raise ValueError(f"Sementes 7101-7115/5101-5115: uma corrida por experiência e {experiment} já correu (também se abortada).")
 
 
 def resolve(name: str, runs_path: Path = DEFAULT_RUNS) -> list[int]:
