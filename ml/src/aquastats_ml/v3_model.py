@@ -50,6 +50,7 @@ class Config:
     lam2: float = 1.0  # encolhimento do declive do perfil para o da equipa, em unidades de Σ (log d − média)²
     w2: float = 1.0  # peso do termo estrutural interpolado (1 = substitui o do acumulado)
     kappa: float = 0.0  # dias de evidência no estilo × curso que dão meio peso: w = w2·n/(n + κ); 0 = sempre w2
+    skip_sets: int = 0  # as primeiras N séries do atleta em cada estilo × distância não entram no perfil (adaptação)
 
 
 @dataclass(frozen=True)
@@ -66,6 +67,7 @@ class AthleteParams:
     sxz: float = 0.0
     pace: dict = field(default_factory=dict)  # pacote 2: {(estilo, curso): {distância: ritmo estrutural s/m}}
     days: dict = field(default_factory=dict)  # pacote 2: {(estilo, curso): Σ por distância dos dias com reps}
+    swum: set = field(default_factory=set)  # pacote 2: (estilo, curso, distância) com alguma rep plausível
     slope: float = math.nan  # pacote 2: d log-ritmo / d log-distância; NaN = declive do último segmento
 
 
@@ -154,6 +156,18 @@ def _structural_pace(m: pd.DataFrame) -> np.ndarray:
     return np.log(m["timeS"].to_numpy(float) / m["dist"].to_numpy(float)) - (np.log(m["mean"].to_numpy(float)) - m["structural"].to_numpy(float))
 
 
+def _anchors(m: pd.DataFrame, cfg: Config) -> np.ndarray:
+    """Reps que entram no perfil: plausíveis e fora das primeiras `skip_sets` séries do atleta no estilo × distância
+    (qualquer curso), pela ordem das reps em `m` (cronológica por atleta)."""
+    # ponytail: dentro do dia segue a ordem do CSV do TS, não a da sessão; só pesa no dia de estreia de um tipo com ≥ 3 séries.
+    ok = m["plausible"].to_numpy(bool)
+    if cfg.skip_sets:
+        first = m.drop_duplicates("set_id")
+        rank = first.groupby(["atleta", "estilo", "dist"]).cumcount()
+        ok = ok & ~m["set_id"].map(pd.Series(rank.to_numpy() < cfg.skip_sets, index=first["set_id"].to_numpy())).to_numpy(bool)
+    return ok
+
+
 def _slope_sums(x: np.ndarray, u: np.ndarray, known: np.ndarray):
     """Σ (x − x̄)², Σ (x − x̄)(u − ū) sobre as distâncias conhecidas (último eixo) de cada grupo estilo × curso."""
     n = known.sum(-1)
@@ -172,14 +186,17 @@ def _shrink(sxx, sxy, pool, lam2):
 def p2_correction(m: pd.DataFrame, cfg: Config) -> np.ndarray:
     """Correção log por rep: w·(log d + log ritmo interpolado − estrutural do acumulado), w = `_weight`, nas reps de tipo (estilo,
     distância, curso) sem nenhuma rep de treino plausível do atleta em dias anteriores e com ≥ 1 distância conhecida
-    no mesmo estilo e curso; 0 nas outras."""
+    no mesmo estilo e curso (âncoras: `_anchors`); 0 nas outras."""
     day = day_number(m)
     t = day - day.min()
     T = int(t.max()) + 1
     g, groups = pd.factorize(pd.MultiIndex.from_arrays([m["atleta"], m["estilo"], m["curso"]]))
     dists = np.sort(m["dist"].unique().astype(float))
     j = np.searchsorted(dists, m["dist"].to_numpy(float))
-    ok = m["plausible"].to_numpy(bool)
+    ok, pl = _anchors(m, cfg), m["plausible"].to_numpy(bool)
+    swum = np.zeros((len(groups), len(dists), T))
+    np.add.at(swum, (g[pl], j[pl], t[pl]), 1)
+    swum = (np.cumsum(swum, 2) - swum) > 0  # tipo já nadado (qualquer rep plausível) em dias anteriores
     S, C = np.zeros((len(groups), len(dists), T)), np.zeros((len(groups), len(dists), T))
     np.add.at(S, (g[ok], j[ok], t[ok]), _structural_pace(m)[ok])
     np.add.at(C, (g[ok], j[ok], t[ok]), 1)
@@ -196,7 +213,7 @@ def p2_correction(m: pd.DataFrame, cfg: Config) -> np.ndarray:
     np.add.at(axx, a, sxx)
     np.add.at(axy, a, sxy)
     slope = _shrink(axx, axy, pool[None, :], cfg.lam2)  # (atleta, T)
-    rows = np.flatnonzero(~known[g, j, t] & known[g, :, t].any(1))
+    rows = np.flatnonzero(~swum[g, j, t] & known[g, :, t].any(1))
     out = np.zeros(len(m))
     struct, dist = m["structural"].to_numpy(float), m["dist"].to_numpy(float)
     for r in rows:
@@ -262,7 +279,9 @@ def fit_athlete(reps: pd.DataFrame, cfg: Config = Config(), prior: Prior = Prior
     p.sxx, p.sxz = float(x @ x), float(x @ y)
     if np.isfinite(prior.beta):
         p.beta = (p.sxz + cfg.lam * prior.beta) / (p.sxx + cfg.lam)
-    ok = reps["plausible"].to_numpy(bool)
+    pl = reps["plausible"].to_numpy(bool)
+    p.swum = set(zip(reps["estilo"].to_numpy()[pl], reps["curso"].to_numpy()[pl], reps["dist"].to_numpy(float)[pl]))
+    ok = _anchors(reps, cfg)
     u = pd.Series(_structural_pace(reps)[ok]).groupby([reps["estilo"].to_numpy()[ok], reps["curso"].to_numpy()[ok], reps["dist"].to_numpy(float)[ok]]).mean()
     sxx = sxy = 0.0
     days = reps[ok].groupby(["estilo", "curso", "dist"])["data"].nunique().groupby(level=[0, 1]).sum()
@@ -283,7 +302,7 @@ def predict_rep(params: AthleteParams, rep: dict, cfg: Config = Config()) -> tup
     if cfg.p1 and np.isfinite(params.beta) and np.isfinite(D):
         corr += params.beta * (D - rep["D_mean"]) - (rep["set"] - rep["set_mean"])
     known = params.pace.get((rep["estilo"], rep["curso"]), {})
-    if cfg.p2 and known and float(rep["dist"]) not in known:
+    if cfg.p2 and known and (rep["estilo"], rep["curso"], float(rep["dist"])) not in params.swum:
         w = _weight(cfg, params.days[(rep["estilo"], rep["curso"])])
         corr += w * (math.log(rep["dist"] * interpolate_monotone(known, rep["dist"], params.slope)) - rep["structural"])
     e = math.exp(corr)

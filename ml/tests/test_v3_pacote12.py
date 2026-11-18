@@ -125,6 +125,17 @@ def test_p2_weight_by_days_of_evidence():
     assert full != 0 and math.isclose(half, full * 3 / (3 + 3))  # n = 2 dias em 50 + 1 em 200
 
 
+def test_p2_skip_first_sets_of_a_type_as_anchors():
+    """skip_sets = 1: a 1.ª série de cada estilo × distância não é âncora (a 2.ª é), mas o tipo conta como já nadado."""
+    m = rows([{"day": 1, "set": 0, "dist": 50, "struct": math.log(50 * 0.9)}, {"day": 2, "set": 0, "dist": 50, "struct": math.log(50 * 0.6)},
+              {"day": 3, "dist": 100}, {"day": 3, "set": 1, "dist": 50}])
+    cfg = Config(p2=True, skip_sets=1)
+    corr = p2_correction(m, cfg)
+    assert math.isclose(corr[2], math.log(100 * 0.6) - math.log(70)) and corr[3] == 0
+    p = fit_athlete(m.iloc[:2], cfg)
+    assert p.pace == {("free", "scm"): {50.0: pytest.approx(0.6)}} and ("free", "scm", 50.0) in p.swum
+
+
 def test_course_25_50_separate():
     """Só PL conhecido: a rep em PC é de tipo nunca nadado no curso e sem vizinhos no curso → sem correção (nunca se
     converte PL → PC)."""
@@ -158,12 +169,13 @@ def test_inputs_never_takes_races_or_realized_rest():
 
 def test_fit_athlete_predict_rep_match_vectorized():
     hist = (fatigue_set("a", 1, 0.02, dist=400, base=400 * 0.8) + fatigue_set("a", 2, 0.01, dist=50, base=50 * 0.6)
-            + [{"day": 2, "dist": 200, "struct": math.log(200 * 0.78), "set": 7}])
+            + fatigue_set("a", 2, 0.01, dist=50, base=50 * 0.62, set=1)
+            + [{"day": 2, "dist": 200, "struct": math.log(200 * 0.78), "set": 7}, {"day": 2, "dist": 200, "struct": math.log(200 * 0.8), "set": 8}])
     today = fatigue_set("a", 3, 0.0, dist=100)  # 100 nunca nadado: entre 50 e 200
     m = rows(hist + today)
-    cfg = Config(p1=True, p2=True, lam=5.0, lam2=2.0, kappa=1.5)
+    cfg = Config(p1=True, p2=True, lam=5.0, lam2=2.0, kappa=1.5, skip_sets=1)
     acum = predict(m, Config(p1=True, lam=5.0))
-    vec = predict(acum, Config(p2=True, lam2=2.0, kappa=1.5))
+    vec = predict(acum, Config(p2=True, lam2=2.0, kappa=1.5, skip_sets=1))
     assert (vec["structural"] != acum["structural"]).iloc[len(hist):].all() and (acum["set"] != m["set"]).iloc[len(hist):].all()
     h = acum.iloc[: len(hist)]  # o pacote 2 lê-se sobre o acumulado (v1 + pacote 1); o β não muda com isso
     own = fit_athlete(h, cfg)
