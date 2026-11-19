@@ -272,3 +272,15 @@ Escrita e commitada **antes** de qualquer código, dado ou corrida do explorador
 - **(xi) Regra do SHA.** Antes de qualquer registo ou geração, o script confere o SHA-256 do JSON selado contra `docs/ml/sealed-efeitos.sha256` e o SHA-256 do módulo contra o valor dado pelo controlador (`--sha-modulo`). Se algum não bater, sai com código 1 sem correr nem registar.
   - Depois aplica a guarda "uma vez" (`check_dev_once("explorador-selado", 5101–5115)`). Escreve a linha `inicio` com os SHA-256 do código commitado e no fim `feito` ou `aborted`. Se abortar, regista só o tipo do erro.
   - Os dados vão para `.local/ml/g6-selado/` (git-ignorado), nunca para `.local/ml/g6/`.
+
+## Adenda A3.1 (explorador: `ginasio_depois` entra no conjunto testado, antes de qualquer corrida nova) — 2026-11-19
+
+Escrita e commitada antes da corrida dev 4 e da avaliação selada, por decisão do controlador na ronda de correções 1 da Task 14 (`.superpowers/sdd/2026-11-18-ml-v3-explorador/task-14-fix1.md`). Não muda nenhum mínimo da secção 6.
+
+- **Motivo.** A decisão Q4 excluiu `ginasio_depois` com uma premissa errada (que a coluna não varia). No gerador6 a coluna varia: em tune5, cerca de 25 % das reps têm `ginasio_depois` verdadeiro. A decisão foi tomada sem conhecer a lista selada.
+- **(x) passa a ser:**
+  - Testam-se: descanso, posicao, dia_semana, turno, treino_anterior, ginasio_antes, **ginasio_depois**, dias_desde_prova, fase, curso, grupo, erros_colegas e as interações (só âmbito equipa, sem `grupo`).
+  - `ginasio_depois` entra se tiver ≥ 2 níveis nos dados. É tratado como `ginasio_antes`: binária com o nível sim, nas famílias atleta e equipa e nas interações.
+  - Não tem verdade do gerador (não entra no mapa de (viii)), tal como `material`, `dia_semana`, `dias_desde_prova` e `erros_colegas`. Uma descoberta nela só pode ser verdadeira ou falsa.
+  - `material` continua fora porque é constante no gerador6 (sempre []). Um efeito selado em `material`, em `fora_do_catalogo` ou numa interação com `grupo` conta como não encontrado.
+- **Clarificação de (viii).** Numa interação, "a soma dos termos das duas variáveis" é a soma dos termos **distintos**. Em `descanso×posicao`, as duas variáveis dão e26, e conta-se e26 uma vez, não 2·e26. O mesmo vale para `curso×fase` (e25).
