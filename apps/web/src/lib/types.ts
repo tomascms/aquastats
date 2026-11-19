@@ -28,6 +28,8 @@ export type WellnessEntry = {
   date: string;
   sleepHours: number | null;
   gym: GymType | null;
+  /** Gym before or after the water training (ML v3 pilot). On a day with two water trainings it is unknown. Models do not read it yet. */
+  gymWhen?: "before" | "after" | null;
   /** How recovered the swimmer feels, 1 (very tired) to 5 (fresh). */
   recovery?: number | null;
   /** Effort of the day's training, CR-10 session RPE (Foster 2001): 0 rest to 10 maximal. */

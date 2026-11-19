@@ -218,10 +218,13 @@ def _parse_wellness(raw) -> list[dict]:
             rpe = int(item["rpe"]) if item.get("rpe") not in (None, "") else None
         except (TypeError, ValueError):
             rpe = None
+        gym = item.get("gym") if item.get("gym") in {"strength", "mobility", "explosive"} else None
         entry = {
             "date": day.isoformat(),
             "sleepHours": sleep if sleep is not None and 0 <= sleep <= 24 else None,
-            "gym": item.get("gym") if item.get("gym") in {"strength", "mobility", "explosive"} else None,
+            "gym": gym,
+            # Before or after the water training, as the swimmer said it (ML v3 pilot); only with a gym session.
+            "gymWhen": item.get("gymWhen") if gym and item.get("gymWhen") in {"before", "after"} else None,
             "recovery": recovery if recovery is not None and 1 <= recovery <= 5 else None,
             "rpe": rpe if rpe is not None and 0 <= rpe <= 10 else None,
         }

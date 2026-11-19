@@ -554,6 +554,8 @@ export const en = {
   "Horas de sono": "Hours of sleep",
   "Ex.: 8": "e.g. 8",
   "Ginásio": "Gym",
+  "Antes do treino": "Before training",
+  "Depois do treino": "After training",
   "Marcas de antes da app, com a data em que as fizeste. Nas provas novas o treinador mete mais detalhe.":
     "Times from before the app, with the date you swam them. For new races your coach adds more detail.",
   "Guardar recordes": "Save personal bests",
