@@ -20,6 +20,21 @@ export function assertSeedsAllowed(seedSet: string, spentOk: string | null): voi
   if (spentOk.trim().length < 10) throw new Error(`--spent-ok exige um motivo com pelo menos 10 caracteres (${seedSet}).`);
 }
 
+/**
+ * Single confirmation (pre-registration v3 §8, F18): the bridge runs `seedSet` in `--confirmacao-unica` mode only when
+ * the log (`lines` of runs.jsonl) has exactly one line touching those seeds, the `inicio` that ml/scripts/confirmar_v3.py
+ * wrote with this `token`. The bridge's own record is a second such line, so it can never run twice.
+ */
+export function assertSingleConfirmation(lines: string[], seedSet: string, seeds: number[], token: string): void {
+  const touching = lines
+    .filter((l) => l.trim())
+    .map((l) => JSON.parse(l) as { seedSet?: string; seeds?: number[]; kind?: string; status?: string; token?: string })
+    .filter((r) => r.seedSet === seedSet || (r.seeds ?? []).some((s) => seeds.includes(s)));
+  const [r] = touching;
+  if (touching.length !== 1 || r.kind !== "confirmacao" || r.status !== "inicio" || r.token !== token)
+    throw new Error(`${seedSet}: a ponte corre uma vez, só logo a seguir ao "inicio" de ml/scripts/confirmar_v3.py com este token (${touching.length} linhas destas sementes no registo).`);
+}
+
 export type RunRecord = {
   date: string;
   commit: string;

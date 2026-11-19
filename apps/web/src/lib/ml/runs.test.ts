@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { assertSeedsAllowed, runRecord, SPENT_SEED_SETS, V2_SEED_SETS, V3_SEED_SETS } from "./runs";
+import { assertSeedsAllowed, assertSingleConfirmation, runRecord, SPENT_SEED_SETS, V2_SEED_SETS, V3_SEED_SETS } from "./runs";
 
 const expand = ([a, b]: readonly [number, number]) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 
@@ -33,6 +33,18 @@ describe("runs", () => {
   });
   it("refuses the v2 confirmation seeds after their single use", () => {
     assert.throws(() => assertSeedsAllowed("v2confirm", null), /gastas/);
+  });
+  it("opens the confirmation bridge once, right after the script's inicio with its token", () => {
+    const seeds = expand(V3_SEED_SETS.confirm5);
+    const inicio = JSON.stringify({ seedSet: "confirm5", seeds, kind: "confirmacao", status: "inicio", token: "t1" });
+    const other = JSON.stringify({ seedSet: "dev5", seeds: [5101] });
+    assert.doesNotThrow(() => assertSingleConfirmation([other, inicio, ""], "confirm5", seeds, "t1"));
+    assert.throws(() => assertSingleConfirmation([other], "confirm5", seeds, "t1"), /uma vez/);
+    assert.throws(() => assertSingleConfirmation([inicio], "confirm5", seeds, "t2"), /uma vez/);
+    // second bridge run: its own first line now touches the seeds too
+    assert.throws(() => assertSingleConfirmation([inicio, JSON.stringify({ seedSet: "confirm5", seeds })], "confirm5", seeds, "t1"), /uma vez/);
+    assert.throws(() => assertSingleConfirmation([inicio, JSON.stringify({ seedSet: "x", seeds: [5209] })], "confirm5", seeds, "t1"), /uma vez/);
+    assert.throws(() => assertSingleConfirmation([JSON.stringify({ seedSet: "confirm5", seeds, kind: "confirmacao", status: "aborted", token: "t1" })], "confirm5", seeds, "t1"), /uma vez/);
   });
   it("a run record carries what reproduces it", () => {
     const r = runRecord({ commit: "abc", dirty: false, generator: "4.0", generatorSha256: "f".repeat(64), seedSet: "tune", seeds: [1, 2], node: "v24.0.0", args: ["--save", "x"], save: "x" }, new Date("2026-11-09T10:00:00Z"));
