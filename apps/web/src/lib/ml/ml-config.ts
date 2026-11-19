@@ -10,14 +10,14 @@ import { CHAMPION, type ModelId } from "./models";
 
 export type MlRoles = {
   champion: ModelId;
-  /** Recorded in shadow, never shown: the other of atual/estado, and v3.0 (never the champion). */
+  /** Recorded in shadow, never shown: v3.0 always (never the champion), plus atual when estado is shown (spec v3 §11). */
   challengers: ModelId[];
   shadow: boolean;
   /** Year-ahead seasonal anchors (v1.ts), shadow only. */
   yearAnchors: boolean;
 };
 
-const challengersOf = (champion: ModelId): ModelId[] => [champion === "atual" ? "estado" : "atual", "v3"];
+export const challengersOf = (champion: ModelId): ModelId[] => (champion === "atual" ? ["v3"] : ["atual", "v3"]);
 const BUILD: MlRoles = { champion: CHAMPION, challengers: challengersOf(CHAMPION), shadow: true, yearAnchors: false };
 const REFRESH_MS = 5 * 60_000;
 
