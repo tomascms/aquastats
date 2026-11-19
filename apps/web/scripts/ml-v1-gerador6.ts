@@ -47,7 +47,7 @@ const set = flag("seeds") ?? "";
 const unica = flag("confirmacao-unica");
 const runsArg = flag("runs");
 if (set === "confirm5" && unica === null) throw new Error("confirm5 (5201–5215) só corre pela via única ml/scripts/confirmar_v3.py (pré-registo v3 §8).");
-if (set !== "tune5" && set !== "dev5" && set !== "confirm5") throw new Error("--seeds tune5|dev5.");
+if (set !== "tune5" && set !== "dev5" && set !== "confirm5") throw new Error("--seeds tune5|dev5 (confirm5 só com --confirmacao-unica).");
 if (unica !== null && set === "dev5") throw new Error("--confirmacao-unica: confirm5, ou tune5 no ensaio do confirmar_v3.py.");
 if (runsArg !== null && (unica === null || set !== "tune5")) throw new Error("--runs só no ensaio da confirmação (tune5 com --confirmacao-unica).");
 assertSeedsAllowed(set, flag("spent-ok"));
@@ -112,6 +112,8 @@ try {
   const manifest = { schemaVersion: SCHEMA_VERSION, schema: { reps: REP_COLUMNS, pred: PRED_COLUMNS }, ...record, horizons: horizons.map((h) => h.name), perSeed };
   writeFileSync(join(dir, `manifest_${seeds[0]}-${seeds[seeds.length - 1]}.json`), JSON.stringify(manifest, null, 2));
 } catch (error) {
-  appendFileSync(runsPath, `${JSON.stringify({ ...record, status: "aborted", reason: String(error).slice(0, 200) })}\n`);
+  // Na confirmação só o nome do erro (como o `aborted` do confirmar_v3.py): o texto pode trazer dados das sementes.
+  const reason = unica === null ? String(error).slice(0, 200) : error instanceof Error ? error.name : typeof error;
+  appendFileSync(runsPath, `${JSON.stringify({ ...record, status: "aborted", reason })}\n`);
   throw error;
 }
