@@ -11,12 +11,14 @@ import type { AthleteFilter } from "./state-model";
 import { type Suspect } from "./quality";
 import { DEFAULT_OPTIONS, type ForecastTerms } from "./state-model";
 import { V1_OPTIONS } from "./v1";
+import { package1 } from "./v3";
 
 /*
  * What the app runs. Two models side by side:
  *   - "atual": the production model of training-prediction.ts (unchanged);
  *   - "estado": the state-space model with data-quality filtering and conformal intervals, the
  *     winner of the synthetic backtest (docs/ml/README.md).
+ * Plus "v3" (v3.0: "estado" with package 1), only ever in shadow.
  * One is the champion — its estimates are the ones the coach sees — and the other runs in shadow:
  * its predictions are recorded in the ledger but never shown. The champion is chosen at build time
  * (NEXT_PUBLIC_ML_CHAMPION=estado); the switch should only happen when the challenger also wins on
@@ -126,10 +128,9 @@ export function appTeam(athletes: Athlete[], workouts: Workout[], timeLogs: Time
 const FACTOR_FLOOR = 0.002;
 const pct = (logValue: number) => (Math.exp(logValue) - 1) * 100;
 
-function factorsOf(forecast: TeamForecast): Factor[] {
-  const terms: ForecastTerms = forecast.terms;
+function factorsOf(terms: ForecastTerms, newFactors: number): Factor[] {
   const out: Factor[] = [];
-  if (forecast.newFactors > 0) out.push({ key: "new", pct: 0 });
+  if (newFactors > 0) out.push({ key: "new", pct: 0 });
   const candidates: Factor[] = [
     { key: "form", pct: pct(terms.form) },
     { key: "return", pct: pct(terms.returnDeficit) },
@@ -172,15 +173,28 @@ export function withFallbacks(team: TeamData, primary: Map<string, AppPrediction
   return out;
 }
 
-/** The state model (v1.0) as the app runs it: incremental, suspect times not learned from, intervals calibrated on real past errors. */
-export function statePredictions(team: TeamData): Map<string, AppPrediction> {
+/**
+ * v3.0: package 1 (v3.ts, frozen) on the v1 day forecasts. It only corrects plausible reps, and a rep still to be swum
+ * has no time (NaN): it gets a plausible placeholder, never read for its own day (its correction uses its planned rest,
+ * position and v1 terms, and β and the pace from earlier days only; production.test.ts checks it against V3).
+ */
+function withPackage1(team: TeamData, raw: Map<string, TeamForecast>, calibrated: Map<string, Prediction>): Map<string, Prediction> {
+  const rows = new Map([...team.rows].map(([id, list]) => [id, list.map((row) => (isPlanned(row) ? { ...row, timeS: row.distanceM } : row))]));
+  return package1({ ...team, rows }, new Map([...calibrated].map(([id, prediction]) => [id, { ...prediction, terms: raw.get(id)?.terms }])));
+}
+
+/**
+ * The state model (v1.0) as the app runs it: incremental, suspect times not learned from, intervals calibrated on real
+ * past errors. `model: "v3"`: the same run with package 1 on top (shadow only).
+ */
+export function statePredictions(team: TeamData, model: "estado" | "v3" = "estado"): Map<string, AppPrediction> {
   const primary = new Map<string, AppPrediction>();
   try {
     const { raw, calibrated } = runV1Pipeline(team);
-    for (const [id, prediction] of calibrated) {
+    for (const [id, prediction] of model === "v3" ? withPackage1(team, raw, calibrated) : calibrated) {
       const forecast = raw.get(id);
       if (!forecast) continue;
-      primary.set(id, { ...prediction, model: "estado", factors: factorsOf(forecast), newKind: forecast.newFactors > 0 });
+      primary.set(id, { ...prediction, model, factors: factorsOf(prediction.terms ?? forecast.terms, forecast.newFactors), newKind: forecast.newFactors > 0 });
     }
   } catch (error) {
     // Degrade, never break the page: the fallbacks below answer for every rep.
@@ -237,7 +251,7 @@ export function asTrainingTargets(predictions: Map<string, AppPrediction>): Map<
 }
 
 export function predictionsFor(model: ModelId, team: TeamData): Map<string, AppPrediction> {
-  if (model === "estado") return statePredictions(team);
+  if (model === "estado" || model === "v3") return statePredictions(team, model);
   try {
     return legacyPredictions(team);
   } catch (error) {

@@ -8,10 +8,17 @@ import { CHAMPION, type ModelId } from "./models";
  * without a new build; until the answer arrives — or if it never does — the build's default holds.
  */
 
-export type MlRoles = { champion: ModelId; challenger: ModelId; shadow: boolean; /** Year-ahead seasonal anchors (v1.ts), shadow only. */ yearAnchors: boolean };
+export type MlRoles = {
+  champion: ModelId;
+  /** Recorded in shadow, never shown: the other of atual/estado, and v3.0 (never the champion). */
+  challengers: ModelId[];
+  shadow: boolean;
+  /** Year-ahead seasonal anchors (v1.ts), shadow only. */
+  yearAnchors: boolean;
+};
 
-const other = (model: ModelId): ModelId => (model === "atual" ? "estado" : "atual");
-const BUILD: MlRoles = { champion: CHAMPION, challenger: other(CHAMPION), shadow: true, yearAnchors: false };
+const challengersOf = (champion: ModelId): ModelId[] => [champion === "atual" ? "estado" : "atual", "v3"];
+const BUILD: MlRoles = { champion: CHAMPION, challengers: challengersOf(CHAMPION), shadow: true, yearAnchors: false };
 const REFRESH_MS = 5 * 60_000;
 
 let cached: { at: number; roles: Promise<MlRoles> } | null = null;
@@ -22,7 +29,7 @@ export function fetchMlRoles(): Promise<MlRoles> {
     .then((response) => (response.ok ? response.json() : null))
     .then((body: { champion?: ModelId | null; shadow?: boolean; yearAnchors?: boolean } | null) => {
       const champion = body?.champion === "estado" || body?.champion === "atual" ? body.champion : CHAMPION;
-      return { champion, challenger: other(champion), shadow: body?.shadow !== false, yearAnchors: body?.yearAnchors === true };
+      return { champion, challengers: challengersOf(champion), shadow: body?.shadow !== false, yearAnchors: body?.yearAnchors === true };
     })
     .catch(() => BUILD);
   cached = { at: Date.now(), roles };

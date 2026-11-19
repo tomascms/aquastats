@@ -3,7 +3,7 @@
  * request sees it).
  *   ML_CHAMPION = "atual" | "estado"  → which model the coach sees; unset = the build's default.
  *                                      Setting it to "atual" is the kill switch: immediate revert.
- *   ML_SHADOW   = "off"              → stop recording the challenger's predictions in shadow.
+ *   ML_SHADOW   = "off"              → stop recording the challengers' predictions in shadow (v3.0 included).
  *   ML_YEAR_ANCHORS = "on"           → year-ahead forecasts use the seasonal anchors (v1.ts, shadow only).
  */
 export const dynamic = "force-dynamic";
