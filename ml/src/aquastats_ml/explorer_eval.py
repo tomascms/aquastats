@@ -37,14 +37,15 @@ from .v3_model import _log
 
 CONFIG = v3_site.CONFIG  # max-dn (Adenda A1)
 N_ATLETAS, DIAS = 100, 334
-TESTADAS = ("descanso", "posicao", "dia_semana", "turno", "treino_anterior", "ginasio_antes", "dias_desde_prova", "fase",
-            "curso", "grupo", "erros_colegas")  # Adenda A3 (x)
+TESTADAS = ("descanso", "posicao", "dia_semana", "turno", "treino_anterior", "ginasio_antes", "ginasio_depois",
+            "dias_desde_prova", "fase", "curso", "grupo", "erros_colegas")  # Adenda A3 (x) e A3.1
 # Adenda A3 (viii): variável → termo contrafactual do gerador (% do tempo da rep)
 MAPA = {"treino_anterior": "e9", "ginasio_antes": "e11", "turno": "e13", "descanso": "e26", "posicao": "e26",
         "grupo": "e27", "curso": "e25", "fase": "e25"}
 ZERO = 1e-9  # "parâmetro ≠ 0" na verdade do gerador
 MAX_DEV = 10
 ROOT = Path(__file__).resolve().parents[3]
+SELADO = Path(r"C:\Users\tcmso\Documents\aquastats-selado")  # A3 (ii): só o script selado lê o que lá está (R25)
 
 
 # ---------- verdade do gerador (A3 (viii)) ----------
@@ -93,7 +94,7 @@ def contrastes(valor: np.ndarray, res: pd.DataFrame, cat: pd.DataFrame, variavel
 def verdade_gerador(d: ex.Finding, res: pd.DataFrame, cat: pd.DataFrame, termos: pd.DataFrame) -> dict | None:
     """Efeito "conhecido" no formato de `verdade_selada`; None se a variável não tem termo do gerador. "Nas mesmas reps"
     (A3 (viii)) = as reps do tamanho_est: a verdade só se calcula nos atletas da descoberta."""
-    cols = [MAPA[v] for v in d.variavel.split("×") if v in MAPA]
+    cols = list(dict.fromkeys(MAPA[v] for v in d.variavel.split("×") if v in MAPA))  # A3.1: termos distintos
     if not cols:
         return None
     c = contrastes(termos[cols].sum(axis=1).to_numpy(float), res, cat, d.variavel, d.nivel)
@@ -104,11 +105,12 @@ def verdade_gerador(d: ex.Finding, res: pd.DataFrame, cat: pd.DataFrame, termos:
 # ---------- correspondência, classes e medidas (A3 (vii), (viii), (ix)) ----------
 
 def corresponde(d: ex.Finding, e: dict) -> bool:
-    if d.variavel != e["variavel"]:
+    # fronteira com o módulo do plantador: atletas como int e partes de "a×b" sem ordem, dos dois lados
+    if sorted(d.variavel.split("×")) != sorted(str(e["variavel"]).split("×")):
         return False
-    tam = e["tamanho"]
-    es = {a for a in e["atletas"] if tam.get(a, 0) != 0 and np.sign(tam[a]) == d.sinal}
-    D = set(d.atletas)
+    tam = {int(k): float(v) for k, v in e["tamanho"].items()}
+    es = {a for a in map(int, e["atletas"]) if tam.get(a, 0) != 0 and np.sign(tam[a]) == d.sinal}
+    D = {int(a) for a in d.atletas}
     inter = D & es
     if not inter or len(inter) / len(D | es) < 0.5:
         return False
@@ -250,7 +252,7 @@ def tabelas(g6: Path, seed: int, cache: Path) -> tuple[pd.DataFrame, pd.DataFram
     if pk.exists():
         return pd.read_pickle(pk)
     g = pd.read_csv(g6 / f"{seed}_g6.csv", usecols=["atleta", "data", "sessao", "turno", "rep", "curso", "zona", "descanso",
-                                                    "ginasio_antes", "serie_prova", "id"])
+                                                    "ginasio_antes", "ginasio_depois", "serie_prova", "id"])
     df = pd.read_csv(g6 / CONFIG / f"{seed}_reps.csv")
     pred = pd.read_csv(g6 / CONFIG / f"{seed}_pred.csv", usecols=["rep", "preditor", "horizonte", "mean", "lo", "hi", "sd", "df", "factors"])
     ds = json.loads((g6 / CONFIG / f"{seed}.json").read_text(encoding="utf-8"))
@@ -280,6 +282,7 @@ def tabelas(g6: Path, seed: int, cache: Path) -> tuple[pd.DataFrame, pd.DataFram
         "turno": turno,  # Workout.shift
         "treino_anterior": sim((turno == "tarde") & anterior["m"].notna().to_numpy()),  # Workout do atleta na mesma data
         "ginasio_antes": sim(gi["ginasio_antes"].astype(bool).to_numpy()),  # WellnessEntry.gym (antes)
+        "ginasio_depois": sim(gi["ginasio_depois"].astype(bool).to_numpy()),  # WellnessEntry.gym (depois), A3.1
         "dias_desde_prova": ex.binar("dias_desde_prova", dias),  # RaceResult.date da equipa, estritamente anterior
         "fase": _fase(data),  # SeasonPlan.macros (provas A)
         "curso": gi["curso"].to_numpy(object),  # Workout.course
@@ -392,6 +395,9 @@ if __name__ == "__main__":
     ap.add_argument("--nota", default="")
     ap.add_argument("--workers", type=int, default=5)
     a = ap.parse_args()
+    selado = str(SELADO.resolve()).lower()
+    if any(Path(str(Path(x).resolve()).lower()).is_relative_to(selado) for x in (a.modulo, a.json)):
+        raise SystemExit("o desenvolvimento nunca usa o módulo nem o JSON selados (R25): só o script selado os lê")
     if a.corrida == "gerar":
         print(preparar(Path(a.out), "tune5", Path(a.modulo), Path(a.json), a.workers))
     else:

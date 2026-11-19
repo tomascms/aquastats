@@ -28,12 +28,13 @@ Q, EFEITO_MIN = 0.10, 0.3  # BH por família (§6) e efeito mínimo em % do temp
 FRAC_HIP, LACUNA = 59, 28  # R18: dias 0–59 % do calendário; lacuna de 28 dias de calendário
 MIN_SESS, MIN_REPS, MIN_ATL = 5, 10, 10  # contagens mínimas por lado (sessões / reps) e atletas num teste de equipa
 
-# Famílias (Adenda A3 (v)). DENTRO: variam dentro do atleta (âmbito atleta e interações de equipa).
-DENTRO = ("descanso", "posicao", "dia_semana", "turno", "treino_anterior", "ginasio_antes", "dias_desde_prova",
-          "fase", "curso", "erros_colegas")
-EQUIPA = ("descanso", "posicao", "treino_anterior", "ginasio_antes", "erros_colegas", "grupo")
+# Famílias (Adenda A3 (v); `ginasio_depois` pela A3.1, como `ginasio_antes`). DENTRO: variam dentro do atleta (âmbito
+# atleta e interações de equipa).
+DENTRO = ("descanso", "posicao", "dia_semana", "turno", "treino_anterior", "ginasio_antes", "ginasio_depois",
+          "dias_desde_prova", "fase", "curso", "erros_colegas")
+EQUIPA = ("descanso", "posicao", "treino_anterior", "ginasio_antes", "ginasio_depois", "erros_colegas", "grupo")
 SESSAO = ("dia_semana", "turno", "dias_desde_prova", "fase", "curso")
-BINARIAS = {"turno": "tarde", "treino_anterior": "sim", "ginasio_antes": "sim", "curso": "PC"}
+BINARIAS = {"turno": "tarde", "treino_anterior": "sim", "ginasio_antes": "sim", "ginasio_depois": "sim", "curso": "PC"}
 DIAS_SEMANA = ("seg", "ter", "qua", "qui", "sex", "sab", "dom")
 
 
@@ -87,8 +88,8 @@ def corte(datas) -> Corte:
 
 
 def bh(p) -> np.ndarray:
-    """q de Benjamini–Hochberg."""
-    p = np.asarray(p, float)
+    """q de Benjamini–Hochberg. p em falta (NaN) conta como 1: um NaN não pode pôr a família toda em NaN."""
+    p = np.nan_to_num(np.asarray(p, float), nan=1.0)
     if not len(p):
         return p
     o = np.argsort(p)
@@ -104,6 +105,13 @@ def bh_por_familia(p, familias) -> np.ndarray:
     for fam in np.unique(f):
         q[f == fam] = bh(p[f == fam])
     return q
+
+
+def q_confirmacao(p, testada, familias) -> np.ndarray:
+    """A3 (v): BH por família sobre **todas** as hipóteses levadas à confirmação; sem teste de confirmação, p = 1 (conta
+    no m). q fica NaN nas não testadas."""
+    testada = np.asarray(testada, bool)
+    return np.where(testada, bh_por_familia(np.where(testada, p, 1.0), familias), np.nan)
 
 
 @dataclass(frozen=True)
@@ -321,9 +329,8 @@ def explore(residuals: pd.DataFrame, catalog: pd.DataFrame, temporal_split: Cort
                                   suffixes=("_h", "_c"))
     sinal = np.sign(m["e"].to_numpy(float))
     testada = m["t_c"].notna().to_numpy()
-    p = np.where(testada, stats.t.sf(sinal * m["t_c"].fillna(0).to_numpy(float), m["df_c"].fillna(1).to_numpy(float)), np.nan)
-    q = np.full(len(m), np.nan)
-    q[testada] = bh_por_familia(p[testada], m["familia"].to_numpy()[testada])
+    p = stats.t.sf(sinal * m["t_c"].fillna(0).to_numpy(float), m["df_c"].fillna(1).to_numpy(float))
+    q = q_confirmacao(p, testada, m["familia"].to_numpy())
     conf = testada & (q <= Q) & (np.sign(m["c_c"].fillna(0).to_numpy(float)) == sinal) & (m["c_c"].abs().fillna(0).to_numpy() >= EFEITO_MIN)
     m = m.assign(sinal=sinal.astype(int), q=q, conf=conf)
     return _juntar(m)

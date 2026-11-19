@@ -23,14 +23,15 @@ from aquastats_ml.seeds import SEED_SETS, check_dev_once
 from aquastats_ml.v3_model import _log
 
 ROOT = Path(__file__).resolve().parents[2]
-SELADO = Path(r"C:\Users\tcmso\Documents\aquastats-selado")
+SELADO = ev.SELADO
 MODULO, JSON = SELADO / "plantar_selado.py", SELADO / "efeitos-escondidos.json"  # A3 (ii): caminho fixo
 SHA_JSON = ROOT / "docs" / "ml" / "sealed-efeitos.sha256"
 G6, RUNS = ROOT / ".local" / "ml" / "g6-selado", ROOT / "docs" / "ml" / "runs.jsonl"
 EXPERIMENT = "explorador-selado"
 FICHEIROS = ("ml/src/aquastats_ml/explorer.py", "ml/src/aquastats_ml/explorer_eval.py", "ml/scripts/avaliar_explorador_selado.py",
              "ml/src/aquastats_ml/v3_model.py", "ml/src/aquastats_ml/v3_site.py", "ml/src/aquastats_ml/v3_eval.py",
-             "ml/src/aquastats_ml/export6.py", "apps/web/scripts/ml-v1-gerador6.ts")
+             "ml/src/aquastats_ml/export6.py", "ml/src/aquastats_ml/seeds.py", "ml/src/aquastats_ml/runlog.py",
+             "apps/web/scripts/ml-v1-gerador6.ts", "apps/web/src/lib/ml/v1.ts")
 
 
 def _sair(msg: str) -> None:

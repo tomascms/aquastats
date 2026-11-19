@@ -1,5 +1,6 @@
 """Explorador de erros (spec §7.3; pré-registo v3 §6 e Adenda A3): corte temporal, BH por família, limiar R12,
 estados, correspondência R19 e medidas. Dados sintéticos pequenos, sem o gerador (exceto a verdade contrafactual)."""
+import os
 from datetime import date
 
 import numpy as np
@@ -85,6 +86,18 @@ def test_bh_e_por_familia_de_ambito():
     assert ex.bh(p)[0] > 0.10
 
 
+def test_bh_trata_p_em_falta_como_1():
+    np.testing.assert_allclose(ex.bh([0.01, np.nan, 0.02]), [0.03, 1.0, 0.03])
+    assert not np.isnan(ex.bh_por_familia([0.01, np.nan], ["a", "a"])).any()
+
+
+def test_bh_da_confirmacao_conta_as_hipoteses_sem_teste():
+    """A3 (v): o BH da confirmação é sobre todas as hipóteses levadas; as sem teste entram com p = 1."""
+    testada = np.r_[True, np.zeros(9, bool)]
+    q = ex.q_confirmacao(np.r_[0.01, np.full(9, np.nan)], testada, np.full(10, "atleta"))
+    assert q[0] == pytest.approx(0.1) and np.isnan(q[1:]).all()  # m = 10; só com as testadas daria 0,01
+
+
 @pytest.mark.parametrize(("valor", "descobre"), [(0.25, False), (0.35, True)])
 def test_descoberta_exige_efeito_de_pelo_menos_0_3_por_cento(valor, descobre):
     res, cat = _equipa(efeito=(range(30), valor), sd_sessao=0.1, sd_rep=0.1)  # toda a equipa: âmbito equipa
@@ -106,6 +119,14 @@ def test_efeito_num_subconjunto_e_recuperado_na_confirmacao():
     assert len(d) == 1 and d[0].sinal == 1
     assert len(d[0].atletas & set(range(8))) / len(d[0].atletas | set(range(8))) >= 0.5
     assert 0.5 <= d[0].tamanho_est <= 1.5
+
+
+def test_ginasio_depois_entra_como_ginasio_antes():
+    """Adenda A3.1: `ginasio_depois` é testada como `ginasio_antes` (binária, nível sim)."""
+    res, cat = _equipa(efeito=(range(8), 1.0))
+    cat = cat.rename(columns={"ginasio_antes": "ginasio_depois"})
+    d = [f for f in ex.descobertas(ex.explore(res, cat, _corte(res))) if f.variavel == "ginasio_depois"]
+    assert len(d) == 1 and d[0].ambito == "atleta" and d[0].nivel == "sim" and d[0].sinal == 1
 
 
 def test_efeito_so_no_periodo_de_hipotese_fica_hipotese():
@@ -162,6 +183,14 @@ def test_r19_sinal_por_atleta_e_variavel():
     assert not ev.corresponde(_d({3, 4}, 1.0), e)  # E_s do sinal + = {1, 2}: interseção vazia
     assert not ev.corresponde(_d({1, 2}, 1.0, var="turno"), e)
     assert not ev.corresponde(_d({1, 2}, 1.0), _e({1: 0.0, 2: 0.0}))
+
+
+def test_r19_normaliza_o_formato_do_plantador():
+    """Fronteira com o módulo: atletas como int (np.int64, texto) e "a×b" em qualquer ordem."""
+    d = ex.Finding("descoberta", "equipa", "dia_semana×turno", "sex×tarde", 1, frozenset({1, 2}), 1.0, 1.0, 0.01)
+    e = {"id": "e1", "tipo": "t", "variavel": "turno×dia_semana", "atletas": {np.int64(1), "2"},
+         "tamanho": {"1": 1.0, np.int64(2): np.float64(1.0)}}
+    assert ev.corresponde(d, e)
 
 
 # ---------- classes e medidas ----------
@@ -221,6 +250,17 @@ def test_verdade_do_gerador_so_nos_atletas_da_descoberta():
     assert ev.verdade_gerador(_d({0}, 1.0, var="dia_semana"), res, cat, termos) is None
 
 
+def test_verdade_do_gerador_numa_interacao_conta_cada_termo_uma_vez():
+    """descanso e posicao dão ambas e26: a verdade de descanso×posicao é a DiD de e26, não de 2·e26 (A3.1)."""
+    a = np.repeat([0, 1], 8)
+    cat = pd.DataFrame({"descanso": np.tile(np.repeat(["0-7,5", "25-45"], 4), 2),
+                        "posicao": np.tile(["1", "1", "6+", "6+"], 4)})
+    termos = pd.DataFrame({"e26": np.where((cat["descanso"] == "0-7,5") & (cat["posicao"] == "6+"), -1.0, 0.0)})
+    d = ex.Finding("descoberta", "equipa", "descanso×posicao", "0-7,5×6+", -1, frozenset({0, 1}), -1.0, -1.0, 0.01)
+    conh = ev.verdade_gerador(d, pd.DataFrame({"atleta": a}), cat, termos)
+    assert conh["tamanho"] == {0: pytest.approx(-1.0), 1: pytest.approx(-1.0)}
+
+
 # ---------- script da avaliação selada (só com o módulo falso de desenvolvimento) ----------
 
 def _selado(tmp_path, sha_modulo, linhas=()):
@@ -239,6 +279,61 @@ def _selado(tmp_path, sha_modulo, linhas=()):
                         "--sha-json-ficheiro", str(tmp_path / "falso.sha256"), "--g6", str(tmp_path / "g6"),
                         "--runs", str(runs)], capture_output=True, text=True, encoding="utf-8", cwd=ml)
     return r, runs
+
+
+def test_selado_abortado_regista_so_o_tipo_e_nao_repete(tmp_path, monkeypatch, capsys):
+    """Caminho `aborted` (A3 (xi)) com um módulo falso cujo `plantar` falha: `inicio` + `aborted` só com o tipo do
+    erro, e a segunda corrida é recusada. Em processo, com 2 atletas e threads, para ser rápido."""
+    import importlib.util
+    import json
+    import sys
+    from concurrent.futures import ThreadPoolExecutor
+    from pathlib import Path
+    from aquastats_ml import v3_eval
+    falso, js = tmp_path / "falso.py", tmp_path / "falso.json"
+    falso.write_text("def carregar(c):\n    return []\n\n\ndef plantar(df, v, s):\n    raise KeyError('segredo-xyz')\n",
+                     encoding="utf-8")
+    js.write_text("[]", encoding="utf-8")
+    (tmp_path / "falso.sha256").write_text(ev.sha256(js) + "  falso.json\n", encoding="utf-8")
+    runs = tmp_path / "runs.jsonl"
+    monkeypatch.setattr(v3_eval, "_committed_sha", lambda root, rel: "0" * 64)  # a árvore pode estar por commitar
+    monkeypatch.setattr(ev, "N_ATLETAS", 2)
+    monkeypatch.setattr(ev, "ProcessPoolExecutor", ThreadPoolExecutor)
+    spec = importlib.util.spec_from_file_location(
+        "selado", Path(__file__).resolve().parents[1] / "scripts" / "avaliar_explorador_selado.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    monkeypatch.setattr(sys, "argv", ["x", "--seeds", "tune5", "--sha-modulo", ev.sha256(falso), "--modulo", str(falso),
+                                      "--json", str(js), "--sha-json-ficheiro", str(tmp_path / "falso.sha256"),
+                                      "--g6", str(tmp_path / "g6"), "--runs", str(runs), "--workers", "1"])
+    saidas = []
+    for _ in range(2):
+        with pytest.raises(SystemExit) as e:
+            mod.main()
+        assert e.value.code == 1
+        saidas.append(capsys.readouterr().out)
+    texto = runs.read_text(encoding="utf-8")
+    linhas = [json.loads(x) for x in texto.splitlines()]
+    assert [x["status"] for x in linhas] == ["inicio", "aborted"] and linhas[1]["erro"] == "KeyError"
+    assert "abortado: KeyError" in saidas[0] and "já correu" in saidas[1]
+    assert "segredo-xyz" not in texto + "".join(saidas)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="caminho selado do Windows")
+@pytest.mark.parametrize(("corrida", "campo"), [("gerar", "--modulo"), ("dev", "--json")])
+def test_cli_dev_recusa_o_caminho_selado(tmp_path, corrida, campo):
+    """R25: `gerar`/`dev` recusam módulo ou JSON dentro da pasta selada (resolvido, sem distinguir maiúsculas). O
+    ficheiro dado não existe: o teste nunca aponta para conteúdo selado."""
+    import subprocess
+    import sys
+    from pathlib import Path
+    ml = Path(__file__).resolve().parents[1]
+    dentro = str(ev.SELADO.parent / "x" / ".." / ev.SELADO.name.upper() / "nao-existe.py")
+    args = {"--modulo": str(ml / "scripts" / "plantar_dev.py"), "--json": str(ml / "scripts" / "efeitos_dev.json"), campo: dentro}
+    r = subprocess.run([sys.executable, "-m", "aquastats_ml.explorer_eval", corrida, "--out", str(tmp_path), "--plantado",
+                        str(tmp_path), "--base", str(tmp_path), *[x for k, v in args.items() for x in (k, v)]],
+                       capture_output=True, text=True, encoding="utf-8", cwd=ml)
+    assert r.returncode == 1 and "R25" in r.stderr and not any(tmp_path.iterdir())
 
 
 def test_selado_sha_errado_sai_sem_registar(tmp_path):
