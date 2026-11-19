@@ -84,13 +84,14 @@ def test_benchmark_refuses_second_dev_run(tmp_path, guards_before_close):
     assert len(runs.read_text(encoding="utf-8").splitlines()) == 1  # recusa antes de registar
 
 
-def test_v3_sets_free_and_dev5_once(tmp_path):
+def test_v3_sets_dev5_once_and_confirm5_spent(tmp_path):
     from aquastats_ml.seeds import SPENT, check_dev_once
     runs = tmp_path / "runs.jsonl"
     assert resolve("tune5", runs) == list(range(5001, 5006))
     assert resolve("dev5", runs) == list(range(5101, 5116))
-    assert len(resolve("confirm5", runs)) == 15 and resolve("confirm5", runs)[0] == 5201
-    assert not SPENT & set(range(5001, 5300))
+    with pytest.raises(ValueError, match="gastas"):  # confirmação única do v3.0 feita (2026-11-19)
+        resolve("confirm5", runs)
+    assert SPENT & set(range(5001, 5300)) == set(range(5201, 5216))
     check_dev_once("P1", [5101], runs)
     runs.write_text(json.dumps({"seedSet": "dev5", "seeds": list(range(5101, 5116)), "save": "p1", "experiment": "P1"}) + "\n", encoding="utf-8")
     with pytest.raises(ValueError, match="uma corrida por experiência"):

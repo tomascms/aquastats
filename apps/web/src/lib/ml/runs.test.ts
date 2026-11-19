@@ -34,6 +34,11 @@ describe("runs", () => {
   it("refuses the v2 confirmation seeds after their single use", () => {
     assert.throws(() => assertSeedsAllowed("v2confirm", null), /gastas/);
   });
+  it("refuses the v3 confirmation seeds after their single use", () => {
+    assert.throws(() => assertSeedsAllowed("confirm5", null), /gastas/);
+    assert.doesNotThrow(() => assertSeedsAllowed("tune5", null));
+    assert.doesNotThrow(() => assertSeedsAllowed("dev5", null));
+  });
   it("opens the confirmation bridge once, right after the script's inicio with its token", () => {
     const seeds = expand(V3_SEED_SETS.confirm5);
     const inicio = JSON.stringify({ seedSet: "confirm5", seeds, kind: "confirmacao", status: "inicio", token: "t1" });

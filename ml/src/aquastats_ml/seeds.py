@@ -3,10 +3,11 @@ import json
 from pathlib import Path
 
 SEED_SETS = {"tune": range(7001, 7006), "dev": range(7101, 7116), "confirm": range(8001, 8016),
-             # v3 (gerador 6.0, pré-registo-v3 §2): não gastas; dev5 uma corrida por experiência (check_dev_once)
+             # v3 (gerador 6.0, pré-registo-v3 §2): dev5 uma corrida por experiência (check_dev_once); confirm5 gasta
              "tune5": range(5001, 5006), "dev5": range(5101, 5116), "confirm5": range(5201, 5216)}
 # Desenvolvimento e confirmação fechados (2026-11-11): gastas por pertença, seja qual for o spec (nome, "7101-7114"…).
-SPENT = {*range(2001, 2016), *range(4001, 4016), *range(6201, 6216), *range(7101, 7116), *range(8001, 8016)}
+# confirm5 (5201–5215) gasta na confirmação única do v3.0 (2026-11-19, ml/scripts/confirmar_v3.py).
+SPENT = {*range(2001, 2016), *range(4001, 4016), *range(6201, 6216), *range(7101, 7116), *range(8001, 8016), *range(5201, 5216)}
 DEFAULT_RUNS = Path(__file__).resolve().parents[3] / "docs" / "ml" / "runs.jsonl"
 
 
