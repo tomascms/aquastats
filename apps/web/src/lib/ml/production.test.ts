@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { isPlausibleRep } from "../training-context";
+import { isPlausibleRep, type TrainingRep } from "../training-context";
 import type { Athlete } from "../types";
-import { dayNumber, HORIZONS, setIdOf, teamData, type Dataset } from "./backtest";
+import { dayNumber, HORIZONS, isPlanned, setIdOf, teamData, type Dataset, type Prediction, type TeamData } from "./backtest";
 import { runMlJob } from "./ml-jobs";
 import { clearPipelineCache } from "./pipeline";
-import { predictionsFor } from "./production";
+import { appTeam, predictionsFor } from "./production";
 import { V3 } from "./registry";
 
 /*
@@ -20,6 +20,8 @@ const DATASET = (JSON.parse(readFileSync(join(__dirname, "v3.fixture.json"), "ut
 const team = teamData(DATASET);
 const lastDay = Math.max(...[...team.rows.values()].flat().map((row) => dayNumber(row.date)));
 const isLast = (date: string) => dayNumber(date) === lastDay;
+const ATHLETES = DATASET.athletes.map((a) => ({ id: a.id, name: a.id, isPlaceholder: false, primaryStroke: "", teamId: "team", groupName: a.group, dateOfBirth: a.dateOfBirth, wellness: a.wellness }) as Athlete);
+const TARGET = DATASET.workouts.filter((workout) => isLast(workout.date)).at(-1)!;
 
 describe("v3.0 no site (sombra)", () => {
   it("as reps ainda sem tempo levam a previsão do v3.0 confirmado", () => {
@@ -47,11 +49,45 @@ describe("v3.0 no site (sombra)", () => {
     assert.ok(moved > 0, "o pacote 1 não corrigiu nenhuma rep");
   });
 
+  it("numa sessão já meio cronometrada, as reps que faltam levam a previsão do v3.0 confirmado (caminho appTeam)", () => {
+    // As sessões do último dia com as duas primeiras reps de cada bloco já cronometradas: cada série mistura reps
+    // nadadas e reps por nadar.
+    const sessions = DATASET.workouts.filter((workout) => isLast(workout.date));
+    const open = new Set(sessions.map((workout) => workout.id));
+    const later = (row: TrainingRep) => open.has(row.workoutId) && row.log.repNumber > 2;
+    const placeholder = (team: TeamData) => ({ ...team, rows: new Map([...team.rows].map(([id, rows]) => [id, rows.map((row) => (isPlanned(row) ? { ...row, timeS: row.distanceM } : row))])) });
+    const worst = (got: Map<string, Prediction>, expected: Map<string, Prediction>, ids: [string, string][]) => {
+      assert.ok(ids.length > 20, `${ids.length} reps comparadas`);
+      return Math.max(
+        ...ids.map(([site, confirmed]) => {
+          const [p, e] = [got.get(site), expected.get(confirmed)!];
+          assert.ok(p, `sem previsão v3 para ${site}`);
+          assert.equal((p as { model?: string }).model, "v3");
+          return Math.max(Math.abs(p.mean - e.mean), Math.abs(p.lo! - e.lo!), Math.abs(p.hi! - e.hi!));
+        }),
+      );
+    };
+    clearPipelineCache();
+    // 1. As reps que faltam como o appTeam as anota a partir dos registos, sem tempo: o v3.0 confirmado com todos os tempos.
+    const full = appTeam(ATHLETES, DATASET.workouts, DATASET.timeLogs).team;
+    const expected = V3.predict(full, HORIZONS.day);
+    const broken = new Set([...full.rows.values()].flat().filter((row) => open.has(row.workoutId) && !isPlausibleRep(row)).map(setIdOf));
+    const hidden = { ...full, rows: new Map([...full.rows].map(([id, rows]) => [id, rows.map((row) => (later(row) ? { ...row, timeS: Number.NaN } : row))])) };
+    const rest = [...full.rows.values()].flat().filter((row) => later(row) && !broken.has(setIdOf(row)) && expected.has(row.log.id));
+    assert.ok(worst(predictionsFor("v3", hidden), expected, rest.map((row) => [row.log.id, row.log.id])) <= 1e-9);
+    // 2. As reps por nadar que o appTeam cria a partir do plano (o que o site grava): o v3.0 confirmado com os mesmos
+    // dados. Não se comparam com os tempos reais: onde a sessão registada se afasta do plano (uma rep a menos), a posição
+    // na série e o cansaço do plano diferem dos registados, igual em todos os modelos.
+    const timed = DATASET.timeLogs.filter((log) => !open.has(log.workoutId) || log.repNumber <= 2);
+    const { team: partial, planned } = appTeam(ATHLETES, DATASET.workouts, timed, sessions);
+    assert.ok(timed.some((log) => open.has(log.workoutId)), "as sessões não têm nenhum tempo");
+    const confirmed = V3.predict(placeholder(partial), HORIZONS.day);
+    assert.ok(worst(predictionsFor("v3", partial), confirmed, planned.filter((row) => confirmed.has(row.log.id)).map((row) => [row.log.id, row.log.id])) <= 1e-9);
+  });
+
   it("com o v3.0 em sombra, o campeão grava o mesmo (atual ou estado)", () => {
-    const athletes = DATASET.athletes.map((a) => ({ id: a.id, name: a.id, isPlaceholder: false, primaryStroke: "", teamId: "team", groupName: a.group, dateOfBirth: a.dateOfBirth, wellness: a.wellness }) as Athlete);
     // A sessão a abrir: a última do recorte, ainda sem tempos.
-    const target = DATASET.workouts.filter((workout) => isLast(workout.date)).at(-1)!;
-    const input = { athletes, workouts: DATASET.workouts, timeLogs: DATASET.timeLogs.filter((log) => log.workoutId !== target.id), workoutId: target.id };
+    const input = { athletes: ATHLETES, workouts: DATASET.workouts, timeLogs: DATASET.timeLogs.filter((log) => log.workoutId !== TARGET.id), workoutId: TARGET.id };
     for (const [champion, other] of [["atual", "estado"], ["estado", "atual"]] as const) {
       clearPipelineCache();
       const alone = runMlJob({ kind: "ledger", models: [[champion, "champion"]], ...input });
