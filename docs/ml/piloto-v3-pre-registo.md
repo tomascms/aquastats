@@ -200,3 +200,55 @@ dono (não nomeada).`
 | P5 | C3: ≥ 75 % das semanas a favor | Com 6 semanas (5 em 6), uma semana má mais rejeita um ganho real |
 | P6 | C8: ≤ 50 % dos atletas pior > 0,10 pp | Laxo: aceita um ganho concentrado. Apertado: o ruído por atleta, com 20 pares, rejeita |
 | P7 | Olhares às quartas E0 + 44 e E0 + 72; no máximo um cálculo de critérios | Um piloto que cruze férias pode acabar INCONCLUSIVO |
+
+## 13. Aditamento datado — 2026-11-19 (Fase 2 da Task 17, antes de D0)
+
+Decisões do controlador da Task 17. Nenhuma assenta em comparação do v3 com o `atual` em dados reais. O texto acima
+fica como estava; onde este aditamento o contraria, vale este aditamento.
+
+**13.1 Desafiantes em sombra (substitui a 1.ª alínea de §7).**
+
+- Desafiantes = `champion === "atual" ? ["v3"] : ["atual", "v3"]` (`challengersOf` em `ml-config.ts`, commit
+  `7052c81`). Com `ML_CHAMPION=estado`, o desafiante não é só o `atual`: são o `atual` e o `v3`.
+- O `v3` grava sempre, com qualquer campeão. Os pares `v3@3.0`–`atual@1` existem também com o `estado` campeão e contam
+  como diz §6.
+- A série `estado@1.0.1` **deixa de crescer enquanto o `atual` for campeão**, a partir do deploy do site com `7052c81`.
+  Só volta a crescer com `ML_CHAMPION=estado`, e essas linhas também não contam no piloto (§7, 2.ª alínea).
+
+**13.2 Acesso do dono (acrescenta a §8).** O aditamento de início passa a dizer também: "Acesso do dono: membro da
+equipa do piloto, com acordo do clube." É condição de início. O relatório (13.3) só lê o que a API e a RLS dão a quem o
+abre. Sem esse acesso não há relatório, e sem relatório não há olhar: o piloto não começa.
+
+Modelo de §8, com esta linha: `## Aditamento de início — AAAA-MM-DD` · `D0 = AAAA-MM-DD (segunda-feira). Equipa do
+piloto escolhida pelo dono (não nomeada). Acesso do dono: membro da equipa do piloto, com acordo do clube.`
+
+**13.3 Código que calcula §4 (cumpre §9).**
+
+- `pilotReport` em `apps/web/src/lib/ml/pilot-report.ts`, testes em `pilot-report.test.ts` (um por suficiência e por
+  critério, e a regra às cegas), commit `a832e34`. Reutiliza `reconcile`, `promotionReport` (C1, C2, C4, C5) e
+  `persistentAlerts` (C6). Não muda até ao olhar; se mudar, o SHA novo e o porquê vão num aditamento datado antes do
+  olhar.
+- Página interna `/coach/interno/piloto`, sem ligação no menu, só para os IDs de utilizador em
+  `NEXT_PUBLIC_ML_REPORT_USERS`. É só um portão de interface. O D0 vem do build (`NEXT_PUBLIC_ML_PILOT_D0`), igual ao
+  do aditamento de início, e não se escolhe na página.
+- Às cegas: antes da data do olhar, e entre o olhar 1 insuficiente e o olhar 2, a função devolve só contagens (pares e
+  reps com tempo por semana, semanas válidas, S1–S3). Nenhuma métrica do `v3@3.0` se calcula.
+- Leituras fixadas no código, para não haver escolhas no olhar:
+  - Semana do piloto = segunda a domingo a partir de D0 (= `weekStartMonday`, porque D0 é segunda-feira).
+  - Ledger: `GET /api/v1/predictions?since=D0` (equipa da sessão, até 20 000 linhas). Tempos e treinos: os do site,
+    depois de carregado o histórico todo.
+  - Reps com tempo de uma semana: pela data do treino; rep não saltada e com tempo de relógio, como em `reconcile`.
+  - C5: nominal do `atual` = `MODELS.atual.nominal` (0,682689…, o 0,6827 de §4.2 sem arredondar), como em
+    `promotionReport`.
+  - C6: todas as reps reconciliadas do `v3@3.0` da equipa com data entre E0 e o fim da última semana do período,
+    emparelhadas ou não, em semanas válidas ou não.
+  - C7: escalão com `fpnCategory` e `seasonEnd` de `ml-export.ts` (a mesma função, agora exportada). Sexo fora de M/F,
+    sem data de nascimento ou sem estilo principal ficam fora dessa dimensão.
+- Limite: a página calcula de novo cada vez que abre. O olhar que conta é a primeira execução na data do olhar (ou no
+  primeiro dia possível a seguir, §3), registada em `docs/ml/runs.jsonl` (§9). Se o olhar 1 ficar insuficiente e,
+  antes do olhar 2, tempos tardios das semanas 3–8 o tornarem suficiente, a página mostraria critérios do período do
+  olhar 1. Ler esse ecrã é leitura antecipada (§6). O olhar 1 registado não muda.
+
+**13.4 Ginásio antes/depois (complementa §10).** Campo `gymWhen: "before" | "after"`, facultativo, no registo do dia
+do bem-estar, só com um tipo de ginásio (commit `e1bcf59`). Num dia com dois treinos de água, quem o ler trata-o como
+desconhecido. Nenhum dos dois modelos o lê, e nada em §4 o usa.

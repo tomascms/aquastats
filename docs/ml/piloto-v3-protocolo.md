@@ -23,7 +23,7 @@ Juntar tempos reais de um clube para comparar, **nas mesmas reps**, o `v3@3.0` (
 | Treinador | Abrir a sessão no ecrã de cronometragem **no próprio dia, antes da primeira rep cronometrada**. É aí que o site grava as previsões dos dois modelos; uma sessão aberta só depois do dia, ou com os tempos já escritos, não grava previsões e não dá dados ao piloto. Os tempos podem ser escritos depois. | Sim |
 | Treinador | Registar a série com o ciclo de saída, como já faz (saída por rep: `RepDetail.sendOffSeconds` / `SetSegment.sendOffSeconds`). Uma série sem ciclo conta na mesma; nela o v3.0 dá o mesmo que o v1.0.1. | Sim |
 | Treinador | Marcar o turno da sessão: manhã ou tarde. | Sim |
-| Atleta | Ao registar o ginásio no calendário "Sono, ginásio e recuperação", dizer se foi **antes ou depois do treino**. Facultativo. | Não: campo novo (Fase 2 da Task 17) |
+| Atleta | Ao registar o ginásio no calendário "Sono, ginásio e recuperação", dizer se foi **antes ou depois do treino**. Facultativo. | Depois do deploy da Fase 2 da Task 17 (commit `e1bcf59`) |
 | Ninguém | Hora exata, motivo de pausa, questionário de sensações, perguntas ao treinador. | — |
 
 ## 4. Duração
@@ -39,7 +39,7 @@ Juntar tempos reais de um clube para comparar, **nas mesmas reps**, o `v3@3.0` (
 - O treinador vê o `atual@1`, como hoje. O v3 corre **só em sombra**: grava a previsão antes de o tempo existir e não
   aparece em nenhum ecrã do treinador nem do atleta.
 - O relatório de sombra é interno (spec §7.4: "na interface só depois de validação com dados reais"). O treinador não o
-  vê.
+  vê: a página `/coach/interno/piloto` não tem ligação no menu e só abre para os IDs em `NEXT_PUBLIC_ML_REPORT_USERS`.
 - Nenhum passo do piloto pede ao treinador que explique, reveja ou confirme tempos, falhas ou ausências (decisão do
   dono, 2026-11-18). Um tempo com ar de erro de digitação fica como está, a menos que o treinador o corrija por
   iniciativa própria.
@@ -47,6 +47,8 @@ Juntar tempos reais de um clube para comparar, **nas mesmas reps**, o `v3@3.0` (
   versão nova é uma série nova no ledger e não conta neste piloto.
 - Interruptores: `ML_CHAMPION` fica `atual` (ou vazio) e `ML_SHADOW` vazio. Qualquer mudança fica anotada com a data
   (pré-registo §6).
+- Desafiantes em sombra (commit `7052c81`): com o campeão `atual`, só o `v3`; com `ML_CHAMPION=estado`, o `atual` e o
+  `v3`. O `v3` grava sempre, por isso os pares `v3`–`atual` existem com qualquer campeão.
 
 ## 6. Ginásio antes/depois
 
@@ -54,22 +56,32 @@ Juntar tempos reais de um clube para comparar, **nas mesmas reps**, o `v3@3.0` (
   só conhece o turno (manhã/tarde) da sessão.
 - Está no bem-estar, que já exige a autorização de saúde (atletas ≥ 13 dão-na nas definições; o site já trata os mais
   novos). Sem autorização não há registo, e não se insiste.
+- Forma (Fase 2 da Task 17): `gymWhen: "before" | "after"`, facultativo, no registo do dia do bem-estar (JSONB, sem
+  migração). No formulário, dois botões, "Antes do treino" e "Depois do treino", que só aparecem com um tipo de ginásio
+  marcado. Sem tipo de ginásio, a API guarda `null`.
+- Num dia com dois treinos de água (manhã e tarde), o valor não diz a qual se refere: quem o ler trata-o como
+  desconhecido.
 - O v1.0.1 e o v3.0 não leem este campo (estão congelados). Serve o explorador, só em relatório interno, e um eventual
-  pacote futuro com pré-registo próprio. A forma exata do campo decide-se na Fase 2 da Task 17.
+  pacote futuro com pré-registo próprio.
 
 ## 7. Condições para começar
 
 Bloqueiam o primeiro tempo do piloto:
 
-1. `docs/ml/piloto-v3-pre-registo.md` commitado, **com o aditamento de início** (D0, pré-registo §8).
+1. `docs/ml/piloto-v3-pre-registo.md` commitado, **com o aditamento de início** (D0, pré-registo §8 e §13).
 2. O `v3@3.0` a gravar em produção (em sombra desde 2026-11-19, deploy `e56f1635`).
+3. **Acesso do dono aos dados do clube**: o dono é membro (treinador) da equipa do piloto, com acordo do clube. O
+   relatório só lê o que a API e a RLS dão a quem o abre. Sem esse acesso não há relatório, e sem relatório não há
+   olhar: o piloto não começa. Fica dito no aditamento de início.
 
-Não bloqueiam (fazem-se na Fase 2, de preferência antes de D0):
+Feito na Fase 2 da Task 17 (commits locais; publicar antes de D0):
 
-- Campo de ginásio antes/depois: sem ele, os dados de ginásio só começam quando for publicado. Não afeta a comparação.
-- Sombra alinhada à spec §8 (o `v3` como único desafiante contra o `atual`): sem ela continuam a gravar-se linhas
-  `estado@1.0.1`, que não contam (pré-registo §7).
-- Relatório de sombra interno: tem de existir antes do 1.º olhar, não antes do primeiro tempo.
+- Campo de ginásio antes/depois (`e1bcf59`): sem o deploy, os dados de ginásio só começam quando for publicado. Não
+  afeta a comparação.
+- Sombra alinhada à spec §8 (`7052c81`): sem o deploy continuam a gravar-se linhas `estado@1.0.1`, que não contam
+  (pré-registo §7).
+- Relatório interno (`a832e34`): tem de estar publicado antes do 1.º olhar, com `NEXT_PUBLIC_ML_PILOT_D0` (o D0 do
+  aditamento) e `NEXT_PUBLIC_ML_REPORT_USERS` no build do site. Antes do olhar mostra só contagens.
 
 ## 8. Privacidade
 
