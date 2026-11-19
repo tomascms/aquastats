@@ -3,6 +3,7 @@ recusa da segunda corrida e caminho `aborted` só com o tipo do erro. Nunca toca
 import hashlib
 import importlib.util
 import json
+import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -106,7 +107,55 @@ def test_abortado_regista_so_o_tipo_e_nao_repete(tmp_path, mod, monkeypatch, cap
     assert [x["status"] for x in linhas] == ["inicio", "aborted"]
     assert all(x["seedSet"] == "tune5" and x["kind"] == "confirmacao" and x["ensaio"] for x in linhas)
     assert linhas[1]["erro"] == "KeyError" and len(linhas[0]["token"]) == 32
+    assert all(isinstance(x["untracked"], list) for x in linhas)  # explica o dirty: true
     assert "segredo-xyz" not in runs.read_text(encoding="utf-8") and not (tmp_path / "res").exists()
     texto = runs.read_text(encoding="utf-8")
     code, out = _main(mod, monkeypatch, capsys, *args)
     assert code == 1 and "já correu" in out and runs.read_text(encoding="utf-8") == texto
+
+
+def test_lock_pasta_existente_vazia_nao_escreve_inicio(tmp_path, mod, monkeypatch, capsys):
+    """A pasta dos dados é o lock (mkdir atómico antes do `inicio`): já existir, mesmo vazia, recusa sem escrever."""
+    (tmp_path / "g6").mkdir()
+    monkeypatch.setattr(mod, "_verificar", lambda: {p: "0" * 64 for p in mod.FROZEN})
+    code, out = _main(mod, monkeypatch, capsys, "--ensaio", "--g6", str(tmp_path / "g6"), "--runs",
+                      str(tmp_path / "runs.jsonl"), "--resultados", str(tmp_path / "res"))
+    assert code == 1 and "pasta nova" in out and not (tmp_path / "runs.jsonl").exists()
+
+
+def test_relato_nunca_aborta_e_veredicto_no_fim(mod):
+    """(e)/(f) com erro ficam {"erro": tipo} e o md diz que não foram calculados; a última linha é o veredicto global."""
+    assert mod._so_relato(lambda: 1 / 0) == {"erro": "ZeroDivisionError"}
+    assert mod._so_relato(mod._por_faixa, None, [{"x": {"sum": 1, "count": 2}}, {"erro": "ValueError"}]) == {"erro": "ValueError"}
+    crit = {"ab": {"cells": [], "ok": False}, "c": {"ok": False}, "d": {"cells": [], "ok": False}, "g": {"ok": True},
+            "guarda": {"acumulado": [], "v1": [], "ok": False}}
+    r = {"seeds": [5201, 5215], "ensaio": False, "date": "2026-11-19", "commit": "0" * 40, "ganho": False, "reasons": ["(a)"],
+         "criteria": crit, "cells": {}, "dm": {"stat": 0.5, "p": 0.6, "pBonferroni": 1.0, "weeks": 48}, "fugas": {"v1": 0, "v3": 0},
+         "fallbackVazio": {}, "e": {"erro": "KeyError"}, "f": {"erro": "ValueError"}, "sha256": {"a.py": "f" * 64}}
+    md = mod.relato_md(r)
+    assert "falhou (KeyError)" in md and "falhou (ValueError)" in md
+    assert md.rstrip().splitlines()[-1].startswith("**Veredicto global: NÃO PASSA.**") and "`atual`" in md.rstrip().splitlines()[-1]
+
+
+def test_frozen_cobre_o_fecho_dos_imports(mod):
+    """Tudo o que a corrida importa (aquastats_ml a partir do script; relativos e @/ a partir da ponte TS) está no FROZEN."""
+    raiz, pkg = SCRIPT.parents[2], SCRIPT.parents[1] / "src" / "aquastats_ml"
+    vistos, fila = set(), [SCRIPT, raiz / "apps" / "web" / "scripts" / "ml-v1-gerador6.ts"]
+    while fila:
+        p = fila.pop()
+        if p in vistos:
+            continue
+        vistos.add(p)
+        t = p.read_text(encoding="utf-8")
+        if p.suffix == ".py":
+            nomes = set(re.findall(r"from (?:aquastats_ml)?\.?(\w+) import", t)) - {"aquastats_ml"}
+            for m in re.finditer(r"from (?:aquastats_ml|\.) import ([\w, ]+)", t):
+                nomes |= {x.strip() for x in m.group(1).split(",")}
+            fila += [pkg / f"{n}.py" for n in nomes if (pkg / f"{n}.py").is_file()]
+            continue
+        for s in re.findall(r"""(?:from|import)\s*\(?\s*["'](\.{1,2}/[^"']+|@/[^"']+)["']""", t):
+            b = raiz / "apps" / "web" / "src" / s[2:] if s.startswith("@/") else p.parent / s
+            fila += [next(c.resolve() for c in (b.with_suffix(".ts"), b.with_suffix(".tsx"), b / "index.ts") if c.is_file())]
+    usados = {x.relative_to(raiz).as_posix() for x in vistos} - {"ml/scripts/confirmar_v3.py"}
+    assert {"ml/src/aquastats_ml/h1.py", "apps/web/src/lib/ml/backtest.ts"} <= usados
+    assert usados <= set(mod.FROZEN), sorted(usados - set(mod.FROZEN))
