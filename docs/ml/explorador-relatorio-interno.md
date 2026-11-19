@@ -38,7 +38,7 @@ Pela decisão 5 do controlador, um explorador fraco não bloqueia nada. Os núme
 - **Avaliação selada.** Por desenho (A3 (ix)), não há detalhe por padrão. Só há as contagens acima.
 - **Desenvolvimento.** Os padrões abaixo vêm da corrida dev 4 (tune5, 5001–5005) na **base sem plantação**: são estrutura que o explorador encontra nos resíduos do v3.0 sem nenhum efeito plantado. São informativos e não são descobertas validadas.
   - Estados nas 5 sementes: 234 hipóteses, 67 descobertas e 5 vieses de atleta sem explicação (`sem_explicacao`).
-  - Descobertas classificadas falsas (sem efeito do gerador que lhes corresponda sob R19):
+  - Descobertas classificadas falsas (sem efeito do gerador que lhes corresponda sob R19), 47 no total, como na linha 93 de `docs/ml/runs.jsonl` e em `dev-4.json`:
     - `descanso` no âmbito atleta: 13;
     - `posicao` no âmbito atleta: 13;
     - `dias_desde_prova` no âmbito atleta: 5;
@@ -47,7 +47,8 @@ Pela decisão 5 do controlador, um explorador fraco não bloqueia nada. Os núme
     - `fase` no âmbito sessão: 2;
     - `treino_anterior` no âmbito atleta: 2;
     - `dia_semana` e `turno` no âmbito atleta: 1 cada;
-    - `dias_desde_prova×fase` no âmbito equipa: 1.
+    - `dias_desde_prova×fase` e `dia_semana×fase` no âmbito equipa: 1 cada;
+    - `treino_anterior` no âmbito equipa: 1.
   - Descobertas conhecidas (correspondem a um termo do gerador): 8 em `descanso`, 8 em `ginasio_antes`, 2 em `posicao` e 2 em `turno`, todas no âmbito atleta.
 - **Leitura descritiva.** A estrutura mais frequente sem correspondência está em `descanso` e `posicao`. O sinal do resíduo do v3.0 nessas variáveis não coincide com o termo e26 do gerador (por exemplo, `descanso` 0–7,5 sai negativo na equipa, e o e26 é positivo). Fica registado como padrão por explicar. Não há perguntas ao treinador.
 
@@ -60,11 +61,12 @@ Os resultados ficaram commitados em `a7a1595`, e só depois a lista selada foi a
 - **Sem defeito de ligação.**
   - A plantação está exata: o erro máximo do fator é 2,2e-16, e o fator é 1 fora das reps afetadas.
   - Os nomes das variáveis, o formato e os tipos conferem.
-  - Um achado perfeito passa no `corresponde()` em 15/15 sementes, para E-H1, E-H2, E-H3 e E-H7.
+  - Uma descoberta perfeita **no âmbito atleta** passa no `corresponde()` em 15/15 sementes, para E-H1, E-H2, E-H3 e E-H7.
+  - Para E-H3 e E-H7 isto é hipotético: as interações só se testam no âmbito equipa, e aí não há correspondência possível em nenhuma semente (ver abaixo).
 - **Limites do desenho A3, por efeito.** A lista tem 8 efeitos, e 4 deles não são plantáveis.
   - **E-H3 (`descanso×posicao`) e E-H7 (`ginasio_antes×turno`): interações num subconjunto de atletas** (cerca de 30 % e 15 %).
     - A A3 (v) só testa interações no âmbito equipa, com todos os atletas elegíveis.
-    - Isso limita o Jaccard a 0,33 e 0,18, abaixo dos 0,5 de R19.
+    - Isso limita o Jaccard a 0,33 e 0,18, abaixo dos 0,5 de R19. No âmbito equipa, nenhuma descoberta pode corresponder a estes efeitos.
     - Além disso, E-H3 realiza 0,19 %, abaixo dos 0,3 % de R12, porque as séries têm no máximo 8 reps.
   - **E-H2 (`curso`).** Só se testa o nível PC, e a confirmação é toda em PL (A3 (x)). Não foi testável em nenhuma semente.
   - **E-H4 e E-H5: `fora_do_catalogo`.** Por definição, estão fora do alcance do explorador.
@@ -73,6 +75,7 @@ Os resultados ficaram commitados em `a7a1595`, e só depois a lista selada foi a
     - O tipo `controlo_nulo` tem 2 efeitos e nenhum pode ter acerto. Falha por construção, e por isso o mínimo por tipo também não era alcançável.
   - **E-H1 (`dia_semana`, âmbito atleta, cerca de 21 atletas por semente).** Era o único efeito alcançável, e falhou por potência por atleta.
     - Na confirmação, o t mediano por atleta afetado é 1,3, e só 33 % dos afetados têm t ≥ 2.
-    - O sinal chega aos resíduos: 0,83 % medido contra 0,71 % plantado.
+    - O sinal chega aos resíduos: 0,83 % medido contra 0,71 % plantado, na confirmação. No período de hipótese, 0,60 % medido contra 0,71 % plantado.
 - **Teto alcançável: 1/8 (12,5 %), abaixo dos 60 %.** O mínimo de sensibilidade era inalcançável com este desenho, fosse qual fosse o desempenho do explorador.
-- **FDR e falsas em nulos.** O FDR de 1,0 (160 falsas, 0 verdadeiras) e as falsas em nulos de 0,256 (3146 pares) são fraqueza do explorador. Não dependem destes limites, que só afetam a sensibilidade e o mínimo por tipo.
+- **FDR e falsas em nulos.** Valores: FDR de 1,0 (160 falsas, 0 verdadeiras) e falsas em nulos de 0,256 (3146 pares).
+  - *Inferência do construtor, que a linha 98 não diz:* os limites acima só afetam a sensibilidade e o mínimo por tipo. Por isso estes dois valores seriam fraqueza do explorador, independente desses limites.
