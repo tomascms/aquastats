@@ -2082,5 +2082,6 @@ export const en = {
   "{n} reps · erro médio {mape}% · cobertura {coverage} · alertas: {alerts}": "{n} reps · mean error {mape}% · coverage {coverage} · alerts: {alerts}",
   "O ledger de um atleta chegou ao limite de {cap} linhas da API: o relatório não se calcula.": "One athlete's ledger reached the API limit of {cap} rows: the report is not computed.",
   "Não foi possível obter a data do servidor.": "Could not get the server date.",
+  "Olhar {look}: insuficiente.": "Look {look}: insufficient.",
   // @@APPEND@@
 } as const;

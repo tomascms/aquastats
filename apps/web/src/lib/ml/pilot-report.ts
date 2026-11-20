@@ -63,9 +63,9 @@ export type PilotReport = {
   lookDates: [string, string];
   /** Counts per pilot week, from D0 to today (rodagem included). */
   weeks: PilotWeek[];
-  /** The look this report is; 0 while blind. */
+  /** The look this report is; 0 before look 1. An insufficient look 1 stays the report until look 2. */
   look: 0 | 1 | 2;
-  /** While blind: the date of the next look. */
+  /** While v3 errors stay hidden (before look 1, or after an insufficient look 1): the date of the next look. */
   nextLook: string | null;
   /** Counts only, for the period of the look that applies. */
   sufficiency: Sufficiency;
@@ -77,6 +77,11 @@ export type PilotReport = {
 type Pair = { atual: Outcome; v3: Outcome; week: number };
 
 const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
+/** True when the timestamp falls on or before the UTC day `cut`, whatever offset it was written with; an unreadable one does not. */
+const onOrBefore = (timestamp: string, cut: string) => {
+  const time = Date.parse(timestamp);
+  return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) <= cut;
+};
 
 export function pilotReport(input: PilotInput): PilotReport {
   const { d0, today } = input;
@@ -91,13 +96,14 @@ export function pilotReport(input: PilotInput): PilotReport {
   );
   /*
    * The rows as they stood at the end of a day (UTC): times by recordedAt, predictions by predictedAt.
-   * A look reads only what existed at the end of its own day, so times written later never change it
-   * (pre-registration §13.5). null reads everything: the weeks table and the look still ahead.
+   * A look reads what existed at the end of the day before it, closed before its gate opens, so every run
+   * on the look day or later gives the same look (pre-registration §13.11). null reads everything: the
+   * weeks table and the look still ahead.
    */
   const asOf = (cut: string | null) => {
     const outcomes = reconcile(
-      cut ? entries.filter((entry) => entry.predictedAt.slice(0, 10) <= cut) : entries,
-      cut ? input.timeLogs.filter((log) => log.recordedAt.slice(0, 10) <= cut) : input.timeLogs,
+      cut ? entries.filter((entry) => onOrBefore(entry.predictedAt, cut)) : entries,
+      cut ? input.timeLogs.filter((log) => onOrBefore(log.recordedAt, cut)) : input.timeLogs,
     );
     const champion = new Map(outcomes.filter((item) => item.modelKey === CHAMPION).map((item) => [item.repKey, item]));
     const pairs: Pair[] = outcomes
@@ -139,23 +145,17 @@ export function pilotReport(input: PilotInput): PilotReport {
   };
 
   const base = { e0, lookDates, weeks };
-  const blind = (nextLook: string, lastWeekOfLook: number): PilotReport => ({
-    ...base,
-    look: 0,
-    nextLook,
-    sufficiency: sufficiency(entering(now, lastWeekOfLook), lastWeekOfLook),
-    criteria: null,
-    verdict: null,
-  });
   const [first, second] = PILOT.looks;
-  if (today < lookDates[0]) return blind(lookDates[0], first.lastWeek);
-  const atLook1 = asOf(lookDates[0]);
+  if (today < lookDates[0]) {
+    return { ...base, look: 0, nextLook: lookDates[0], sufficiency: sufficiency(entering(now, first.lastWeek), first.lastWeek), criteria: null, verdict: null };
+  }
+  const atLook1 = asOf(addDays(lookDates[0], -1));
   const list1 = entering(atLook1, first.lastWeek);
   const suff1 = sufficiency(list1, first.lastWeek);
   if (suff1.met) return decide(1, suff1, list1, atLook1.outcomes);
-  // Look 1 was insufficient: look 2 judges weeks 3–12, and until its day only counts come out.
-  if (today < lookDates[1]) return blind(lookDates[1], second.lastWeek);
-  const atLook2 = asOf(lookDates[1]);
+  // Look 1 was insufficient: its S1–S3 stay the report (§9 records them) and, until look 2, only counts come out.
+  if (today < lookDates[1]) return { ...base, look: 1, nextLook: lookDates[1], sufficiency: suff1, criteria: null, verdict: null };
+  const atLook2 = asOf(addDays(lookDates[1], -1));
   const list2 = entering(atLook2, second.lastWeek);
   const suff2 = sufficiency(list2, second.lastWeek);
   if (!suff2.met) return { ...base, look: 2, nextLook: null, sufficiency: suff2, criteria: null, verdict: "INCONCLUSIVO" };

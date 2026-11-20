@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { addDays } from "../dates";
 import type { TimeLog } from "../types";
 import type { LedgerEntry } from "./ledger";
-import { pilotReport, type PilotInput } from "./pilot-report";
+import { pilotReport, type PilotInput, type PilotReport } from "./pilot-report";
 
 // Pre-registration §2–§4 on synthetic rows. D0 is a Monday; E0 = D0 + 14; looks on E0 + 44 and E0 + 72.
 const D0 = "2027-01-04";
@@ -113,7 +113,7 @@ test("semana com exatamente 30 pares é válida", () => {
   assert.ok(report.weeks.slice(2, 8).every((week) => week.pairs === 30 && week.valid));
 });
 
-test("S1, S2 e S3 falham cada uma por si; sem critérios no olhar 1 e continua até ao olhar 2", () => {
+test("S1, S2 e S3 falham cada uma por si; o olhar 1 fica insuficiente, sem critérios, até ao olhar 2", () => {
   const eight = team(8);
   const s1 = pilotReport(build(grid(eight, EVAL1, 4, GOOD), eight, LOOK1)); // 6 × 32 = 192 pares
   assert.deepEqual([s1.sufficiency.s1, s1.sufficiency.s2, s1.sufficiency.s3], [false, true, true]);
@@ -123,7 +123,7 @@ test("S1, S2 e S3 falham cada uma por si; sem critérios no olhar 1 e continua a
   const s3 = pilotReport(build(grid(five, EVAL1, 7, GOOD), five, LOOK1)); // 5 atletas com ≥ 20 pares
   assert.deepEqual([s3.sufficiency.s1, s3.sufficiency.s2, s3.sufficiency.s3], [true, true, false]);
   for (const report of [s1, s2, s3]) {
-    assert.equal(report.look, 0);
+    assert.equal(report.look, 1);
     assert.equal(report.nextLook, LOOK2);
     assert.equal(report.criteria, null);
     assert.equal(report.verdict, null);
@@ -142,33 +142,38 @@ test("olhar 2: semanas 3–12; suficiente decide, insuficiente dá INCONCLUSIVO 
   assert.equal(later.verdict, "PASSA");
 });
 
-/** Times of the given weeks written on `day` (recordedAt), not on the day they were swum. */
-const writtenOn = (input: PilotInput, weeks: number[], day: string): PilotInput => ({
+/** Times of the given weeks written at `at` (recordedAt), not on the day they were swum. */
+const writtenAt = (input: PilotInput, weeks: number[], at: string): PilotInput => ({
   ...input,
-  timeLogs: input.timeLogs.map((log) => (weeks.includes(Number(log.workoutId.slice(1))) ? { ...log, recordedAt: `${day}T10:00:00Z` } : log)),
+  timeLogs: input.timeLogs.map((log) => (weeks.includes(Number(log.workoutId.slice(1))) ? { ...log, recordedAt: at } : log)),
 });
+const look = (report: PilotReport) => {
+  const { look: number, nextLook, verdict, criteria, sufficiency } = report;
+  return [number, nextLook, verdict, criteria, sufficiency.to, sufficiency.pairs, sufficiency.validWeeks, sufficiency.athletes];
+};
 
-test("tempos tardios: olhar 1 insuficiente no seu dia fica insuficiente; às cegas até ao olhar 2, que avalia as semanas 3–12", () => {
+test("tempos escritos no dia do olhar 1 não entram: olhar 1 insuficiente igual em todas as corridas, com S1–S3; o olhar 2 avalia as semanas 3–12", () => {
   const eight = team(8);
   const reps = grid(eight, EVAL1, 5, GOOD);
-  // Weeks 7–8 swum on time but written the day after look 1: on its day there were 160 pairs in 4 weeks.
-  const late = (today: string) => pilotReport(writtenOn(build(reps, eight, today), [7, 8], addDays(LOOK1, 1)));
-  const between = late(addDays(LOOK1, 2));
-  assert.deepEqual([between.look, between.nextLook, between.criteria, between.verdict], [0, LOOK2, null, null]);
-  assert.equal(between.sufficiency.to, addDays(D0, 83));
+  // The owner runs look 1 at 10:00 and at 18:00 the coach writes weeks 7–8: on the eve there were 160 pairs in 4 weeks.
+  const late = (today: string) => pilotReport(writtenAt(build(reps, eight, today), [7, 8], `${LOOK1}T18:00:00Z`));
+  const look1 = [1, LOOK2, null, null, addDays(D0, 55), 160, 4, 8];
+  assert.deepEqual(look(late(LOOK1)), look1);
+  assert.deepEqual(look(late(addDays(LOOK1, 2))), look1);
   const look2 = late(LOOK2);
-  assert.equal(look2.look, 2);
+  assert.deepEqual(look(look2).slice(0, 2), [2, null]);
   assert.deepEqual([look2.sufficiency.to, look2.sufficiency.pairs, look2.sufficiency.validWeeks], [addDays(D0, 83), 240, 6]);
   assert.equal(look2.verdict, "PASSA");
 });
 
-test("um olhar lê só o que existia no fim do seu dia: tempos escritos depois não o mudam", () => {
+test("um olhar lê só o que existia no fim da véspera (dia UTC): tempos escritos depois não o mudam", () => {
   const eight = team(8);
-  // Week 8 gets 40 more pairs, v3 far worse, written after look 1: the decided look 1 stays as it was.
+  // Week 8 gets 40 more pairs, v3 far worse, written at 23:30 of the eve at UTC−1, already the look day in UTC.
   const reps = [...grid(eight, EVAL1, 5, GOOD), ...grid(eight, [8], 5, { atual: 1, v3: 9 })];
   const input = build(reps, eight, addDays(LOOK1, 10));
   const lateIds = new Set(input.timeLogs.slice(240).map((log) => log.id));
-  const report = pilotReport({ ...input, timeLogs: input.timeLogs.map((log) => (lateIds.has(log.id) ? { ...log, recordedAt: `${addDays(LOOK1, 1)}T10:00:00Z` } : log)) });
+  const at = `${addDays(LOOK1, -1)}T23:30:00-01:00`;
+  const report = pilotReport({ ...input, timeLogs: input.timeLogs.map((log) => (lateIds.has(log.id) ? { ...log, recordedAt: at } : log)) });
   assert.deepEqual([report.look, report.sufficiency.pairs, report.verdict], [1, 240, "PASSA"]);
   assert.equal(pilotReport(input).verdict, "NÃO PASSA");
 });
