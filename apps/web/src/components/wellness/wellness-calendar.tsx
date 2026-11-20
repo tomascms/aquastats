@@ -106,6 +106,13 @@ export function WellnessCalendar({ athlete, editable }: { athlete: Athlete; edit
   );
 }
 
+type DayFields = { sleep: string; gym: GymType | null; gymWhen: WellnessEntry["gymWhen"]; recovery: number | null; rpe: number | null };
+
+/** The entry a day's form saves. Clearing the gym type clears its before/after too (ML v3 pilot). */
+export function dayEntry(date: string, { sleep, gym, gymWhen, recovery, rpe }: DayFields): WellnessEntry {
+  return { date, sleepHours: sleep ? Number(sleep.replace(",", ".")) : null, gym, gymWhen: gym ? gymWhen : null, recovery, rpe };
+}
+
 function DayForm({ athlete, date, entry, onDone }: { athlete: Athlete; date: string; entry?: WellnessEntry; onDone: (next: string | null) => void }) {
   const t = useT();
   const [sleep, setSleep] = useState(entry?.sleepHours != null ? String(entry.sleepHours) : "");
@@ -117,7 +124,7 @@ function DayForm({ athlete, date, entry, onDone }: { athlete: Athlete; date: str
 
   async function save() {
     setBusy(true);
-    const next: WellnessEntry = { date, sleepHours: sleep ? Number(sleep.replace(",", ".")) : null, gym, gymWhen: gym ? gymWhen : null, recovery, rpe };
+    const next = dayEntry(date, { sleep, gym, gymWhen, recovery, rpe });
     try {
       await actions.patchOwnAthlete(athlete.id, { wellness: [...(athlete.wellness ?? []).filter((item) => item.date !== date), next] });
       toast.success(t("Guardado"));
