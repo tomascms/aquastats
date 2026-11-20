@@ -6,7 +6,7 @@
  *   npm run ml:ledger-report -- --predictions <p.json> --snapshot <s.json>
  */
 import { readFileSync } from "node:fs";
-import { ledgerReport, type LedgerEntry } from "../src/lib/ml/ledger";
+import { ledgerReport, splitBlinded, type LedgerEntry } from "../src/lib/ml/ledger";
 import type { TimeLog } from "../src/lib/types";
 
 const args = process.argv.slice(2);
@@ -27,10 +27,12 @@ const { timeLogs } = JSON.parse(readFileSync(snapshotPath, "utf8")) as { timeLog
 const pct = (value: number | null) => (value == null || !Number.isFinite(value) ? "—" : `${value.toFixed(2)} %`);
 const share = (value: number | null) => (value == null ? "—" : `${(value * 100).toFixed(0)} %`);
 
-const rows = ledgerReport(entries, timeLogs ?? []).sort((a, b) => a.modelKey.localeCompare(b.modelKey));
+const { visible, blindCounts } = splitBlinded(entries);
+const rows = ledgerReport(visible, timeLogs ?? []).sort((a, b) => a.modelKey.localeCompare(b.modelKey));
 if (!rows.length) console.log("Sem previsões reconciliadas com tempos.");
 for (const { modelKey, nominal, record, alerts } of rows) {
   console.log(`${modelKey}  n=${record.n}  MAPE=${pct(record.mapePct)}  viés=${pct(record.biasPct)}  cobertura=${share(record.coverage)} (nominal ${share(nominal)})`);
   for (const week of record.weekly) console.log(`  ${week.week}  n=${String(week.n).padStart(4)}  MAPE=${pct(week.mapePct)}  cobertura=${share(week.coverage)}`);
   console.log(alerts.length ? `  ALERTAS (2 semanas seguidas): ${alerts.map((alert) => alert.kind).join(", ")}` : "  Sem alertas persistentes.");
 }
+for (const [modelKey, n] of blindCounts) console.log(`${modelKey}  ${n} previsões registadas; às cegas até o piloto olhar (a página interna do piloto mostra as contagens).`);
