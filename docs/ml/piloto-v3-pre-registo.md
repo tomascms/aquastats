@@ -301,3 +301,30 @@ para a reconstituição de um olhar já feito. O olhar registado (§9) manda.
   fim da semana 8". O mesmo vale para o olhar 2: E0 + 72 é três dias depois do domingo que fecha a semana 12. As datas
   não mudam.
 - §7, 1.ª alínea: a referência é a spec §11, e não a spec §8.
+
+### Aditamento datado — 2026-11-20, segundo (correção 2 da Task 17, antes de D0)
+
+O texto acima fica como estava; onde isto o contraria, vale isto.
+
+**13.11 Corte na véspera do olhar (corrige 13.5).**
+
+- A 13.5 dizia que não havia janela. Isso era falso para o próprio dia do olhar. Um tempo escrito nesse dia, depois de
+  o dono correr o olhar, entrava nas corridas seguintes e podia mudar o resultado do olhar 1.
+- Cada olhar passa a ler só os tempos com `recordedAt` e as previsões com `predictedAt` até ao fim da **véspera** do
+  olhar (dia UTC). O corte fica fechado antes de o portão abrir, e todas as corridas no dia do olhar ou depois dão o
+  mesmo olhar.
+- Consequência: para entrarem num olhar, os tempos do período têm de estar escritos até ao fim da terça-feira antes do
+  olhar (dia UTC). Isto deixa segunda e terça depois do domingo que fecha a última semana do período.
+- O limite de 13.5 sobre o UTC passa para a véspera. Na hora de verão (olhar 2), um tempo escrito entre as 00:00 e a
+  01:00 de Lisboa do próprio dia do olhar ainda entra. O limite das correções e apagamentos depois do corte mantém-se.
+
+**13.12 Olhar 1 insuficiente na página.** No dia do olhar 1 e até ao olhar 2, um olhar 1 insuficiente continua a ser o
+relatório: olhar 1, sem critérios nem veredicto, com as suas contagens S1–S3 sobre o corte da véspera. São essas
+contagens que se registam em `docs/ml/runs.jsonl` (§9). Do v3 continuam a sair só contagens até ao olhar 2.
+
+**13.13 Leitura dos carimbos.** `recordedAt` e `predictedAt` leem-se como instantes e passam a dia UTC
+(`new Date(x).toISOString().slice(0, 10)`), qualquer que seja o fuso com que vêm escritos. Um carimbo ilegível não
+entra num corte.
+
+**13.14 Código.** O `pilotReport` passa ao commit `fe90695`, que substitui o `0bfb7b8` de 13.9. A regra de 13.3
+mantém-se.
