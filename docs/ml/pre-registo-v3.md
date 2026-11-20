@@ -284,3 +284,11 @@ Escrita e commitada antes da corrida dev 4 e da avaliação selada, por decisão
   - Não tem verdade do gerador (não entra no mapa de (viii)), tal como `material`, `dia_semana`, `dias_desde_prova` e `erros_colegas`. Uma descoberta nela só pode ser verdadeira ou falsa.
   - `material` continua fora porque é constante no gerador6 (sempre []). Um efeito selado em `material`, em `fora_do_catalogo` ou numa interação com `grupo` conta como não encontrado.
 - **Clarificação de (viii).** Numa interação, "a soma dos termos das duas variáveis" é a soma dos termos **distintos**. Em `descanso×posicao`, as duas variáveis dão e26, e conta-se e26 uma vez, não 2·e26. O mesmo vale para `curso×fase` (e25).
+
+## Adenda A4 (a recuperação de parâmetros da secção 4 não foi corrida) — 2026-11-20
+
+Registo, na revisão final do ramo de 2026-11-20. Não muda nenhum limiar das secções 2–8.
+
+- **Omissão.** A secção 4 pré-registou uma corrida de recuperação de parâmetros em dev5 sobre o modelo final aceite. Não foi corrida. Nenhuma linha de `runs.jsonl`, nenhum relatório nem nenhuma adenda anterior a menciona; a omissão só foi encontrada nesta revisão.
+- **Consequência (a da secção 4, por defeito).** Sem a corrida, as explicações por atleta (spec §7.4) ficam fora da interface. É o que já acontece: o site não mostra parâmetros por atleta.
+- **Condição futura.** Qualquer interface que mostre parâmetros por atleta (por exemplo o β do pacote 1) tem primeiro de correr a secção 4 em dev5, exatamente como pré-registada, e registá-la em `docs/ml/runs.jsonl`.
