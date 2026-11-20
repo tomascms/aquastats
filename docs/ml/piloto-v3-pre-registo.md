@@ -328,3 +328,7 @@ entra num corte.
 
 **13.14 Código.** O `pilotReport` passa ao commit `fe90695`, que substitui o `0bfb7b8` de 13.9. A regra de 13.3
 mantém-se.
+
+**13.15 Ferramenta semanal (2026-11-20).** `ml:ledger-report` passa a excluir as métricas do `v3@3.0` (só imprime a
+contagem de previsões), pelo que a vigilância semanal do `atual@1` do §3 não calcula nenhuma métrica do v3. A regra de 13.3
+mantém-se.

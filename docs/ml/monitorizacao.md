@@ -15,6 +15,11 @@ migração 010) a previsão dos dois modelos para cada rep. A API recusa qualque
 depois de o tempo existir: a previsão que conta é sempre a de antes. Os tempos introduzidos depois
 são emparelhados com essas previsões (reconciliação).
 
+> **Nota de 2026-11-20.** Desde 2026-11-20 o único desafiante em sombra é o `v3@3.0`, enquanto o campeão for o `atual`.
+> A série `estado@1.0.1` deixou de crescer, por decisão da Task 17. A regra de cegueira do piloto
+> (`piloto-v3-pre-registo.md` §3/§6) aplica-se: nenhuma métrica de erro do v3 se calcula nem mostra antes de cada olhar.
+> O v3 só é avaliado nos olhares do piloto, pelo relatório do piloto.
+
 **Pré-requisitos** (dependem de autorização): migração 010 aplicada em produção, API e site
 publicados com esta versão.
 
@@ -48,6 +53,10 @@ Não há ecrã com estes indicadores (o painel foi removido no commit 78906f3). 
    cobertura vs nominal, tabela semanal e alertas persistentes.
 4. Um alerta só conta se aparecer em **2 janelas seguidas** (com e sem a última semana); um alerta numa só janela não
    justifica reverter.
+
+> **Nota de 2026-11-20.** O script `ml:ledger-report` exclui as métricas do `v3@3.0` (regra de cegueira do piloto,
+> `piloto-v3-pre-registo.md` §3/§6): para essa chave só imprime a contagem de previsões. O v3 avalia-se apenas nos olhares
+> do piloto, pelo relatório do piloto. A vigilância semanal do `atual@1` continua como acima.
 
 Indicadores, por chave `model@version`:
 
