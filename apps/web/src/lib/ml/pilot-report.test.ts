@@ -142,6 +142,37 @@ test("olhar 2: semanas 3–12; suficiente decide, insuficiente dá INCONCLUSIVO 
   assert.equal(later.verdict, "PASSA");
 });
 
+/** Times of the given weeks written on `day` (recordedAt), not on the day they were swum. */
+const writtenOn = (input: PilotInput, weeks: number[], day: string): PilotInput => ({
+  ...input,
+  timeLogs: input.timeLogs.map((log) => (weeks.includes(Number(log.workoutId.slice(1))) ? { ...log, recordedAt: `${day}T10:00:00Z` } : log)),
+});
+
+test("tempos tardios: olhar 1 insuficiente no seu dia fica insuficiente; às cegas até ao olhar 2, que avalia as semanas 3–12", () => {
+  const eight = team(8);
+  const reps = grid(eight, EVAL1, 5, GOOD);
+  // Weeks 7–8 swum on time but written the day after look 1: on its day there were 160 pairs in 4 weeks.
+  const late = (today: string) => pilotReport(writtenOn(build(reps, eight, today), [7, 8], addDays(LOOK1, 1)));
+  const between = late(addDays(LOOK1, 2));
+  assert.deepEqual([between.look, between.nextLook, between.criteria, between.verdict], [0, LOOK2, null, null]);
+  assert.equal(between.sufficiency.to, addDays(D0, 83));
+  const look2 = late(LOOK2);
+  assert.equal(look2.look, 2);
+  assert.deepEqual([look2.sufficiency.to, look2.sufficiency.pairs, look2.sufficiency.validWeeks], [addDays(D0, 83), 240, 6]);
+  assert.equal(look2.verdict, "PASSA");
+});
+
+test("um olhar lê só o que existia no fim do seu dia: tempos escritos depois não o mudam", () => {
+  const eight = team(8);
+  // Week 8 gets 40 more pairs, v3 far worse, written after look 1: the decided look 1 stays as it was.
+  const reps = [...grid(eight, EVAL1, 5, GOOD), ...grid(eight, [8], 5, { atual: 1, v3: 9 })];
+  const input = build(reps, eight, addDays(LOOK1, 10));
+  const lateIds = new Set(input.timeLogs.slice(240).map((log) => log.id));
+  const report = pilotReport({ ...input, timeLogs: input.timeLogs.map((log) => (lateIds.has(log.id) ? { ...log, recordedAt: `${addDays(LOOK1, 1)}T10:00:00Z` } : log)) });
+  assert.deepEqual([report.look, report.sufficiency.pairs, report.verdict], [1, 240, "PASSA"]);
+  assert.equal(pilotReport(input).verdict, "NÃO PASSA");
+});
+
 test("só a equipa do piloto, só atual@1 e v3@3.0, só desde D0", () => {
   const athletes = team(8);
   const input = build(grid(athletes, EVAL1, 5, GOOD), athletes, LOOK1);

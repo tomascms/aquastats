@@ -1,9 +1,8 @@
-import { addDays } from "../dates";
+import { addDays, seasonEnd } from "../dates";
 import { hasClockTime } from "../swim-time";
 import type { Athlete, TimeLog, Workout } from "../types";
 import { dayNumber } from "./backtest";
 import { modelKeyOf, persistentAlerts, PROMOTION_MIN_REPS, PROMOTION_MIN_WEEKS, promotionReport, reconcile, type LedgerEntry, type Outcome } from "./ledger";
-import { seasonEnd } from "./ml-export";
 import { MODELS } from "./models";
 import { fpnCategory } from "./realism";
 
@@ -75,7 +74,7 @@ export type PilotReport = {
   verdict: "PASSA" | "NÃO PASSA" | "INCONCLUSIVO" | null;
 };
 
-type Pair = { atual: Outcome; v3: Outcome; week: number; d: number };
+type Pair = { atual: Outcome; v3: Outcome; week: number };
 
 const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
 
@@ -90,17 +89,27 @@ export function pilotReport(input: PilotInput): PilotReport {
   const entries = input.entries.filter(
     (entry) => team.has(entry.athleteId) && entry.targetDate >= d0 && [CHAMPION, CHALLENGER].includes(modelKeyOf(entry.model, entry.modelVersion)),
   );
-  const outcomes = reconcile(entries, input.timeLogs);
-  const champion = new Map(outcomes.filter((item) => item.modelKey === CHAMPION).map((item) => [item.repKey, item]));
-  const pairs: Pair[] = outcomes
-    .filter((item) => item.modelKey === CHALLENGER && champion.has(item.repKey))
-    .map((v3) => {
-      const atual = champion.get(v3.repKey)!;
-      return { atual, v3, week: weekOf(v3.date), d: Math.abs(v3.errorPct) - Math.abs(atual.errorPct) };
-    });
+  /*
+   * The rows as they stood at the end of a day (UTC): times by recordedAt, predictions by predictedAt.
+   * A look reads only what existed at the end of its own day, so times written later never change it
+   * (pre-registration §13.5). null reads everything: the weeks table and the look still ahead.
+   */
+  const asOf = (cut: string | null) => {
+    const outcomes = reconcile(
+      cut ? entries.filter((entry) => entry.predictedAt.slice(0, 10) <= cut) : entries,
+      cut ? input.timeLogs.filter((log) => log.recordedAt.slice(0, 10) <= cut) : input.timeLogs,
+    );
+    const champion = new Map(outcomes.filter((item) => item.modelKey === CHAMPION).map((item) => [item.repKey, item]));
+    const pairs: Pair[] = outcomes
+      .filter((item) => item.modelKey === CHALLENGER && champion.has(item.repKey))
+      .map((v3) => ({ atual: champion.get(v3.repKey)!, v3, week: weekOf(v3.date) }));
+    const pairsByWeek = new Map<number, number>();
+    for (const pair of pairs) pairsByWeek.set(pair.week, (pairsByWeek.get(pair.week) ?? 0) + 1);
+    return { outcomes, pairs, pairsByWeek };
+  };
+  type Rows = ReturnType<typeof asOf>;
+  const now = asOf(null);
 
-  const pairsByWeek = new Map<number, number>();
-  for (const pair of pairs) pairsByWeek.set(pair.week, (pairsByWeek.get(pair.week) ?? 0) + 1);
   const workoutDate = new Map(input.workouts.map((workout) => [workout.id, workout.date]));
   const timedByWeek = new Map<number, number>();
   for (const log of input.timeLogs) {
@@ -111,15 +120,14 @@ export function pilotReport(input: PilotInput): PilotReport {
   const lastWeek = Math.max(0, weekOf(today));
   const weeks: PilotWeek[] = Array.from({ length: lastWeek }, (_, index) => {
     const week = index + 1;
-    const pairCount = pairsByWeek.get(week) ?? 0;
+    const pairCount = now.pairsByWeek.get(week) ?? 0;
     return { week, start: addDays(d0, 7 * index), timedReps: timedByWeek.get(week) ?? 0, pairs: pairCount, valid: week > PILOT.rodagemWeeks && pairCount >= PILOT.validWeekPairs };
   });
 
   // The pairs that enter a look: evaluation weeks up to its last week, valid weeks only (§4.1).
-  const entering = (lastWeekOfLook: number) =>
-    pairs.filter((pair) => pair.week > PILOT.rodagemWeeks && pair.week <= lastWeekOfLook && (pairsByWeek.get(pair.week) ?? 0) >= PILOT.validWeekPairs);
-  const sufficiency = (lastWeekOfLook: number): Sufficiency => {
-    const list = entering(lastWeekOfLook);
+  const entering = (rows: Rows, lastWeekOfLook: number) =>
+    rows.pairs.filter((pair) => pair.week > PILOT.rodagemWeeks && pair.week <= lastWeekOfLook && (rows.pairsByWeek.get(pair.week) ?? 0) >= PILOT.validWeekPairs);
+  const sufficiency = (list: Pair[], lastWeekOfLook: number): Sufficiency => {
     const perAthlete = new Map<string, number>();
     for (const pair of list) perAthlete.set(pair.v3.athleteId, (perAthlete.get(pair.v3.athleteId) ?? 0) + 1);
     const validWeeks = new Set(list.map((pair) => pair.week)).size;
@@ -131,23 +139,38 @@ export function pilotReport(input: PilotInput): PilotReport {
   };
 
   const base = { e0, lookDates, weeks };
+  const blind = (nextLook: string, lastWeekOfLook: number): PilotReport => ({
+    ...base,
+    look: 0,
+    nextLook,
+    sufficiency: sufficiency(entering(now, lastWeekOfLook), lastWeekOfLook),
+    criteria: null,
+    verdict: null,
+  });
   const [first, second] = PILOT.looks;
-  const suff1 = sufficiency(first.lastWeek);
-  if (today < lookDates[0]) return { ...base, look: 0, nextLook: lookDates[0], sufficiency: suff1, criteria: null, verdict: null };
-  if (suff1.met) return decide(1, suff1, entering(first.lastWeek));
-  const suff2 = sufficiency(second.lastWeek);
-  if (today < lookDates[1]) return { ...base, look: 0, nextLook: lookDates[1], sufficiency: suff2, criteria: null, verdict: null };
+  if (today < lookDates[0]) return blind(lookDates[0], first.lastWeek);
+  const atLook1 = asOf(lookDates[0]);
+  const list1 = entering(atLook1, first.lastWeek);
+  const suff1 = sufficiency(list1, first.lastWeek);
+  if (suff1.met) return decide(1, suff1, list1, atLook1.outcomes);
+  // Look 1 was insufficient: look 2 judges weeks 3–12, and until its day only counts come out.
+  if (today < lookDates[1]) return blind(lookDates[1], second.lastWeek);
+  const atLook2 = asOf(lookDates[1]);
+  const list2 = entering(atLook2, second.lastWeek);
+  const suff2 = sufficiency(list2, second.lastWeek);
   if (!suff2.met) return { ...base, look: 2, nextLook: null, sufficiency: suff2, criteria: null, verdict: "INCONCLUSIVO" };
-  return decide(2, suff2, entering(second.lastWeek));
+  return decide(2, suff2, list2, atLook2.outcomes);
 
-  function decide(look: 1 | 2, suff: Sufficiency, list: Pair[]): PilotReport {
+  function decide(look: 1 | 2, suff: Sufficiency, list: Pair[], outcomes: Outcome[]): PilotReport {
+    // The first and only place an error of v3@3.0 is computed: per pair, |v3 error| − |atual error|, in pp.
+    const d = (pair: Pair) => Math.abs(pair.v3.errorPct) - Math.abs(pair.atual.errorPct);
     const promotion = promotionReport(
       list.flatMap((pair) => [pair.atual, pair.v3]),
       "atual",
       "v3",
     );
     const weekly = new Map<number, number[]>();
-    for (const pair of list) weekly.set(pair.week, [...(weekly.get(pair.week) ?? []), pair.d]);
+    for (const pair of list) weekly.set(pair.week, [...(weekly.get(pair.week) ?? []), d(pair)]);
     const weeklyMeans = [...weekly.values()].map(mean);
     const needed = Math.ceil(PILOT.c3Share * weeklyMeans.length);
     const better = weeklyMeans.filter((value) => value < 0).length;
@@ -168,11 +191,12 @@ export function pilotReport(input: PilotInput): PilotReport {
     const perAthlete = new Map<string, number[]>();
     for (const pair of list) {
       const athlete = team.get(pair.v3.athleteId)!;
+      const value = d(pair);
       const sex = athlete.gender === "M" || athlete.gender === "F" ? athlete.gender : null;
-      if (sex) add("sexo", sex, pair.d);
-      if (sex && athlete.dateOfBirth) add("escalão", fpnCategory(Number(athlete.dateOfBirth.slice(0, 4)), sex, seasonEnd(pair.v3.date)), pair.d);
-      if (athlete.primaryStroke) add("estilo", athlete.primaryStroke, pair.d);
-      perAthlete.set(athlete.id, [...(perAthlete.get(athlete.id) ?? []), pair.d]);
+      if (sex) add("sexo", sex, value);
+      if (sex && athlete.dateOfBirth) add("escalão", fpnCategory(Number(athlete.dateOfBirth.slice(0, 4)), sex, seasonEnd(pair.v3.date)), value);
+      if (athlete.primaryStroke) add("estilo", athlete.primaryStroke, value);
+      perAthlete.set(athlete.id, [...(perAthlete.get(athlete.id) ?? []), value]);
     }
     const subgroups = [...groups.values()].map((group) => ({
       dimension: group.dimension,

@@ -6,6 +6,7 @@ import { V1 } from "./registry";
 import { DEFAULT_OPTIONS } from "./state-model";
 import { V1_CALIBRATION, V1_OPTIONS, V1_VERSION } from "./v1";
 import { expectedTimes } from "../coach-analysis";
+import { seasonEnd } from "../dates";
 
 /*
  * Tables for the offline ML harness (ml/): one row per plausible rep and one per (rep, predictor, horizon).
@@ -63,8 +64,6 @@ export const EXPORT_PREDICTORS: { label: string; predictor: Predictor }[] = [
     }),
   },
 ];
-
-export const seasonEnd = (date: string) => Number(date.slice(0, 4)) + (Number(date.slice(5, 7)) >= 8 ? 1 : 0);
 
 /** `predictors`: subconjunto de EXPORT_PREDICTORS (p. ex. só o v1.0.1 nas corridas de seleção da ponte v3); por omissão, todos. */
 export function mlTables(dataset: Dataset, horizons: Horizon[] = [HORIZONS.rep, HORIZONS.day], predictors = EXPORT_PREDICTORS): { reps: RepRow[]; predictions: PredRow[] } {

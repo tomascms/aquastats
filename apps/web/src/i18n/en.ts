@@ -2080,5 +2080,7 @@ export const en = {
   "não cumpre": "not met",
   "Modelo mostrado (atual@1), desde D0": "Shown model (atual@1), since D0",
   "{n} reps · erro médio {mape}% · cobertura {coverage} · alertas: {alerts}": "{n} reps · mean error {mape}% · coverage {coverage} · alerts: {alerts}",
+  "O ledger de um atleta chegou ao limite de {cap} linhas da API: o relatório não se calcula.": "One athlete's ledger reached the API limit of {cap} rows: the report is not computed.",
+  "Não foi possível obter a data do servidor.": "Could not get the server date.",
   // @@APPEND@@
 } as const;
