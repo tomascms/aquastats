@@ -252,3 +252,52 @@ piloto escolhida pelo dono (não nomeada). Acesso do dono: membro da equipa do p
 **13.4 Ginásio antes/depois (complementa §10).** Campo `gymWhen: "before" | "after"`, facultativo, no registo do dia
 do bem-estar, só com um tipo de ginásio (commit `e1bcf59`). Num dia com dois treinos de água, quem o ler trata-o como
 desconhecido. Nenhum dos dois modelos o lê, e nada em §4 o usa.
+
+### Aditamento datado — 2026-11-20 (correção 1 da Task 17, antes de D0)
+
+Correções pedidas pelo controlador na revisão da Fase 2. Nenhuma assenta em dados do piloto. O texto acima fica como
+estava; onde isto o contraria, vale isto.
+
+**13.5 Cada olhar lê os dados do fim do seu dia (substitui o "Limite" de 13.3).**
+
+- Um olhar usa só os tempos com `recordedAt` até ao fim do dia do olhar e as previsões com `predictedAt` até ao fim do
+  mesmo dia (dia em UTC). Tempos escritos depois não mudam esse olhar. Um olhar 1 insuficiente fica insuficiente: entre
+  ele e o olhar 2 a página só dá contagens, e o olhar 2 avalia as semanas 3 a 12, como diz §3.
+- Porquê isto e não um valor registado junto do D0: é a opção mais simples que é correta. Não pede um passo humano nem
+  um build novo no dia do olhar. Também não deixa uma janela, entre o olhar e esse registo, em que a página decide sozinha
+  com dados novos. A mesma regra serve os dois olhares e está nos testes (`pilot-report.test.ts`, tempos tardios).
+- Limite: corrigir ou apagar depois do olhar um tempo do período tira essa rep da reconstituição, porque a correção
+  muda o `recordedAt` para a hora da correção. O olhar que conta continua a ser o registado em `docs/ml/runs.jsonl`
+  (§9), e uma correção posterior não o reabre.
+- Limite: o dia é UTC. Na hora de verão (olhar 2), um tempo escrito entre as 00:00 e a 01:00 de Lisboa do dia
+  seguinte ao olhar ainda entra nesse olhar.
+
+**13.6 Leitura do ledger (substitui a alínea "Ledger" de 13.3).** `GET /api/v1/predictions?since=D0&athleteId=…`, um
+pedido por atleta da equipa. A API devolve no máximo 20 000 linhas por pedido, as mais recentes primeiro. Se uma
+resposta chegar às 20 000, a página não calcula e mostra um erro, em vez de perder as primeiras semanas sem aviso.
+
+**13.7 Data do portão às cegas.** O "hoje" da página é o dia do servidor em UTC, lido do cabeçalho `Date` de
+`/api/ml-config`, e não o relógio do browser. Sem esse cabeçalho, a página não calcula. Limite: continua a ser só um
+portão de interface. Quem tem os dados pode correr o código com outra data, e isso é leitura antecipada (§6).
+
+**13.8 Atletas que saem do clube.** A equipa do piloto é a lista de atletas que o site carrega quando a página abre.
+Um atleta que sai da equipa, ou é apagado, desaparece das contagens e dos pares das semanas passadas. Isto vale também
+para a reconstituição de um olhar já feito. O olhar registado (§9) manda.
+
+**13.9 Página e código.**
+
+- A página mostra a equipa e o D0 que usa.
+- `seasonEnd` passa de `ml-export.ts` para `apps/web/src/lib/dates.ts`, sem mudar. O relatório deixa de puxar o
+  harness para o cliente.
+- A diferença por par (|erro do v3| − |erro do `atual`|) só se calcula dentro do olhar que decide. Antes disso, nenhum
+  agregado do `v3@3.0` (MAPE, ΔMAPE, CRPS, cobertura, alertas) se calcula. `reconcile`, código partilhado do ledger,
+  continua a guardar o erro de cada rep reconciliada.
+- `pilotReport` passa ao commit `0bfb7b8`, que substitui `a832e34` em 13.3. A regra de 13.3 mantém-se: se mudar até
+  ao olhar, o SHA novo e o porquê vão num aditamento datado antes do olhar.
+
+**13.10 Redação.**
+
+- §3, olhar 1: E0 + 44 é a quarta-feira três dias depois do domingo que fecha a semana 8, e não "dois dias depois do
+  fim da semana 8". O mesmo vale para o olhar 2: E0 + 72 é três dias depois do domingo que fecha a semana 12. As datas
+  não mudam.
+- §7, 1.ª alínea: a referência é a spec §11, e não a spec §8.
