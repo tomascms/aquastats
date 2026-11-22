@@ -4,7 +4,7 @@ SET LOCAL lock_timeout = '5s';  -- first statement (runbook): ALTER TABLE users/
 
 -- ── Section 1 — GDPR (T20) ───────────────────────────────────────────────────
 -- * users.health_consent_version / health_consent_at: from 13, an athlete with an account authorises their own
---   health data (sleep, RPE, recovery, heart rate) separately from the terms. Withdrawing clears both and
+--   health data (sleep, recovery, heart rate) separately from the terms. Withdrawing clears both and
 --   deletes that data (domain/privacy.py › set_health_consent).
 -- * athletes.retention_notice_at: an athlete without an account inactive for 3 years is deleted 30 days after
 --   the team owner is warned (privacy.run_retention).

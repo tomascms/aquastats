@@ -7,7 +7,7 @@ import { contactEmail } from "@/lib/site";
 const H2 = "pt-2 text-xl font-semibold tracking-tight";
 const NOTE = "rounded-lg border border-line bg-aqua-soft px-3 py-2 text-mist";
 // Same date as TERMS_VERSION in apps/api/src/app/domain/privacy.py: signups store which version they accepted.
-const UPDATED = new Date("2026-11-09T12:00:00");
+const UPDATED = new Date("2026-11-22T12:00:00");
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await getServerLocale();
@@ -26,7 +26,7 @@ export default async function TermsPage() {
         <p className={NOTE}>Draft: this text must be reviewed by a lawyer before it is final. The Portuguese version prevails.</p>
         <p>
           These terms govern the use of Aquastats (aquastats.net), provided by Tomás Sousa. Creating an account means
-          accepting them, and we keep which version you accepted and when. Version 2026-11-09.
+          accepting them, and we keep which version you accepted and when. Version 2026-11-22.
         </p>
 
         <h2 className={H2}>1. The service</h2>
@@ -39,7 +39,7 @@ export default async function TermsPage() {
         <h2 className={H2}>2. Accounts and age</h2>
         <p className="text-mute">
           One email is one account; keep your password to yourself. Anyone 13 or older can create an athlete account.
-          Under 13, the account works, but health and wellbeing data (sleep, RPE, recovery, heart rate) is only stored after
+          Under 13, the account works, but health and wellbeing data (sleep, recovery, heart rate) is only stored after
           someone with parental responsibility consents through the link we send them. Coach accounts are activated on
           request and can be declined or deactivated. Don’t create accounts for other people without their consent.
         </p>
@@ -104,7 +104,7 @@ export default async function TermsPage() {
       <p className={NOTE}>Rascunho: este texto deve ser revisto por um jurista antes de ser considerado final.</p>
       <p>
         Estes termos regem o uso da Aquastats (aquastats.net), disponibilizada por Tomás Sousa. Criar uma conta implica
-        aceitá-los, e guardamos a versão aceite e a data. Versão 2026-11-09.
+        aceitá-los, e guardamos a versão aceite e a data. Versão 2026-11-22.
       </p>
 
       <h2 className={H2}>1. O serviço</h2>
@@ -117,7 +117,7 @@ export default async function TermsPage() {
       <h2 className={H2}>2. Contas e idade</h2>
       <p className="text-mute">
         O mesmo email é uma só conta; não partilhes a palavra-passe. Qualquer pessoa com 13 anos ou mais pode criar uma conta
-        de atleta. Abaixo dos 13, a conta funciona, mas os dados de saúde e bem-estar (sono, RPE, recuperação, frequência
+        de atleta. Abaixo dos 13, a conta funciona, mas os dados de saúde e bem-estar (sono, recuperação, frequência
         cardíaca) só são guardados depois de quem exerce as responsabilidades parentais autorizar, no link que lhe enviamos.
         As contas de treinador são ativadas após pedido e podem ser recusadas ou desativadas. Não cries contas para outras
         pessoas sem o consentimento delas.

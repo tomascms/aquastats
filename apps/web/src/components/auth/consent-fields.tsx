@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useT } from "@/i18n/provider";
 
-// Lei 58/2019, art. 16.º: below this age a parent or guardian authorises health data (sleep, RPE, HR).
+// Lei 58/2019, art. 16.º: below this age a parent or guardian authorises health data (sleep, HR).
 const CONSENT_AGE = 13;
 
 export type Consent = { birthDate: string; guardianEmail: string; acceptTerms: boolean; healthConsent?: boolean };
@@ -73,7 +73,7 @@ export function ConsentFields({
             aria-describedby="consent-guardian-hint"
           />
           <span id="consent-guardian-hint" className="mt-1.5 block text-sm font-normal leading-5 text-mute">
-            {t("Tens menos de 13 anos: enviamos um pedido de autorização a esse email. Até lá, a conta funciona, mas não guarda sono, RPE, recuperação nem frequência cardíaca.")}
+            {t("Tens menos de 13 anos: enviamos um pedido de autorização a esse email. Até lá, a conta funciona, mas não guarda sono, recuperação nem frequência cardíaca.")}
           </span>
         </label>
       ) : null}
@@ -86,7 +86,7 @@ export function ConsentFields({
             onChange={(event) => set({ healthConsent: event.target.checked })}
             className="mt-0.5 h-5 w-5 shrink-0"
           />
-          <span>{t("Autorizo o registo do meu sono, RPE, recuperação e frequência cardíaca, visíveis pelos treinadores da minha equipa. Posso retirar a qualquer momento: os dados são apagados.")}</span>
+          <span>{t("Autorizo o registo do meu sono, recuperação e frequência cardíaca, visíveis pelos treinadores da minha equipa. Posso retirar a qualquer momento: os dados são apagados.")}</span>
         </label>
       ) : null}
       {askTerms ? (
