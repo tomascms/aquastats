@@ -1,0 +1,155 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { addDays } from "./dates";
+import { adjacentWorkouts, buildDashboard, sessionId, type DashboardInput } from "./training-dashboard";
+import type { Athlete, AttendanceSession, AttendanceStatus, Intensity, Shift, TimeLog, WellnessEntry, Workout } from "./types";
+
+const FROM = "2026-11-01";
+const TO = "2026-11-30";
+
+const athlete = (id: string, wellness: WellnessEntry[] = []): Athlete => ({ id, name: id, isPlaceholder: false, primaryStroke: "", teamId: "t", wellness });
+const workout = (id: string, date: string, shift: Shift = "morning", over: Partial<Workout> = {}, reps = 4, distanceM = 100, intensity: Intensity = "A3"): Workout => ({
+  id,
+  title: id,
+  date,
+  shift,
+  course: "lcm",
+  athleteIds: ["a"],
+  blocks: [
+    {
+      id: "m",
+      type: "main",
+      rounds: 1,
+      noSendOff: false,
+      betweenRounds: null,
+      segments: [{ reps, distanceM, intensity, sendOffSeconds: 90, fromBlock: false, gear: [], details: [], splitMarks: [] }],
+    },
+  ],
+  ...over,
+});
+const log = (workoutId: string, repNumber: number, timeS: number, athleteId = "a"): TimeLog => ({
+  id: `${workoutId}-${athleteId}-${repNumber}`,
+  workoutId,
+  blockId: "m",
+  athleteId,
+  repNumber,
+  mm: Math.floor(timeS / 60),
+  ss: Math.floor(timeS % 60),
+  cc: Math.round((timeS % 1) * 100),
+  splits: [],
+  stroke: "free",
+  pending: false,
+  recordedAt: "",
+});
+const mark = (w: Workout, status: AttendanceStatus = "present", athleteId = "a"): AttendanceSession => ({
+  id: `att-${w.id}`,
+  workoutId: w.id,
+  date: w.date,
+  groupName: "",
+  marks: [{ athleteId, status, volumeM: 0 }],
+  createdAt: "",
+});
+const input = (over: Partial<DashboardInput>): DashboardInput => ({
+  athletes: [athlete("a")],
+  workouts: [],
+  timeLogs: [],
+  attendance: [],
+  from: FROM,
+  to: TO,
+  group: "",
+  historyLoaded: true,
+  ...over,
+});
+
+describe("painéis: sessões", () => {
+  it("o ginásio conta uma vez por dia: antes → no primeiro treino, senão no último", () => {
+    const morning = workout("wm", "2026-11-10", "morning");
+    const afternoon = workout("wt", "2026-11-10", "afternoon");
+    const at = (gymWhen: WellnessEntry["gymWhen"]) =>
+      buildDashboard(
+        input({
+          athletes: [athlete("a", [{ date: "2026-11-10", sleepHours: 8, gym: "strength", gymWhen }])],
+          workouts: [afternoon, morning],
+          attendance: [mark(morning), mark(afternoon)],
+        }),
+      );
+    const before = at("before");
+    assert.deepEqual(before.workouts.map((w) => w.id), ["wm", "wt"]);
+    assert.equal(before.sessions.get(sessionId("a", "wm"))!.cost!.gymMl, 150);
+    assert.equal(before.sessions.get(sessionId("a", "wt"))!.cost!.gymMl, 0);
+    const unknown = at(null);
+    assert.equal(unknown.sessions.get(sessionId("a", "wm"))!.cost!.gymMl, 0);
+    assert.equal(unknown.sessions.get(sessionId("a", "wt"))!.cost!.gymMl, 150);
+    assert.equal(before.sessions.get(sessionId("a", "wm"))!.sleep, 8);
+  });
+
+  it("atleta sem histórico: custo pelas zonas, reps sem estado, nunca NaN", () => {
+    const w = workout("w1", "2026-11-10");
+    const session = buildDashboard(input({ workouts: [w], timeLogs: [1, 2, 3, 4].map((k) => log("w1", k, 80 + k / 10)) })).sessions.get(sessionId("a", "w1"))!;
+    assert.ok(session.present);
+    assert.ok(session.cost!.source === "times" || session.cost!.source === "plan");
+    assert.equal(session.sets.length, 1);
+    assert.equal(session.sets[0].cells.length, 4);
+    assert.ok(session.sets[0].cells.every((cell) => cell.pct === null && cell.state === null));
+    assert.equal(session.slowPct, null);
+    const numbers = [session.metres, session.cost!.ml, session.cost!.extraMl, session.cost!.metres, ...Object.values(session.cost!.byGroup)];
+    assert.ok(numbers.every(Number.isFinite));
+  });
+
+  it("uma rep mais lenta do que a saída fica marcada como saída atrasada", () => {
+    const w = workout("w1", "2026-11-10");
+    const session = buildDashboard(input({ workouts: [w], timeLogs: [log("w1", 1, 80), log("w1", 2, 95)] })).sessions.get(sessionId("a", "w1"))!;
+    assert.deepEqual(session.sets[0].cells.map((cell) => cell.late), [false, true]);
+  });
+
+  it("funciona com um só atleta (conta do nadador)", () => {
+    const d = buildDashboard(input({ workouts: [workout("w1", "2026-11-10")], timeLogs: [log("w1", 1, 80)] }));
+    assert.equal(d.athletes.length, 1);
+    assert.equal(d.workouts.length, 1);
+  });
+
+  it("presença: sem marcação, presente se tiver tempos; com marcação, segue a marcação", () => {
+    const w = workout("w1", "2026-11-10");
+    const present = (over: Partial<DashboardInput>) => buildDashboard(input({ workouts: [w], ...over })).sessions.get(sessionId("a", "w1"))!;
+    assert.equal(present({}).present, false);
+    assert.equal(present({}).cost, null);
+    assert.equal(present({ timeLogs: [log("w1", 1, 80)] }).present, true);
+    assert.equal(present({ timeLogs: [log("w1", 1, 80)], attendance: [mark(w, "absent")] }).present, false);
+    assert.equal(present({ attendance: [mark(w, "present")] }).present, true);
+  });
+});
+
+describe("painéis: histórico, faixa do custo e navegação", () => {
+  it("sem o histórico de 6 semanas carregado fica a carregar e sem sinais", () => {
+    const workouts = [workout("w1", FROM)];
+    const loading = buildDashboard(input({ workouts, historyLoaded: false }));
+    assert.equal(loading.loading, true);
+    assert.equal(loading.flags.size, 0);
+    assert.equal(buildDashboard(input({ workouts, historyLoaded: true })).loading, false);
+    assert.equal(buildDashboard(input({ workouts: [workout("old", addDays(FROM, -42)), ...workouts], historyLoaded: false })).loading, false);
+  });
+
+  it("o costume do custo é o intervalo 25–75 % dos 20 treinos presentes antes do período", () => {
+    // Workout k: k × 100 m SUAVE (level C) → k × 64 m-L.
+    const before = Array.from({ length: 20 }, (_, k) => workout(`p${k}`, addDays(FROM, -20 + k), "morning", {}, 1, (k + 1) * 100, "SUAVE"));
+    const band = (list: Workout[]) => buildDashboard(input({ workouts: list, attendance: list.map((w) => mark(w)) })).costBand.get("a");
+    const iqr = band(before)!;
+    assert.ok(Math.abs(iqr.lo - 64 * 5.75) < 1e-9, `${iqr.lo}`);
+    assert.ok(Math.abs(iqr.hi - 64 * 15.25) < 1e-9, `${iqr.hi}`);
+    assert.equal(band(before.slice(0, 3)), null);
+  });
+
+  it("anterior e seguinte saltam treinos de outro grupo", () => {
+    const a1 = workout("a1", "2026-11-01", "morning", { groups: ["A"] });
+    const b1 = workout("b1", "2026-11-02", "morning", { groups: ["B"] });
+    const a2 = workout("a2", "2026-11-03", "morning", { groups: ["A", "B"] });
+    const a3 = workout("a3", "2026-11-04", "morning", { groups: ["A"] });
+    const none = workout("n1", "2026-11-05");
+    const none2 = workout("n2", "2026-11-06");
+    const list = [none2, a3, b1, a1, none, a2];
+    assert.deepEqual(adjacentWorkouts(list, a3), { prev: a2, next: null });
+    assert.deepEqual(adjacentWorkouts(list, b1), { prev: null, next: a2 });
+    assert.deepEqual(adjacentWorkouts(list, a1), { prev: null, next: a2 });
+    assert.deepEqual(adjacentWorkouts(list, none2), { prev: none, next: null });
+  });
+});
