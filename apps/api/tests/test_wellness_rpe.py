@@ -1,18 +1,14 @@
 from app.domain.commands import _parse_wellness
 
 
-def test_session_rpe_is_kept_within_cr10_and_alone_is_enough():
+def test_rpe_is_ignored_and_never_stored():
     out = _parse_wellness([
-        {"date": "2026-10-10", "rpe": 7},
-        {"date": "2026-10-11", "rpe": 0},
-        {"date": "2026-10-12", "rpe": 11, "sleepHours": 8},
-        {"date": "2026-10-13", "rpe": "x"},
+        {"date": "2026-11-01", "rpe": 7, "sleepHours": 8},
+        {"date": "2026-11-02", "rpe": 7},
     ])
     by_day = {entry["date"]: entry for entry in out}
-    assert by_day["2026-10-10"]["rpe"] == 7
-    assert by_day["2026-10-11"]["rpe"] == 0
-    assert by_day["2026-10-12"]["rpe"] is None and by_day["2026-10-12"]["sleepHours"] == 8
-    assert "2026-10-13" not in by_day
+    assert "rpe" not in by_day["2026-11-01"] and by_day["2026-11-01"]["sleepHours"] == 8
+    assert "2026-11-02" not in by_day
 
 
 def test_gym_when_is_kept_only_with_a_gym_session_and_a_known_value():
