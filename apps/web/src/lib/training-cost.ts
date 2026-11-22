@@ -1,6 +1,8 @@
+import { median } from "./coach-verdict";
 import { SCM_TO_LCM } from "./indicators";
+import { betweenRoundsCount, flattenInner, type FlatInner } from "./set";
 import { seriesKey, type TrainingRep } from "./training-context";
-import type { GymType, Intensity } from "./types";
+import type { GymType, Intensity, Workout, WorkoutBlock } from "./types";
 
 /**
  * Training cost (spec 6.5). Internal unit: threshold metres (m-L) — one metre at the athlete's own threshold speed
@@ -106,4 +108,116 @@ export function thresholdSpeed(history: TrainingRep[], date: string): number | n
     vL = Math.max(vL, metres / (swum * lcm(rows[0])));
   }
   return vL;
+}
+
+export type CostSource = "times" | "plan";
+export type WorkoutCost = { ml: number; byGroup: Record<ZoneGroup, number>; extraMl: number; gymMl: number; metres: number; source: CostSource };
+/** What the athlete usually does in this kind of rep: level time (s) and how many earlier reps it comes from. */
+export type Usual = { levelS: number; n: number };
+export type CostInput = { workout: Workout; reps: TrainingRep[]; usual: Map<string, Usual>; vL: number | null; share: number; gym: GymType | null };
+
+const NOISE = 0.01;
+const FULL_USUAL = 30;
+const DENSITY_MIN_IF = 0.9;
+
+/** d × IF², plus 3 × d × (1 − 1/IF) above threshold. */
+const baseMl = (d: number, IF: number) => d * IF ** 2 + (IF > 1 ? 3 * d * (1 - 1 / IF) : 0);
+
+/** Level C always: what is never read from times (warm-up, recovery, easy swims). */
+const levelC = (blockType: WorkoutBlock["type"], intensity: Intensity) => blockType !== "main" || ZONE_GROUP[intensity] === "leve";
+
+/** Relative intensity of one timed rep and the extra for swimming slower than usual (spec 6.5.2). */
+function timedIF(row: TrainingRep, usual: Usual | undefined, vL: number | null): { IF: number; extra: number } {
+  const d = row.distanceM;
+  const t = row.timeS;
+  const zone = ZONE_IF[row.intensity];
+  const c = lcm(row);
+  const levelA = vL != null && row.stroke === "free" && row.gear.length === 0;
+  if (!usual) return { IF: levelA ? Math.max(d / (t * c) / vL, zone) : zone, extra: 0 };
+  const w = Math.min(1, usual.n / FULL_USUAL);
+  const IFu = levelA ? (w * (d / (usual.levelS * c))) / vL + (1 - w) * zone : zone;
+  const dv = t / usual.levelS - 1;
+  return {
+    IF: dv < -NOISE ? (IFu * usual.levelS) / t : IFu,
+    extra: dv > NOISE ? d * IFu ** 2 * ((t / usual.levelS) ** 2 - 1) : 0,
+  };
+}
+
+/** Rest-to-swim density of a set: less rest costs more, 0.85–1.2. 1 when the rest isn't known. */
+function densityFactor(block: WorkoutBlock | undefined, rows: TrainingRep[], IFs: number[]): number {
+  if (rows.length < 2 || block?.noSendOff || rows.some((row) => row.restSeconds == null)) return 1;
+  if (IFs.reduce((sum, IF) => sum + IF, 0) / IFs.length < DENSITY_MIN_IF) return 1;
+  const swum = rows.reduce((sum, row) => sum + row.timeS, 0);
+  const total = rows.reduce((sum, row) => sum + Math.max(row.restSeconds!, row.timeS), 0);
+  return Math.min(1.2, Math.max(0.85, 1 + 0.5 * (swum / total - 0.6)));
+}
+
+/**
+ * Cost of one workout in m-L (spec 6.5). Timed main-set reps are read from their times (level A with vL, else B);
+ * the rest of the written plan from its zones (level C), times `share` (the part of the workout the athlete swam).
+ */
+export function workoutCost(input: CostInput): WorkoutCost {
+  const { workout, usual, vL, share } = input;
+  const timed = input.reps.filter((row) => row.workoutId === workout.id && row.timeS > 0);
+  const byGroup: Record<ZoneGroup, number> = { leve: 0, A2: 0, A3: 0, alta: 0 };
+  let extraMl = 0;
+  let metres = 0;
+  const add = (intensity: Intensity, ml: number) => (byGroup[ZONE_GROUP[intensity]] += ml);
+  const planned = (item: FlatInner) => {
+    if (item.parts?.length) for (const part of item.parts) add(part.intensity, baseMl(part.distanceM, ZONE_IF[part.intensity]) * share);
+    else add(item.intensity, baseMl(item.distanceM, ZONE_IF[item.intensity]) * share);
+  };
+
+  const byItem = new Map<string, TrainingRep>();
+  for (const row of timed) byItem.set(`${row.blockId}|${row.round}|${row.innerRep}`, row);
+  const used = new Set<TrainingRep>();
+  // A measured set (block, segment, round): its timed reps and the plan items nobody timed.
+  const sets = new Map<string, { block: WorkoutBlock | undefined; rows: TrainingRep[]; untimed: FlatInner[] }>();
+  const setOf = (block: WorkoutBlock | undefined, key: string) => {
+    if (!sets.has(key)) sets.set(key, { block, rows: [], untimed: [] });
+    return sets.get(key)!;
+  };
+
+  for (const block of workout.blocks) {
+    for (let round = 1; round <= Math.max(1, block.rounds); round += 1) {
+      const items = flattenInner(block, round);
+      const timeOf = (item: FlatInner) => byItem.get(`${block.id}|${round}|${item.index + 1}`);
+      const measured = new Set(items.filter((item) => !levelC(block.type, item.intensity) && timeOf(item)).map((item) => item.segmentIndex));
+      for (const item of items) {
+        metres += item.distanceM * share;
+        const row = timeOf(item);
+        if (row) used.add(row);
+        if (levelC(block.type, item.intensity) || !measured.has(item.segmentIndex)) planned(item);
+        else if (row) setOf(block, `${block.id}|${item.segmentIndex}|${round}`).rows.push(row);
+        else setOf(block, `${block.id}|${item.segmentIndex}|${round}`).untimed.push(item);
+      }
+    }
+    const count = betweenRoundsCount(block.rounds, block.betweenRounds);
+    if (block.betweenRounds && count) {
+      metres += block.betweenRounds.distanceM * count * share;
+      add("SUAVE", baseMl(block.betweenRounds.distanceM * count, ZONE_IF.SUAVE) * share);
+    }
+  }
+  // Timed reps the plan no longer has (edited after, or swum extra) still count.
+  for (const row of timed) {
+    if (used.has(row)) continue;
+    if (levelC(row.blockType, row.intensity)) add(row.intensity, baseMl(row.distanceM, ZONE_IF[row.intensity]));
+    else setOf(workout.blocks.find((b) => b.id === row.blockId), `${row.blockId}|${row.segmentIndex}|${row.round}`).rows.push(row);
+  }
+
+  for (const { block, rows, untimed } of sets.values()) {
+    const reads = rows.map((row) => timedIF(row, usual.get(row.log.id), vL));
+    const IFs = reads.map((read) => read.IF);
+    const factor = densityFactor(block, rows, IFs);
+    rows.forEach((row, i) => {
+      add(row.intensity, baseMl(row.distanceM, IFs[i]) * factor);
+      extraMl += reads[i].extra * factor;
+    });
+    const fill = median(IFs);
+    for (const item of untimed) add(item.intensity, baseMl(item.distanceM, fill) * factor);
+  }
+
+  const gymMl = input.gym ? GYM_ML[input.gym] : 0;
+  const swimMl = Object.values(byGroup).reduce((sum, ml) => sum + ml, 0);
+  return { ml: swimMl + extraMl + gymMl, byGroup, extraMl, gymMl, metres, source: timed.length ? "times" : "plan" };
 }
