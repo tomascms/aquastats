@@ -234,7 +234,6 @@ export function sessionChanges(a: TrainingRep[], b: TrainingRep[], wellness: Wel
     { label: "Sono", value: (rows) => (day(rows)?.sleepHours == null ? null : `${comma(day(rows)!.sleepHours!, 1).replace(",0", "")} h`) },
     { label: "Dia seguido de treino", value: (rows) => `${streakBefore(rows[0].date, trainingDays) + 1}.º` },
     { label: "km na semana antes", value: (rows) => comma(rows[0].weeklyLoadM / 1000, 0) },
-    { label: "Esforço (RPE)", value: (rows) => (day(rows)?.rpe == null ? null : String(day(rows)!.rpe)) },
     { label: "Recuperação (1–5)", value: (rows) => (day(rows)?.recovery == null ? null : String(day(rows)!.recovery)) },
     { label: "Ginásio na véspera", value: (rows) => (eve(rows) ? (eve(rows)!.gym ? tx(GYM[eve(rows)!.gym!]) : tx("Não")) : null) },
     { label: "Saída", value: (rows) => rows[0].restLabel || null },

@@ -89,6 +89,7 @@ describe("carga e prova", () => {
     assert.equal(run([0.1, -0.1, 0.05]).vsDue, "same");
     assert.equal(run([3, 3, 3]).vsDue, "slower");
     assert.equal(run([3, 3]).vsDue, null);
+    assert.ok(!("rpe" in run([0])));
   });
 
   it("bestsByEvent(raceRecords) inclui a prova analisada sem resultado oficial", () => {
@@ -98,7 +99,7 @@ describe("carga e prova", () => {
     assert.equal(bestsByEvent(raceRecords([comp], [entry], [], [session], "a")).get("free|200|lcm"), 125);
   });
 
-  const week = (km: number, vsDuePct: number | null): LoadWeek => ({ week: "", km, vsDuePct, vsDue: null, rpe: null, sleep: null, recovery: null });
+  const week = (km: number, vsDuePct: number | null): LoadWeek => ({ week: "", km, vsDuePct, vsDue: null, sleep: null, recovery: null });
 
   it("lê como o atleta reage a subidas de carga", () => {
     const weeks = [week(30, 0), week(30, 0), week(30, 0), week(40, 0.2), week(30, 1.5), week(30, 0.3), week(30, 0), week(40, 0), week(30, 1.2), week(30, 0.2)];

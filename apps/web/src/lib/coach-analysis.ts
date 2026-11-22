@@ -82,7 +82,7 @@ export function expectedTimes(rows: TrainingRep[], bests: Map<string, number> = 
 
 /* ── Carga: how this athlete reacts to load, week by week ─────────────────────────────── */
 
-export type LoadWeek = { week: string; km: number; vsDuePct: number | null; vsDue: "faster" | "same" | "slower" | null; rpe: number | null; sleep: number | null; recovery: number | null };
+export type LoadWeek = { week: string; km: number; vsDuePct: number | null; vsDue: "faster" | "same" | "slower" | null; sleep: number | null; recovery: number | null };
 
 const mondayOf = (date: string) => {
   const d = new Date(`${date}T00:00:00Z`);
@@ -91,13 +91,13 @@ const mondayOf = (date: string) => {
 };
 const avgOrNull = (xs: number[]) => (xs.length ? mean(xs) : null);
 
-/** Weekly km, effort/sleep/recovery and how far reps were from what they should be (%; + = slower). */
+/** Weekly km, sleep/recovery and how far reps were from what they should be (%; + = slower). */
 export function loadWeeks(workouts: Workout[], wellness: WellnessEntry[], rows: TrainingRep[], expected: Map<string, Expected>, athleteId: string, today: string, weeks = 12, attendance: AttendanceSession[] = []): LoadWeek[] {
   const first = mondayOf(new Date(Date.parse(today) - (weeks - 1) * 7 * DAY).toISOString().slice(0, 10));
-  const out = new Map<string, LoadWeek & { diffs: number[]; rpes: number[]; sleeps: number[]; recs: number[] }>();
+  const out = new Map<string, LoadWeek & { diffs: number[]; sleeps: number[]; recs: number[] }>();
   for (let i = 0; i < weeks; i++) {
     const week = new Date(Date.parse(first) + i * 7 * DAY).toISOString().slice(0, 10);
-    out.set(week, { week, km: 0, vsDuePct: null, vsDue: null, rpe: null, sleep: null, recovery: null, diffs: [], rpes: [], sleeps: [], recs: [] });
+    out.set(week, { week, km: 0, vsDuePct: null, vsDue: null, sleep: null, recovery: null, diffs: [], sleeps: [], recs: [] });
   }
   const starts = [...out.keys()];
   const done = workouts.filter((w) => w.date <= today);
@@ -110,7 +110,6 @@ export function loadWeeks(workouts: Workout[], wellness: WellnessEntry[], rows: 
   for (const e of wellness) {
     const b = out.get(mondayOf(e.date));
     if (!b) continue;
-    if (e.rpe != null) b.rpes.push(e.rpe);
     if (e.sleepHours != null) b.sleeps.push(e.sleepHours);
     if (e.recovery != null) b.recs.push(e.recovery);
   }
@@ -118,13 +117,12 @@ export function loadWeeks(workouts: Workout[], wellness: WellnessEntry[], rows: 
   // Weeks before the athlete's first training are not "0 km": they are not shown.
   const start = list.findIndex((b) => b.km > 0);
   if (start < 0) return [];
-  return list.slice(start).map(({ diffs, rpes, sleeps, recs, ...b }) => ({
+  return list.slice(start).map(({ diffs, sleeps, recs, ...b }) => ({
     ...b,
     km: r1(b.km),
     vsDuePct: diffs.length >= 3 ? r1(mean(diffs)) : null,
     // Same noise rule as a rep: the mean of the week's deviations against its own standard error.
     vsDue: diffs.length >= 3 ? repPosition(mean(diffs), 0, Math.max(sd(diffs) / Math.sqrt(diffs.length), TE_FLOOR * 100)) : null,
-    rpe: avgOrNull(rpes),
     sleep: avgOrNull(sleeps),
     recovery: avgOrNull(recs),
   }));

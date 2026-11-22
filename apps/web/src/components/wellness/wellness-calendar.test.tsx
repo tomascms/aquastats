@@ -38,7 +38,7 @@ test("o gymWhen gravado vem marcado no formulário", () => {
 });
 
 test("limpar o tipo de ginásio limpa o antes/depois que ficou escolhido", () => {
-  const fields = { sleep: "7,5", gym: "strength" as const, gymWhen: "after" as const, recovery: 4, rpe: 6 };
-  assert.deepEqual(dayEntry("2026-11-19", fields), { date: "2026-11-19", sleepHours: 7.5, gym: "strength", gymWhen: "after", recovery: 4, rpe: 6 });
+  const fields = { sleep: "7,5", gym: "strength" as const, gymWhen: "after" as const, recovery: 4 };
+  assert.deepStrictEqual(dayEntry("2026-11-19", fields), { date: "2026-11-19", sleepHours: 7.5, gym: "strength", gymWhen: "after", recovery: 4 });
   assert.equal(dayEntry("2026-11-19", { ...fields, gym: null }).gymWhen, null);
 });

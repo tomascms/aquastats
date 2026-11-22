@@ -98,9 +98,6 @@ export function LoadResponse({ athlete }: { athlete: Athlete }) {
                 {t("Tempos")}
               </th>
               <th scope="col" className="py-1 pl-2 text-right font-medium">
-                {t("Esforço")}
-              </th>
-              <th scope="col" className="py-1 pl-2 text-right font-medium">
                 {t("Sono (h)")}
               </th>
             </tr>
@@ -140,7 +137,6 @@ export function LoadResponse({ athlete }: { athlete: Athlete }) {
                     </>
                   )}
                 </td>
-                <td className="pl-2 text-right">{one(w.rpe)}</td>
                 <td className="whitespace-nowrap pl-2 text-right">
                   {one(w.sleep)}
                 </td>
@@ -151,7 +147,7 @@ export function LoadResponse({ athlete }: { athlete: Athlete }) {
       ) : null}
       <p className="mt-2 text-xs text-mute">
         {t(
-          "Esforço: 0–10 dito pelo atleta. Tempos: média das reps da semana face ao que costuma fazer em cada uma.",
+          "Tempos: média das reps da semana face ao que costuma fazer em cada uma.",
         )}
       </p>
     </section>
