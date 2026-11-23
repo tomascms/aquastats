@@ -22,7 +22,7 @@ def key():
 
 @pytest.fixture
 def team(team_factory):
-    return team_factory("W" + uuid.uuid4().hex[:3].upper())
+    return team_factory("W" + uuid.uuid4().hex[:8].upper())  # 8 hex: 3 collided between teams of one run (users_email_key)
 
 
 def test_coach_daily_flow(api_engine, client_for, team):

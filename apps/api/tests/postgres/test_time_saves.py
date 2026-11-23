@@ -20,7 +20,7 @@ def iso(delta_s: float) -> str:
 
 @pytest.fixture
 def setup(api_engine, client_for, team_factory):
-    team = team_factory("T" + uuid.uuid4().hex[:3].upper())
+    team = team_factory("T" + uuid.uuid4().hex[:8].upper())  # 8 hex: 3 collided between teams of one run (users_email_key)
     coach = client_for(api_engine, team.coach, "coach", team)
     cell = {"workoutId": str(team.workout), "blockId": "b9", "athleteId": str(team.athletes[0]), "repNumber": 7}
     return team, coach, cell
