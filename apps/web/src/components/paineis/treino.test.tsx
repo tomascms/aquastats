@@ -95,6 +95,14 @@ describe("Treino, vista Equipa", () => {
     assert.ok(out.includes("de 4,0 a 7,7 em 10"));
   });
 
+  it("custo igual para todos: não diz 'de 7,7 a 7,7'", () => {
+    const d = dashboard();
+    d.sessions.get("a2|w1")!.cost = cost(3850);
+    const out = view({ dashboard: d, costVisible: true });
+    assert.ok(!out.includes("de 7,7 a 7,7"));
+    assert.ok(out.includes("Mesmo treino, o mesmo custo para todos: 7,7 em 10."));
+  });
+
   it("rep com saída atrasada leva ● na célula", () => {
     assert.match(view({}), /1:32\.3<span[^>]*>●<\/span>/);
   });

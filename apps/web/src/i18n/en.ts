@@ -2214,6 +2214,7 @@ export const en = {
   "Hoje vs a última vez": "Today vs the last time",
   "Mais rápidos do que da última vez:": "Faster than the last time:",
   "Mesmo treino, custos diferentes: de {a} a {b} em 10.": "Same session, different costs: from {a} to {b} out of 10.",
+  "Mesmo treino, o mesmo custo para todos: {a} em 10.": "Same session, the same cost for everyone: {a} out of 10.",
   "Ninguém tinha nadado esta série antes.": "Nobody had swum this set before.",
   "O que aconteceu neste treino?": "What happened in this session?",
   "Quanto custou a cada atleta?": "How much did it cost each athlete?",

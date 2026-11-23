@@ -184,7 +184,9 @@ function CostPanel({
   const extra = costed.filter((row) => row.s.cost.extraMl >= EXTRA_MIN_ML).map((row) => row.a);
   const answer = (
     <>
-      {t("Mesmo treino, custos diferentes: de {a} a {b} em 10.", { a: pts(Math.min(...values)), b: pts(Math.max(...values)) })}
+      {pts(Math.min(...values)) === pts(Math.max(...values))
+        ? t("Mesmo treino, o mesmo custo para todos: {a} em 10.", { a: pts(Math.min(...values)) })
+        : t("Mesmo treino, custos diferentes: de {a} a {b} em 10.", { a: pts(Math.min(...values)), b: pts(Math.max(...values)) })}
       {extra.length ? (
         <>
           {" "}
