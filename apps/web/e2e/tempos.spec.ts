@@ -31,6 +31,8 @@ test("coach: the workout chart shows each rep's tooltip by keyboard and by touch
   }
   const dots = chart.getByRole("img");
   await expect(dots.nth(1)).toBeVisible();
+  // The chart fits the phone card: both sides of "igual" are on screen without scrolling inside the card.
+  expect(await chart.evaluate((svg) => svg.getBoundingClientRect().width <= svg.parentElement!.clientWidth)).toBe(true);
   const tip = page.getByRole("tooltip");
   const firstLine = async (i: number) => (await dots.nth(i).getAttribute("aria-label"))!.split(" · ")[0];
 

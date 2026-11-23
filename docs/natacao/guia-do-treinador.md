@@ -22,6 +22,8 @@ Porque é assim: [`benchmark-visualizacao.md`](benchmark-visualizacao.md).
 
 ## Treino › "O que aconteceu neste treino?"
 
+![Treino: frase por série e "Hoje vs a última vez"](../img/mobile-session.webp)
+
 No topo ficam o plano escrito, os botões de PDF e as setas ‹ › para o treino anterior e o seguinte do grupo. Por
 baixo há um chip **Equipa** e um chip por atleta presente.
 
