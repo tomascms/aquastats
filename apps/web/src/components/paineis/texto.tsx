@@ -60,7 +60,9 @@ export function readSetBody(set: SetRead, t: T): string {
       ? t("{a} de {b} mais rápidas do que costuma", { a: count("faster"), b: of })
       : set.state === "slower"
         ? t("{a} de {b} mais lentas do que costuma", { a: count("slower"), b: of })
-        : t("dentro do habitual");
+        : set.state === "normal"
+          ? t("dentro do habitual")
+          : t("ainda sem habitual para comparar");
   const late = set.cells.filter((cell) => cell.late).length;
   return `${read}${!late ? "" : late === 1 ? t(", 1 saída atrasada") : t(", {n} saídas atrasadas", { n: late })}`;
 }

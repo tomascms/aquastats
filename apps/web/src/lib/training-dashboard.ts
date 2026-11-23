@@ -23,7 +23,8 @@ export type SetRead = {
   intensity: Intensity;
   restSeconds: number | null;
   cells: RepCell[];
-  state: RepState;
+  /** null: no rep has a usual yet (first time this kind of set). */
+  state: RepState | null;
   last: { date: string; pairs: [number, number][] } | null;
 };
 export type Session = {
@@ -109,7 +110,13 @@ function setReads(rows: TrainingRep[], explained: Map<string, RepExplanation>, b
       return { logId: row.log.id, repInSegment: row.repInSegment, timeS: row.timeS, pct, state: pct == null ? null : stateOf(pct), late: row.restSeconds != null && row.timeS > row.restSeconds };
     });
     const count = (state: RepState) => cells.filter((cell) => cell.state === state).length;
-    const state: RepState = count("faster") >= cells.length / 2 ? "faster" : count("slower") >= cells.length / 2 ? "slower" : "normal";
+    const state: RepState | null = cells.every((cell) => cell.state == null)
+      ? null
+      : count("faster") >= cells.length / 2
+        ? "faster"
+        : count("slower") >= cells.length / 2
+          ? "slower"
+          : "normal";
     const typeKey = setTypeKey(first);
     const earlier = (byType.get(typeKey) ?? []).filter((row) => when(row) < when(first));
     const previous = earlier.at(-1);
@@ -160,8 +167,14 @@ export function buildDashboard(input: DashboardInput): Dashboard {
     const firstIn = mine.findIndex((w) => w.date >= from);
     const window = mine.slice(Math.max(0, (firstIn < 0 ? mine.length : firstIn) - BAND_WORKOUTS));
     // The model refits per date on all earlier reps (quadratic): like the explained times, it reads 6 weeks before what is shown.
-    const since = addDays(window[0]?.date ?? from, -HISTORY_DAYS);
-    const explained = explainTrainingTargets(rows.filter((row) => row.date >= since));
+    // A set not swum in those 6 weeks keeps its usual: for it, the model reads the 6 weeks before its last visit.
+    const start = window[0]?.date ?? from;
+    const since = addDays(start, -HISTORY_DAYS);
+    const shown = new Set(rows.filter((row) => row.date >= start).map(groupKey));
+    const last = new Map<string, string>();
+    for (const row of rows) if (row.date < since && shown.has(groupKey(row)) && row.date > (last.get(groupKey(row)) ?? "")) last.set(groupKey(row), row.date);
+    const reads = (row: TrainingRep) => row.date >= since || (last.has(groupKey(row)) && row.date >= addDays(last.get(groupKey(row))!, -HISTORY_DAYS));
+    const explained = explainTrainingTargets(rows.filter(reads));
     const usual = usualOf(rows, explained);
     const vL = new Map<string, number | null>();
     const vLAt = (date: string) => (vL.has(date) ? vL.get(date)! : vL.set(date, thresholdSpeed(rows, date)).get(date)!);

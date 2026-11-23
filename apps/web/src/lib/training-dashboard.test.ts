@@ -152,6 +152,25 @@ describe("painéis: histórico, faixa do custo e navegação", () => {
     assert.ok(cells.every((cell) => cell.state != null));
   });
 
+  it("uma série nadada raramente guarda o habitual (última vez meses antes da janela)", () => {
+    // 6 × 50 MAX five months ago, then 35 workouts of 4 × 100 A3 (the window starts 20 of them before FROM).
+    const old = workout("r1", addDays(FROM, -150), "morning", {}, 6, 50, "MAX");
+    const common = Array.from({ length: 35 }, (_, k) => workout(`c${k}`, addDays(FROM, -105 + k * 3)));
+    const again = workout("r2", addDays(FROM, 5), "morning", {}, 6, 50, "MAX");
+    const workouts = [old, ...common, again];
+    const timeLogs = workouts.flatMap((w) => Array.from({ length: w.blocks[0].segments[0].reps }, (_, r) => log(w.id, r + 1, w.id.startsWith("r") ? 28 + r * 0.1 : 70 + r * 0.2)));
+    const d = buildDashboard(input({ workouts, timeLogs, attendance: workouts.map((w) => mark(w)) }));
+    const cells = d.sessions.get(sessionId("a", "r2"))!.sets[0].cells;
+    assert.equal(cells.length, 6);
+    assert.ok(cells.every((cell) => cell.state != null));
+  });
+
+  it("uma série nadada pela primeira vez não tem estado (não é 'dentro do habitual')", () => {
+    const w = workout("f1", addDays(FROM, 5), "morning", {}, 6, 50, "MAX");
+    const d = buildDashboard(input({ workouts: [w], timeLogs: Array.from({ length: 6 }, (_, r) => log(w.id, r + 1, 28 + r * 0.1)), attendance: [mark(w)] }));
+    assert.equal(d.sessions.get(sessionId("a", "f1"))!.sets[0].state, null);
+  });
+
   it("anterior e seguinte saltam treinos de outro grupo", () => {
     const a1 = workout("a1", "2026-11-01", "morning", { groups: ["A"] });
     const b1 = workout("b1", "2026-11-02", "morning", { groups: ["B"] });

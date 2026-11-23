@@ -152,6 +152,16 @@ describe("Séries principais", () => {
     assert.ok(out.indexOf("2 de 2 mais rápidas") < out.indexOf("1 de 2 mais lentas"));
   });
 
+  it("série sem habitual: diz que ainda não há com que comparar e não conta como dentro do habitual", () => {
+    const d = dashboard();
+    d.sessions.get("a1|w1")!.sets = [{ ...mainSet([0, 0], null), cells: mainSet([0, 0], null).cells.map((cell) => ({ ...cell, pct: null, state: null })) }];
+    const out = html(createElement(Series, { dashboard: d, athletes: [ana], team: false, weekly: false }));
+    assert.ok(out.includes("ainda sem habitual para comparar"));
+    assert.ok(out.includes("0 dentro do habitual"));
+    const team = html(createElement(Series, { dashboard: d, athletes: [ana], team: true, weekly: false }));
+    assert.ok(!team.includes("dentro do habitual</td>"));
+  });
+
   it("equipa com 40 treinos: os nomes das colunas não se sobrepõem", () => {
     const many = Array.from({ length: 40 }, (_, i) => workout(`m${i}`, addDays("2026-10-01", i)));
     const sessions = new Map(many.map((w) => [`a1|${w.id}`, { ...session(w, "a1", 1000), sets: [mainSet([0, 3], "slower")] }]));

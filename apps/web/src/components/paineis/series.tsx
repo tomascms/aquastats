@@ -42,7 +42,7 @@ export function Series({
   if (team) {
     const title = t("Como nadou cada atleta nas séries principais?");
     const rows = athletes.map((a) => {
-      const sets = present(a.id).flatMap((s) => s.sets);
+      const sets = present(a.id).flatMap((s) => s.sets.filter((x) => x.state != null));
       return { a, n: sets.length, f: sets.filter((x) => x.state === "faster").length, s: sets.filter((x) => x.state === "slower").length };
     });
     if (!rows.some((row) => row.n)) return <Panel title={title} answer={none} />;
@@ -177,7 +177,7 @@ function TeamGrid({
           <th>{a.name}</th>
           {cols.map((col) => (
             <td key={col.id}>
-              {col.long}: {cell(a.id, col).sets.map(({ set }) => `${setName(set, t)} ${t(STATE_WORD[set.state])}`).join("; ")}
+              {col.long}: {cell(a.id, col).sets.map(({ set }) => readSet(set, t)).join("; ")}
             </td>
           ))}
         </tr>
@@ -233,7 +233,11 @@ function TeamGrid({
                 const tip = [readSet(set, t), a.name, workoutLabel(s.workout, dashboard.workouts).long, ...(onWorkout ? [t("clica para abrir este treino")] : [])];
                 return (
                   <TipTarget key={`${col.id}-${j}`} tip={tip} onSelect={onWorkout && (() => onWorkout(s.workout.id))} hit={{ x: x - 2, y: y - 1, width: SQ + 4, height: SQ + 2 }}>
-                    <rect x={x} y={y} width={SQ} height={SQ} rx={2.5} fill={STATE_FILL[set.state]} />
+                    {set.state ? (
+                      <rect x={x} y={y} width={SQ} height={SQ} rx={2.5} fill={STATE_FILL[set.state]} />
+                    ) : (
+                      <rect x={x + 0.5} y={y + 0.5} width={SQ - 1} height={SQ - 1} rx={2.5} fill="none" stroke="var(--line-strong)" />
+                    )}
                   </TipTarget>
                 );
               });

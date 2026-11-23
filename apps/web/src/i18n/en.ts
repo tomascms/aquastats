@@ -2179,6 +2179,7 @@ export const en = {
   "da última: {time}": "the last time: {time}",
   "das 2 últimas: {time}": "the last 2 times: {time}",
   "dentro do habitual (±1 %)": "within the usual (±1 %)",
+  "ainda sem habitual para comparar": "no usual yet to compare with",
   "fora do normal": "outside normal",
   "mais lento em {n} ({sets})": "slower in {n} ({sets})",
   "mais rápido em cima": "faster at the top",
