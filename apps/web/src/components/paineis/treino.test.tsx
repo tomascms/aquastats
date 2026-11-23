@@ -144,3 +144,41 @@ describe("Treino, vista Equipa", () => {
     assert.equal(count(out, ">Tempos<"), 1);
   });
 });
+
+describe("Treino, vista de um atleta", () => {
+  it("X neste treino, com a nota da conta e as séries com tempos", () => {
+    const out = view({ athleteId: "a1" });
+    assert.ok(out.includes("Ana neste treino"));
+    assert.ok(out.includes("É exatamente isto que Ana vê na sua conta."));
+    assert.ok(out.includes("2×100 A2 a 1&#x27;30: dentro do habitual, 1 saída atrasada"));
+    assert.equal(count(out, ">Tempos<"), 1);
+    assert.equal(count(out, "Bruno"), 1, "only the chip");
+    assert.ok(!out.includes("O que aconteceu neste treino?"));
+  });
+
+  it("Quanto custou? com valor, nível, o costume e a barra por zona, só com o custo visível", () => {
+    const d = dashboard();
+    d.costBand.set("a1", { lo: 2500, hi: 3500 });
+    assert.ok(!view({ athleteId: "a1", dashboard: d }).includes("Quanto custou?"));
+    const out = view({ athleteId: "a1", dashboard: d, costVisible: true });
+    assert.ok(out.includes("Quanto custou?"));
+    assert.ok(out.includes("7,7 em 10, muito exigente"));
+    assert.ok(out.includes("o costume nos últimos treinos: 5,0 a 7,0"));
+    assert.equal(count(out, "width:38.5%"), 2);
+  });
+
+  it("quem faltou vê que faltou", () => {
+    const d = dashboard();
+    d.sessions.set("a1|w1", { ...d.sessions.get("a1|w1")!, present: false, sets: [], cost: null });
+    assert.ok(view({ athleteId: "a1", dashboard: d }).includes("Ana faltou a este treino."));
+  });
+
+  it("conta do nadador: sem chip Equipa, sem colegas, sem presenças", () => {
+    const out = view({ role: "swimmer", athleteId: "a1" });
+    assert.ok(out.includes("Ana neste treino"));
+    assert.ok(!out.includes("Equipa"));
+    assert.ok(!out.includes("Bruno"));
+    assert.ok(!out.includes("Faltaram"));
+    assert.ok(!out.includes("vê na sua conta"));
+  });
+});

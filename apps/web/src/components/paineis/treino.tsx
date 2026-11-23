@@ -10,6 +10,7 @@ import { useAppState } from "@/lib/store";
 import { COST_VISIBLE } from "@/lib/training-cost";
 import { adjacentWorkouts, buildDashboard, type Dashboard, sessionId } from "@/lib/training-dashboard";
 import type { Workout } from "@/lib/types";
+import { TreinoAtleta } from "./treino-atleta";
 import { TreinoEquipa } from "./treino-equipa";
 
 const TEAM = "equipa";
@@ -38,6 +39,7 @@ export function TreinoView({
   const t = useT();
   const base = role === "coach" ? "/coach/workouts" : "/swimmer/workout";
   const present = dashboard.athletes.filter((a) => dashboard.sessions.get(sessionId(a.id, workout.id))?.present);
+  const one = athleteId == null ? null : dashboard.athletes.find((a) => a.id === athleteId);
   const step = (to: Workout | null, label: string, mark: string) =>
     to ? (
       <Link href={`${base}/${to.id}`} aria-label={label} title={label} className="btn-ghost min-w-10 justify-center">
@@ -74,6 +76,8 @@ export function TreinoView({
       ) : null}
       {athleteId == null && role === "coach" ? (
         <TreinoEquipa workout={workout} dashboard={dashboard} costVisible={costVisible} onAthlete={onAthlete} />
+      ) : one ? (
+        <TreinoAtleta workout={workout} dashboard={dashboard} athlete={one} role={role} costVisible={costVisible} />
       ) : null}
     </div>
   );

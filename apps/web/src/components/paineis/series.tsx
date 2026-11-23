@@ -17,7 +17,7 @@ const SQ = 11;
 const GAP = 3;
 
 /** "4×100 A2 a 1'30: 1 de 4 mais lentas do que costuma, 1 saída atrasada". */
-function readSet(set: SetRead, t: T): string {
+export function readSet(set: SetRead, t: T): string {
   const of = set.cells.length;
   const count = (state: RepState) => set.cells.filter((cell) => cell.state === state).length;
   const read =

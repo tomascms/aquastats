@@ -2231,5 +2231,11 @@ export const en = {
   "saída atrasada": "late send-off",
   "{n} dentro do habitual": "{n} within the usual",
   "{pct} face ao que costuma nesta repetição ({time})": "{pct} against their usual on this rep ({time})",
+  "; o costume nos últimos treinos: {lo} a {hi}": "; the usual over the last sessions: {lo} to {hi}",
+  "Quanto custou?": "How much did it cost?",
+  "{name} faltou a este treino.": "{name} missed this session.",
+  "{name} neste treino": "{name} in this session",
+  "{v} em 10, {level}": "{v} out of 10, {level}",
+  "É exatamente isto que {name} vê na sua conta.": "This is exactly what {name} sees in their account.",
   // @@APPEND@@
 } as const;
