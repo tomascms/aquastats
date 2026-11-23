@@ -2077,5 +2077,13 @@ export const en = {
   "O ledger de um atleta chegou ao limite de {cap} linhas da API: o relatório não se calcula.": "One athlete's ledger reached the API limit of {cap} rows: the report is not computed.",
   "Não foi possível obter a data do servidor.": "Could not get the server date.",
   "Olhar {look}: insuficiente.": "Look {look}: insufficient.",
+  "leve": "light",
+  "moderado": "moderate",
+  "exigente": "hard",
+  "muito exigente": "very hard",
+  "máximo": "maximum",
+  "{a} a {b}": "{a} to {b}",
+  "Custo de 0 a 10. Cada ponto vale 500 m nadados ao ritmo de limiar do próprio atleta, por isso o mesmo número pesa o mesmo para todos. Mais depressa ou com menos descanso conta mais. Nadar abaixo do seu normal não baixa o custo: o corpo não responde, mas o esforço é o mesmo ou maior, e isso soma esforço extra (a laranja). Usa os tempos das séries principais, o plano escrito para o resto e um pouco o ginásio. Provas não contam.":
+    "Cost from 0 to 10. Each point is 500 m swum at the athlete's own threshold pace, so the same number weighs the same for everyone. Faster or with less rest counts more. Swimming below their normal doesn't lower the cost: the body doesn't respond, but the effort is the same or greater, and that adds extra effort (in orange). It uses the times of the main sets, the written plan for the rest and a little of the gym. Races don't count.",
   // @@APPEND@@
 } as const;
