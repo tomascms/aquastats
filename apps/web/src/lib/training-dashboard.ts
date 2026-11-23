@@ -144,8 +144,7 @@ export function buildDashboard(input: DashboardInput): Dashboard {
 
   const marks = new Map<string, boolean>();
   for (const session of attendance) for (const mark of session.marks) if (session.workoutId) marks.set(sessionId(mark.athleteId, session.workoutId), mark.status !== "absent");
-  const timed = new Set(timeLogs.filter((log) => !log.skipped).map((log) => sessionId(log.athleteId, log.workoutId)));
-  const isPresent = (athleteId: string, w: Workout) => marks.get(sessionId(athleteId, w.id)) ?? timed.has(sessionId(athleteId, w.id));
+  const timed = new Set(timeLogs.filter((log) => !log.skipped).map((log) => sessionId(log.athleteId, log.workoutId)));  const isPresent = (athleteId: string, w: Workout) => marks.get(sessionId(athleteId, w.id)) ?? timed.has(sessionId(athleteId, w.id));
 
   const sessions = new Map<string, Session>();
   const trends = new Map<string, SetTrend[]>();
@@ -157,7 +156,12 @@ export function buildDashboard(input: DashboardInput): Dashboard {
     const wellness = athlete.wellness ?? [];
     const day = new Map<string, WellnessEntry>(wellness.map((entry) => [entry.date, entry]));
     const rows = annotateTrainingReps(input.workouts, timeLogs, id, wellness, athlete.groupName ?? "").filter(isPlausibleRep);
-    const explained = explainTrainingTargets(rows);
+    const mine = input.workouts.filter((w) => w.athleteIds.includes(id) && w.date <= to).sort(byTime);
+    const firstIn = mine.findIndex((w) => w.date >= from);
+    const window = mine.slice(Math.max(0, (firstIn < 0 ? mine.length : firstIn) - BAND_WORKOUTS));
+    // The model refits per date on all earlier reps (quadratic): like the explained times, it reads 6 weeks before what is shown.
+    const since = addDays(window[0]?.date ?? from, -HISTORY_DAYS);
+    const explained = explainTrainingTargets(rows.filter((row) => row.date >= since));
     const usual = usualOf(rows, explained);
     const vL = new Map<string, number | null>();
     const vLAt = (date: string) => (vL.has(date) ? vL.get(date)! : vL.set(date, thresholdSpeed(rows, date)).get(date)!);
@@ -169,7 +173,6 @@ export function buildDashboard(input: DashboardInput): Dashboard {
     }
     for (const list of byType.values()) list.sort((a, b) => when(a).localeCompare(when(b)) || a.workoutId.localeCompare(b.workoutId));
 
-    const mine = input.workouts.filter((w) => w.athleteIds.includes(id) && w.date <= to).sort(byTime);
     // Gym counts once a day: the first workout if done before, else the last (spec 6.10).
     const gymFor = new Map<string, GymType>();
     const presentByDay = new Map<string, Workout[]>();
@@ -179,8 +182,6 @@ export function buildDashboard(input: DashboardInput): Dashboard {
       if (entry?.gym) gymFor.set((entry.gymWhen === "before" ? list[0] : list[list.length - 1]).id, entry.gym);
     }
 
-    const firstIn = mine.findIndex((w) => w.date >= from);
-    const window = mine.slice(Math.max(0, (firstIn < 0 ? mine.length : firstIn) - BAND_WORKOUTS));
     const read = window.map((w): Session => {
       const present = isPresent(id, w);
       const wRows = byWorkout.get(w.id) ?? [];

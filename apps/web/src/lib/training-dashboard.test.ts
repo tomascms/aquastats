@@ -139,6 +139,19 @@ describe("painéis: histórico, faixa do custo e navegação", () => {
     assert.equal(band(before.slice(0, 3)), null);
   });
 
+  it("anos de histórico não bloqueiam o painel: o modelo lê só as 6 semanas antes da janela", () => {
+    // ~3 years, 6 workouts a week, 10 × 100: the per-date refit over all of it took seconds per athlete.
+    const days = Array.from({ length: 1100 }, (_, k) => addDays(FROM, k - 1099)).filter((_, k) => k % 7 !== 6);
+    const workouts = days.map((date, k) => workout(`h${k}`, date, "morning", {}, 10));
+    const timeLogs = workouts.flatMap((w, k) => Array.from({ length: 10 }, (_, r) => log(w.id, r + 1, 70 + ((k * 7 + r * 3) % 11) * 0.2)));
+    const start = performance.now();
+    const d = buildDashboard(input({ workouts, timeLogs, attendance: workouts.map((w) => mark(w)) }));
+    const ms = performance.now() - start;
+    assert.ok(ms < 1500, `${Math.round(ms)} ms`);
+    const cells = d.sessions.get(sessionId("a", workouts.at(-1)!.id))!.sets[0].cells;
+    assert.ok(cells.every((cell) => cell.state != null));
+  });
+
   it("anterior e seguinte saltam treinos de outro grupo", () => {
     const a1 = workout("a1", "2026-11-01", "morning", { groups: ["A"] });
     const b1 = workout("b1", "2026-11-02", "morning", { groups: ["B"] });
