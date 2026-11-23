@@ -134,5 +134,7 @@ test("coach: apagar mostra Desfazer 5 s e Desfazer repõe o tempo sem duplicar a
   await expect(page.getByText("Guardado")).toBeVisible();
   expect(deletes).toEqual([]);
   await page.reload();
+  // The grid reopens on the first empty cell, which may be in another set: open the same set again.
+  await pickLongSet(page);
   await expect(page.getByText("01'22\"33").first()).toBeVisible();
 });

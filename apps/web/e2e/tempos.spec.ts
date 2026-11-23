@@ -41,9 +41,11 @@ test("coach: the workout chart shows each rep's tooltip by keyboard and by touch
   await expect(dots.nth(1)).toBeFocused();
   await expect(tip).toContainText(await firstLine(1));
 
-  // Touch: the first tap shows the tooltip for that rep.
-  await dots.first().tap();
-  await expect(tip).toContainText(await firstLine(0));
+  // Touch: the first tap shows the tooltip for that rep. Reps at the same % overlap and the later one is drawn on
+  // top, so tap the last rep: nothing covers it.
+  const last = (await dots.count()) - 1;
+  await dots.nth(last).tap();
+  await expect(tip).toContainText(await firstLine(last));
   expect(csp).toEqual([]);
 });
 
