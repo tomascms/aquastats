@@ -18,7 +18,7 @@ Tudo é calculado sobre tempos registados; nenhum indicador usa o modelo de prev
 | **Ritmo em equivalente de 50 m** | Ritmo em 25 m × 1,03 (livres); usado na CSS e na aderência; o ecrã do treino mostra o alvo na piscina do treino | Referências §2.1 (**estimativa** 1,02–1,04) | Os outros estilos têm fatores diferentes (costas ≈ 1,06): só livres são julgados |
 | **Plano de parciais** | Tempo-alvo × fração de cada 50 m da melhor prova do atleta com parciais (cumulativos), ou referência: 100 = 47,85 / 52,15 %; 200 = 24 / 25,4 / 25,4 / 25,2 %; mais longas: 1.º 50 com 6 % a menos, restantes iguais | Referências §2.4 (2.º 50 ≈ +9 % em elite) | É um plano, não uma previsão |
 | **% do melhor** | `T ÷ melhor − 1` | — | Abaixo de 1 % em jovens (0,6–0,8 % em elite) é ruído |
-| **Esforço, recuperação e sono** | Médias dos últimos 7 dias vs as 3 semanas antes (≥ 2 registos): RPE da sessão (CR-10, 0–10, 1 toque no calendário do atleta), recuperação 1–5, horas de sono | Foster 2001 (sRPE); Saw 2016 (medidas subjetivas mais sensíveis à carga) | Só descritivo: não há limiar validado para alertar, e não é diagnóstico. Sem duração da sessão não se calcula a carga sRPE (RPE × minutos) |
+| **Recuperação e sono** | Médias dos últimos 7 dias vs as 3 semanas antes (≥ 2 registos): recuperação 1–5, horas de sono | Saw 2016 (medidas subjetivas mais sensíveis à carga) | Só descritivo: não há limiar validado para alertar, e não é diagnóstico. O RPE da sessão saiu da app (decisão do dono, 2026-11-22) |
 | **Carga e tendência** | Carga semanal = volume × peso da intensidade (`season.ts`); tendência = semana atual vs média das 4 anteriores; só é "real" acima de um limiar | Foster (sRPE), referências §5 | **Não é risco de lesão** (críticas ao ACWR: Impellizzeri 2020, Lolli 2019) |
 | **Distribuição por zona vs fase** | % do volume por banda (Suave/A1, A2, A3, PA/MAX, ritmo de prova) contra um intervalo por fase | Prática de treino (**referência indicativa**, sem fonte verificada; referências §4.2) | Mostrar como referência, nunca como erro |
 
@@ -45,9 +45,9 @@ Código: [`apps/web/src/lib/explained-times.ts`](../../apps/web/src/lib/explaine
 
 | Onde | O que mostra | Regra |
 |---|---|---|
-| Treino, cada série | Cada tempo é um chip: verde mais rápido, cinzento normal, laranja mais lento do que costuma. Tocar abre a caixa "1:03,9 · 1,9 s mais rápida do que costuma" e até 3 motivos | Normal = diferença abaixo de 1 % face ao habitual (mediana ponderada, meia-vida 28 dias, das reps iguais anteriores); um tempo normal não leva explicação |
-| Treino, cada série | Curva numa frase ("Começou como costuma e quebrou nas últimas 2 (mais do que costuma)") e "Esta vez vs a última" com o que foi diferente (máx. 3 linhas) | Índice de queda comparado com séries iguais anteriores; diferenças abaixo de 1 pp são ruído. "O que foi diferente" são só dados |
-| Treino, topo | Uma linha de resumo ("3 reps mais lentas do que costuma, quase todas no fim das séries; 4.º dia seguido de treino") | |
+| Treino, cada série principal | Tabela "Tempos": azul mais rápido, sem cor normal, laranja mais lento do que o atleta costuma; ● saída atrasada | Normal = diferença abaixo de 1 % face ao habitual (mediana ponderada, meia-vida 28 dias, das reps iguais anteriores) |
+| Treino, cada série principal | "Hoje vs a última vez": um ponto por repetição de hoje contra a mesma repetição da última vez que fez a mesma série | A mesma série = mesma piscina, estilo, distância, zona, material, saída e número de repetições; diferenças abaixo de 1 % ficam cinzentas |
+| Treino, topo | "O que aconteceu neste treino?": por série, quem foi mais rápido ou mais lento do que costuma, saídas atrasadas e quem faltou | Sem motivos no treino: ficam no perfil |
 | Perfil | Cartão da semana (s por 100 m e etiquetas dos motivos), uma bola por semana na época, e até 4 frases do que costuma coincidir com os tempos | Frases só para associações fora da margem (≈ ± 2 desvios residuais ÷ √sessões; volume semanal: declive ± 2 erros-padrão, ≥ 6 semanas) |
 
 Motivos = fatores do modelo com o mesmo sentido do tempo, aprendidos em ≥ 8 reps e com peso ≥ 0,2 %, ditos com os dados do dia
