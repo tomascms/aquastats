@@ -7,6 +7,12 @@ export const GYM_FILL = "var(--gym)";
 export const EXTRA_FILL = "var(--slower)";
 /** Cost levels 0–2 … 8–10. */
 export const COST_FILL = ["var(--cost-1)", "var(--cost-2)", "var(--cost-3)", "var(--cost-4)", "var(--cost-5)"];
+/** Relative ramp, t in 0–1 (weekly sums and metres, which pass 10): pale to deep blue. */
+export function shade(t: number): string {
+  const a = [0xee, 0xf4, 0xfb];
+  const b = [0x15, 0x48, 0x87];
+  return `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * Math.min(1, Math.max(0, t)))).join(",")})`;
+}
 /** Faster blue, normal grey, slower orange (always with a word next to it). */
 export const STATE_FILL: Record<RepState, string> = { faster: "var(--faster)", normal: "var(--line-strong)", slower: "var(--slower)" };
 

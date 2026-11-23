@@ -17,6 +17,8 @@ export function HeatGrid({
   cell,
   onRow,
   onCol,
+  rowEnd,
+  min = 20,
 }: {
   label: string;
   rows: { id: string; label: string }[];
@@ -24,9 +26,13 @@ export function HeatGrid({
   cell: (rowId: string, colId: string) => Cell | null;
   onRow?: (id: string) => void;
   onCol?: (id: string) => void;
+  /** Short text after the last column (e.g. "9 de 10"). */
+  rowEnd?: (rowId: string) => string;
+  /** Narrowest column. */
+  min?: number;
 }) {
-  const cw = Math.max(20, Math.min(60, 920 / Math.max(cols.length, 1)));
-  const width = ML + cols.length * cw + 8;
+  const cw = Math.max(min, Math.min(60, 920 / Math.max(cols.length, 1)));
+  const width = ML + cols.length * cw + (rowEnd ? 64 : 8);
   const height = TOP + rows.length * ROW + 4;
   const table = (
     <>
@@ -91,6 +97,11 @@ export function HeatGrid({
                 </TipTarget>
               );
             })}
+            {rowEnd && (
+              <text x={ML + cols.length * cw + 6} y={y0 + ROW / 2 + 4} fontSize={11.5} fill="var(--mute)">
+                {rowEnd(row.id)}
+              </text>
+            )}
           </g>
         );
       })}
