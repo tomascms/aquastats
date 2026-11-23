@@ -73,6 +73,10 @@ export const readSet = (set: SetRead, t: T) => `${setName(set, t)}: ${readSetBod
 export const signedPct = (pct: number) => `${pct > 0 ? "+" : pct < 0 ? "−" : ""}${num(Math.abs(pct), 1)} %`;
 
 export function flagText(flag: Flag, t: T): string {
+  return `${flagValue(flag, t)} (${dayMonth(flag.date)})`;
+}
+
+function flagValue(flag: Flag, t: T): string {
   if (flag.metric === "sleep") return t("sono {v} h", { v: num(flag.value, 1) });
   if (flag.metric === "recovery") return t("recuperação {v}", { v: num(flag.value, 0) });
   if (flag.metric === "cost") return t("custo {v}", { v: pts(flag.value) });

@@ -49,7 +49,8 @@ export function PdfBotoes({ workout, dashboard, team, only }: { workout: Workout
       <button type="button" className="btn-ghost" disabled={busy} onClick={plan}>
         {t("PDF do plano")}
       </button>
-      <button type="button" className="btn-ghost" disabled={busy} onClick={times}>
+      {/* While the history loads the marks (faster / slower) can still change. */}
+      <button type="button" className="btn-ghost" disabled={busy || dashboard.loading} onClick={times}>
         {t("PDF dos tempos")}
       </button>
       {failed ? (

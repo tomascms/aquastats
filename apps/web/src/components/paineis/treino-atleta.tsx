@@ -66,6 +66,8 @@ function CustoAtleta({ session, band }: { session: Session; band: { lo: number; 
     { key: "extra", label: t("esforço extra"), value: c.extraMl >= EXTRA_MIN_ML ? costPoints(c.extraMl) : 0, fill: EXTRA_FILL },
   ].filter((part) => part.value > 0);
   const text = (part: (typeof parts)[number]) => `${part.label}: ${num(part.value, 1)}`;
+  const total = parts.reduce((sum, part) => sum + part.value, 0);
+  const scale = Math.max(10, total);
   const answer = (
     <>
       <b>{t("{v} em 10, {level}", { v: pts(c.ml), level: levelName(c.ml, t) })}</b>
@@ -78,9 +80,10 @@ function CustoAtleta({ session, band }: { session: Session; band: { lo: number; 
       {/* ponytail: the bar's 0–10 lines up with the scale only while the scale fits on one row. */}
       <div role="img" aria-label={parts.map(text).join(", ")} className="flex h-6 gap-[2px] overflow-hidden rounded-lg bg-panel-2">
         {parts.map((part) => (
-          <span key={part.key} title={text(part)} style={{ width: `${(part.value * 10).toFixed(1)}%`, background: part.fill }} />
+          <span key={part.key} title={text(part)} style={{ width: `${((part.value / scale) * 100).toFixed(1)}%`, background: part.fill }} />
         ))}
       </div>
+      {total > 10 ? <p className="text-xs text-mute">{t("Acima de 10: a barra mostra o custo todo, à sua própria escala.")}</p> : null}
       <Legend items={parts.map((part) => ({ label: part.label, fill: part.fill }))} />
     </Panel>
   );

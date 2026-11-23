@@ -20,9 +20,9 @@ const workout = {
 const ana = { id: "a1", name: "Ana", isPlaceholder: false, primaryStroke: "", teamId: "t", wellness: [] } as unknown as Athlete;
 const bruno = { id: "a2", name: "Bruno", isPlaceholder: false, primaryStroke: "", teamId: "t", wellness: [] } as unknown as Athlete;
 
-const rep = (timeS: number, pct: number, late = false): RepCell => ({
+const rep = (timeS: number, pct: number, late = false, k = 1): RepCell => ({
   logId: `l${timeS}`,
-  repInSegment: 1,
+  rep: k,
   timeS,
   pct,
   state: pct < -1 ? "faster" : pct > 1 ? "slower" : "normal",
@@ -53,7 +53,7 @@ const session = (athleteId: string, cells: RepCell[]): Session => ({
   recovery: null,
   slowPct: null,
 });
-const sessions = [session("a1", [rep(70, -2), rep(92.3, 3, true)]), session("a2", [rep(75, 0), rep(76, 0)])];
+const sessions = [session("a1", [rep(70, -2), rep(92.3, 3, true, 2)]), session("a2", [rep(75, 0), rep(76, 0, false, 2)])];
 
 describe("PDF do treino", () => {
   it("nomes dos ficheiros com data e grupo ou atleta, sem acentos", () => {
@@ -70,13 +70,23 @@ describe("PDF do treino", () => {
     );
     assert.deepEqual(team[0].head, ["Atleta", "R1", "R2"]);
     assert.deepEqual(team[0].rows[0].cells[1], { text: "1:32,3", mark: "slower", late: true });
-    assert.equal(team[0].rows[0].cells[0].mark, "faster");
+    assert.equal(team[0].rows[0].cells[0]!.mark, "faster");
     const mine = timesTables(workout, sessions, [ana, bruno], "a1");
     assert.deepEqual(
       mine.map((table) => table.rows.map((row) => row.athlete)),
       [["Ana"]],
     );
     assert.ok(!JSON.stringify(mine).includes("Bruno"));
+  });
+
+  it("uma rep sem tempo deixa a sua coluna em branco (o R3 fica no R3)", () => {
+    const gap = [session("a1", [rep(70, 0), rep(71, 0, false, 2), rep(72, 0, false, 3)]), session("a2", [rep(75, 0), rep(76, 0, false, 3)])];
+    const [table] = timesTables(workout, gap, [ana, bruno], null);
+    assert.deepEqual(table.head, ["Atleta", "R1", "R2", "R3"]);
+    assert.deepEqual(
+      table.rows[1].cells.map((cell) => cell?.text ?? null),
+      ["1:15,0", null, "1:16,0"],
+    );
   });
 
   it("série sem habitual: a frase da equipa diz quem ainda não tem com que comparar", () => {

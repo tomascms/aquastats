@@ -133,6 +133,13 @@ describe("custo de um treino", () => {
     close(withMain(1) - withMain(0.5), (400 * 0.8 ** 2 + 200 * 0.8 ** 2) / 2);
   });
 
+  it("um aquecimento cronometrado conta inteiro e não faz do custo 'pelos tempos'", () => {
+    const warm = timed([360], { blockId: "q", blockType: "warmup", intensity: "SUAVE", distanceM: 400 });
+    const c = cost({ workout: plan(), reps: warm, share: 0.5 });
+    close(c.ml, 400 * 0.8 ** 2 + (400 * 0.975 ** 2 + 200 * 0.8 ** 2) / 2);
+    assert.equal(c.source, "plan");
+  });
+
   it("atleta sem costume nem vL: IF da zona e nunca NaN", () => {
     const c = cost({ workout: main4(), reps: timed([80, 81, 79, 80]) });
     assert.equal(c.source, "times");

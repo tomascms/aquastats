@@ -14,6 +14,7 @@ import { AnaliseView } from "./analise";
 import { Evolucao } from "./evolucao";
 import { Filtros } from "./filtros";
 import { ForaNormal } from "./fora-normal";
+import { Resumo } from "./resumo";
 import { Series } from "./series";
 
 const html = (element: ReactElement) =>
@@ -74,6 +75,13 @@ describe("Análise", () => {
     assert.ok(out.includes("Metros"));
   });
 
+  it("sem custo: o título pergunta pelos metros, não pelo custo", () => {
+    const one = view({ view: "a1", costVisible: false });
+    assert.ok(!one.includes("Quanto custou cada treino"));
+    assert.ok(one.includes("Quantos metros nadou Ana em cada treino?"));
+    assert.ok(view({ costVisible: false }).includes("Quantos metros nadou cada atleta em cada treino?"));
+  });
+
   it("vista Equipa com custo: grelha numa casa decimal e a escala", () => {
     const out = view({});
     assert.ok(out.includes(">7,7<"));
@@ -116,7 +124,7 @@ describe("Análise", () => {
   });
 });
 
-const rep = (pct: number): RepCell => ({ logId: `l${pct}`, repInSegment: 1, timeS: 70, pct, state: pct < -1 ? "faster" : pct > 1 ? "slower" : "normal", late: false });
+const rep = (pct: number): RepCell => ({ logId: `l${pct}`, rep: 1, timeS: 70, pct, state: pct < -1 ? "faster" : pct > 1 ? "slower" : "normal", late: false });
 const mainSet = (pcts: number[], state: SetRead["state"]): SetRead => ({
   key: "k",
   typeKey: "t",
@@ -144,6 +152,7 @@ describe("Séries principais", () => {
     const out = html(createElement(Series, { dashboard: withSets(), athletes: [ana], team: false, weekly: false }));
     assert.ok(out.includes("+3,0 % · mais lento do que costuma"));
     assert.ok(out.includes("1 de 2 mais lentas do que costuma"));
+    assert.ok(out.includes("1 série mais rápida do que costuma, 0 dentro do habitual e 1 mais lenta."));
   });
 
   it("Últimos treinos: uma frase por treino, o mais recente primeiro", () => {
@@ -166,7 +175,7 @@ describe("Séries principais", () => {
     assert.ok(!team.includes("dentro do habitual</td>"));
     d.sessions.get("a1|w2")!.sets = [mainSet([-2, -3], "faster")];
     const mixed = html(createElement(Series, { dashboard: d, athletes: [ana], team: false, weekly: false }));
-    assert.ok(mixed.includes("1 séries mais rápidas do que costuma, 0 dentro do habitual e 0 mais lentas. 1 ainda sem habitual para comparar."));
+    assert.ok(mixed.includes("1 série mais rápida do que costuma, 0 dentro do habitual e 0 mais lentas. 1 ainda sem habitual para comparar."));
   });
 
   it("equipa com 40 treinos: os nomes das colunas não se sobrepõem", () => {
@@ -212,13 +221,42 @@ describe("Evolução", () => {
     assert.ok(out.includes("▲ −2,1 % mais rápido"));
     assert.ok(out.includes("Quem está a ficar mais rápido?"));
   });
+
+  it("vista Equipa: metade mais rápido e metade mais lento conta só nos mais rápidos", () => {
+    const out = html(createElement(Evolucao, { dashboard: dashboard({ trends: tie() }), athletes: [ana, bruno], team: true }));
+    assert.ok(!out.includes("Mais lentos:"));
+  });
+});
+
+const tie = () => new Map([["a1", [trend("x", 2, -2.1, "faster"), trend("y", 1, 3, "slower")]]]);
+const costFlag = (date: string, workoutId: string): Flag => ({ metric: "cost", date, workoutId, value: 5850, band: { lo: 0, hi: 1500, mid: 700 } });
+const resumo = (d: Dashboard, athletes: Athlete[] = [ana, bruno]) =>
+  html(createElement(Resumo, { dashboard: d, athletes, team: athletes.length > 1, weeks: 4, costVisible: true }));
+
+describe("Resumo", () => {
+  it("equipa: metade mais rápido e metade mais lento conta só nos mais rápidos", () => {
+    assert.ok(!resumo(dashboard({ trends: tie() })).includes("Mais lentos:"));
+  });
+
+  it("enquanto o histórico carrega, 'fora do seu normal' fica em — e não em 0", () => {
+    for (const athletes of [[ana, bruno], [ana]]) {
+      assert.match(resumo(dashboard({ loading: true }), athletes), />—<\/div><div[^>]*>fora do seu normal/);
+      assert.match(resumo(dashboard(), athletes), />0<\/div><div[^>]*>fora do seu normal/);
+    }
+  });
+
+  it("dois sinais do mesmo tipo levam a data de cada treino", () => {
+    const d = dashboard({ flags: new Map([["a2", [costFlag("2026-11-17", "w1"), costFlag("2026-11-18", "w2")]]]) });
+    assert.ok(resumo(d).includes("custo 11,7 (17/11); custo 11,7 (18/11)"));
+    assert.ok(resumo(d, [bruno]).includes("custo 11,7 (17/11); custo 11,7 (18/11)."));
+  });
 });
 
 const band = { lo: 6.5, hi: 9.5, mid: 8 };
 function withSignals(): Dashboard {
   const d = dashboard({
     flags: new Map<string, Flag[]>([
-      ["a1", [{ metric: "sleep", date: "2026-11-18", workoutId: "w2", value: 6, band }]],
+      ["a1", [{ metric: "sleep", date: "2026-11-18", workoutId: null, value: 6, band }]],
       ["a2", [{ metric: "cost", date: "2026-11-17", workoutId: "w1", value: 2000, band: { lo: 0, hi: 1500, mid: 700 } }]],
     ]),
   });
@@ -234,6 +272,16 @@ describe("Fora do normal", () => {
     const out = fora({});
     assert.ok(out.includes(">!<"));
     assert.ok(out.includes("6,0 h"));
+  });
+
+  it("sono e recuperação são do dia (sem treino): o ponto desse dia fica marcado", () => {
+    assert.match(fora({}), /<circle[^>]*fill="var\(--slower\)"/);
+  });
+
+  it("vista de um atleta: a data do sinal aparece uma vez", () => {
+    const out = fora({ athletes: [ana], team: false });
+    assert.equal(out.split("sono 6,0 h (18/11)").length - 1, 1);
+    assert.ok(!out.includes("(18/11) (18/11)"));
   });
 
   it("só quem tem sinais vem ligado e o custo só conta com o custo visível", () => {

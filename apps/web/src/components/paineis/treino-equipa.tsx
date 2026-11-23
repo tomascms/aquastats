@@ -127,13 +127,13 @@ function SetPanel({
   const title = setTitle(set, reads, t);
   const vsLast = reads.flatMap(({ a, own }) => {
     if (!own.last?.pairs.length) return [];
-    const points = own.last.pairs.map(([before, today], i) => {
+    const points = own.last.pairs.map(({ rep, before, today }) => {
       const pct = (today / before - 1) * 100;
       return {
         pct,
         state: stateOf(pct),
-        late: own.cells[i]?.late ?? false,
-        tip: [`R${i + 1}: ${tenths(today)} vs ${tenths(before)} (${signedPct(pct)})`, a.name, t("hoje vs {date}", { date: dayMonth(own.last!.date) })],
+        late: own.cells.find((cell) => cell.rep === rep)?.late ?? false,
+        tip: [`R${rep}: ${tenths(today)} vs ${tenths(before)} (${signedPct(pct)})`, a.name, t("hoje vs {date}", { date: dayMonth(own.last!.date) })],
       };
     });
     return [{ a, points }];
@@ -219,6 +219,9 @@ function CostPanel({
     ];
   };
   const label = (key: string) => (key === "gym" ? t("ginásio") : key === "extra" ? t("esforço extra") : t(ZONES.find(([z]) => z === key)![1]));
+  // 0–10, growing 2 at a time when someone goes past 10 (the bars never get cut).
+  const top = Math.max(...costed.map(({ a }) => stack(a.id).reduce((sum, part) => sum + part.value, 0)));
+  const yMax = Math.max(10, Math.ceil(top / 2) * 2);
   const used = ZONES.filter(([z]) => costed.some((row) => row.s.cost.byGroup[z] > 0));
   return (
     <Panel title={title} answer={answer}>
@@ -234,8 +237,8 @@ function CostPanel({
         label={title}
         cols={costed.map(({ a }) => ({ id: a.id, label: a.name }))}
         stack={stack}
-        yMax={10}
-        yTicks={[0, 2, 4, 6, 8, 10]}
+        yMax={yMax}
+        yTicks={Array.from({ length: yMax / 2 + 1 }, (_, i) => i * 2)}
         yFormat={(v) => num(v, 0)}
         rightLabels={COST_LEVELS.map((level, i) => ({ at: i * 2 + 1, text: t(level) }))}
         band={null}

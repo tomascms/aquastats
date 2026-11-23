@@ -89,7 +89,11 @@ export function Series({
     <>
       {unknown === sets.length
         ? fresh
-        : t("{f} séries mais rápidas do que costuma, {n} dentro do habitual e {s} mais lentas.", { f: count("faster"), n: count("normal"), s: count("slower") })}
+        : t("{faster}, {normal} e {slower}.", {
+            faster: count("faster") === 1 ? t("1 série mais rápida do que costuma") : t("{f} séries mais rápidas do que costuma", { f: count("faster") }),
+            normal: t("{n} dentro do habitual", { n: count("normal") }),
+            slower: count("slower") === 1 ? t("1 mais lenta") : t("{s} mais lentas", { s: count("slower") }),
+          })}
       {unknown > 0 && unknown < sets.length ? ` ${t("{u} ainda sem habitual para comparar.", { u: unknown })}` : null}
       {allSlow ? ` ${t("Nos últimos {n} treinos todas as séries saíram mais lentas.", { n: lastThree.length })}` : null}
     </>

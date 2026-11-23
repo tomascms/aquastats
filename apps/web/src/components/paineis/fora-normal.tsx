@@ -7,7 +7,7 @@ import { useT } from "@/i18n/provider";
 import { METRICS, type MetricKey, normalBand } from "@/lib/normal-band";
 import { type Dashboard, type Session, sessionId } from "@/lib/training-dashboard";
 import type { Athlete } from "@/lib/types";
-import { dayMonth, flagText, joinNodes, Lnk, num, Panel, pts, type T, visibleFlags, workoutLabel } from "./texto";
+import { flagText, joinNodes, Lnk, num, Panel, pts, type T, visibleFlags, workoutLabel } from "./texto";
 
 const MEASURES: { key: MetricKey; label: "Sono" | "Recuperação" | "Custo do treino" | "Séries principais"; value: (s: Session) => number | null; format: (v: number, t: T) => string }[] = [
   { key: "sleep", label: "Sono", value: (s) => s.sleep, format: (v, t) => t("{v} h", { v: num(v, 1) }) },
@@ -47,7 +47,8 @@ export function ForaNormal({
       // The band the last value is read against: the values before it.
       band: normalBand(known.slice(0, -1), minSd),
       flags,
-      flagged: flags.map((f) => list.findIndex((s) => s.workout.id === f.workoutId)).filter((i) => i >= 0),
+      // Sleep and recovery are per day (no workout): every workout that day shows that value.
+      flagged: list.flatMap((s, i) => (flags.some((f) => (f.workoutId ? f.workoutId === s.workout.id : f.date === s.workout.date)) ? [i] : [])),
       tips: list.map((s, i) => {
         const v = values[i];
         return v == null ? [] : [m.format(v, t), `${t(m.label)} · ${workoutLabel(s.workout, dashboard.workouts).long}`];
@@ -67,7 +68,7 @@ export function ForaNormal({
     const a = athletes[0];
     const flags = flagsOf(a.id);
     const answer = flags.length
-      ? `${t("Fora do seu normal nos últimos 3 treinos:")} ${flags.map((f) => `${flagText(f, t)} (${dayMonth(f.date)})`).join("; ")}.`
+      ? `${t("Fora do seu normal nos últimos 3 treinos:")} ${flags.map((f) => flagText(f, t)).join("; ")}.`
       : t("Nos últimos 3 treinos esteve dentro do seu normal.");
     return (
       <Panel title={t("{name} está dentro do seu normal?", { name: a.name })} answer={answer}>

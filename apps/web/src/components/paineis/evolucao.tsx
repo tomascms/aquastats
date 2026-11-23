@@ -52,7 +52,8 @@ export function Evolucao({
     });
     const name = (a: Athlete) => <Lnk onClick={onAthlete && (() => onAthlete(a.id))}>{a.name}</Lnk>;
     const up = rows.filter((row) => row.list.length && row.f >= row.list.length / 2);
-    const down = rows.filter((row) => row.list.length && row.s >= row.list.length / 2);
+    // Half faster and half slower counts once, as faster.
+    const down = rows.filter((row) => row.list.length && row.s >= row.list.length / 2 && !up.includes(row));
     const answer = (
       <>
         {t("Mais rápidos em pelo menos metade dos tipos de série:")} <b>{up.length ? joinNodes(up.map((row) => name(row.a))) : t("ninguém")}</b>.{" "}

@@ -154,7 +154,7 @@ function densityFactor(block: WorkoutBlock | undefined, rows: TrainingRep[], IFs
 
 /**
  * Cost of one workout in m-L (spec 6.5). Timed main-set reps are read from their times (level A with vL, else B);
- * the rest of the written plan from its zones (level C), times `share` (the part of the workout the athlete swam).
+ * the rest of the written plan from its zones (level C). What has no time is multiplied by `share` (the part of the workout the athlete swam).
  */
 export function workoutCost(input: CostInput): WorkoutCost {
   const { workout, usual, vL, share } = input;
@@ -163,9 +163,10 @@ export function workoutCost(input: CostInput): WorkoutCost {
   let extraMl = 0;
   let metres = 0;
   const add = (intensity: Intensity, ml: number) => (byGroup[ZONE_GROUP[intensity]] += ml);
-  const planned = (item: FlatInner) => {
-    if (item.parts?.length) for (const part of item.parts) add(part.intensity, baseMl(part.distanceM, ZONE_IF[part.intensity]) * share);
-    else add(item.intensity, baseMl(item.distanceM, ZONE_IF[item.intensity]) * share);
+  // `share` only divides what has no time: a timed rep was swum.
+  const planned = (item: FlatInner, part = share) => {
+    if (item.parts?.length) for (const piece of item.parts) add(piece.intensity, baseMl(piece.distanceM, ZONE_IF[piece.intensity]) * part);
+    else add(item.intensity, baseMl(item.distanceM, ZONE_IF[item.intensity]) * part);
   };
 
   const byItem = new Map<string, TrainingRep>();
@@ -187,7 +188,7 @@ export function workoutCost(input: CostInput): WorkoutCost {
         metres += item.distanceM * share;
         const row = timeOf(item);
         if (row) used.add(row);
-        if (levelC(block.type, item.intensity) || !measured.has(item.segmentIndex)) planned(item);
+        if (levelC(block.type, item.intensity) || !measured.has(item.segmentIndex)) planned(item, row ? 1 : share);
         else if (row) setOf(block, `${block.id}|${item.segmentIndex}|${round}`).rows.push(row);
         else setOf(block, `${block.id}|${item.segmentIndex}|${round}`).untimed.push(item);
       }
@@ -219,5 +220,6 @@ export function workoutCost(input: CostInput): WorkoutCost {
 
   const gymMl = input.gym ? GYM_ML[input.gym] : 0;
   const swimMl = Object.values(byGroup).reduce((sum, ml) => sum + ml, 0);
-  return { ml: swimMl + extraMl + gymMl, byGroup, extraMl, gymMl, metres, source: timed.length ? "times" : "plan" };
+  // "times" only when a main-set rep was read from its time; timed warm-ups are still costed by zone.
+  return { ml: swimMl + extraMl + gymMl, byGroup, extraMl, gymMl, metres, source: sets.size ? "times" : "plan" };
 }

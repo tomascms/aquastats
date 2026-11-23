@@ -7,6 +7,7 @@ import { LocaleProvider } from "@/i18n/provider";
 import { buildDashboard, type Dashboard, type RepCell, type Session, type SetRead } from "@/lib/training-dashboard";
 import type { WorkoutCost } from "@/lib/training-cost";
 import type { Athlete, AttendanceSession, TimeLog, Workout } from "@/lib/types";
+import { PdfBotoes } from "./pdf-botoes";
 import { TreinoView } from "./treino";
 
 const html = (element: ReactElement) =>
@@ -25,9 +26,9 @@ const w0 = workout("w0", "2026-11-16");
 const w1 = workout("w1", "2026-11-17");
 const w2 = workout("w2", "2026-11-19");
 const cost = (ml: number): WorkoutCost => ({ ml, byGroup: { leve: ml / 2, A2: ml / 2, A3: 0, alta: 0 }, extraMl: 0, gymMl: 0, metres: 4000, source: "times" });
-const rep = (timeS: number, pct: number, late = false): RepCell => ({
+const rep = (timeS: number, pct: number, late = false, k = 1): RepCell => ({
   logId: `l${timeS}`,
-  repInSegment: 1,
+  rep: k,
   timeS,
   pct,
   state: pct < -1 ? "faster" : pct > 1 ? "slower" : "normal",
@@ -64,8 +65,19 @@ function dashboard(): Dashboard {
     athletes: [ana, bruno],
     workouts: [w1],
     sessions: new Map([
-      ["a1|w1", session("a1", 3850, [mainSet([rep(70, 0), rep(92.3, 3, true)], { date: "2026-11-10", pairs: [[71, 70], [91, 92.3]] })])],
-      ["a2|w1", session("a2", 2000, [mainSet([rep(75, -2), rep(76, -3)], null)])],
+      [
+        "a1|w1",
+        session("a1", 3850, [
+          mainSet([rep(70, 0), rep(92.3, 3, true, 2)], {
+            date: "2026-11-10",
+            pairs: [
+              { rep: 1, before: 71, today: 70 },
+              { rep: 2, before: 91, today: 92.3 },
+            ],
+          }),
+        ]),
+      ],
+      ["a2|w1", session("a2", 2000, [mainSet([rep(75, -2), rep(76, -3, false, 3)], null)])],
     ]),
     trends: new Map(),
     flags: new Map(),
@@ -103,6 +115,13 @@ describe("Treino, vista Equipa", () => {
     assert.ok(out.includes("Mesmo treino, o mesmo custo para todos: 7,7 em 10."));
   });
 
+  it("custo acima de 10: o eixo cresce de 2 em 2 em vez de cortar a barra", () => {
+    const d = dashboard();
+    d.sessions.get("a1|w1")!.cost = cost(5850);
+    assert.equal(count(view({ dashboard: d, costVisible: true }), ">12</text>"), 1);
+    assert.equal(count(view({ costVisible: true }), ">12</text>"), 0);
+  });
+
   it("série sem habitual: diz quem ainda não tem com que comparar, nunca 'ninguém; 0 dentro do habitual; ninguém'", () => {
     const fresh = (d: Dashboard, key: string) => {
       const s = d.sessions.get(key)!;
@@ -117,6 +136,20 @@ describe("Treino, vista Equipa", () => {
     const mixed = dashboard();
     fresh(mixed, "a2|w1");
     assert.match(view({ dashboard: mixed }), /1 dentro do habitual; mais lentos ninguém; ainda sem habitual: (<[^>]+>)*Bruno/);
+  });
+
+  it("tabela por número da repetição: o R3 do Bruno fica no R3 e o R2 em branco", () => {
+    const out = view({});
+    assert.equal(count(out, ">R3</th>"), 1);
+    assert.match(out, />1:15,0<\/td><td><\/td><td [^>]*>1:16,0/);
+    assert.match(out, /R2: 1:32,3 vs 1:31,0/);
+  });
+
+  it("PDF dos tempos só depois de carregar o histórico (os estados ainda mudam); o do plano sempre", () => {
+    const buttons = (loading: boolean) => html(createElement(PdfBotoes, { workout: w1, dashboard: { ...dashboard(), loading }, team: "", only: null }));
+    assert.match(buttons(true), /<button[^>]*disabled=""[^>]*>PDF dos tempos/);
+    assert.doesNotMatch(buttons(true), /<button[^>]*disabled=""[^>]*>PDF do plano/);
+    assert.doesNotMatch(buttons(false), /disabled/);
   });
 
   it("rep com saída atrasada leva ● na célula", () => {
@@ -190,6 +223,15 @@ describe("Treino, vista de um atleta", () => {
     assert.ok(out.includes("7,7 em 10, muito exigente"));
     assert.ok(out.includes("o costume nos últimos treinos: 5,0 a 7,0"));
     assert.equal(count(out, "width:38.5%"), 2);
+    assert.ok(!out.includes("Acima de 10"));
+  });
+
+  it("custo acima de 10: a barra do atleta mostra o custo todo e diz que mudou de escala", () => {
+    const d = dashboard();
+    d.sessions.get("a1|w1")!.cost = cost(5850);
+    const out = view({ athleteId: "a1", dashboard: d, costVisible: true });
+    assert.equal(count(out, "width:50.0%"), 2);
+    assert.ok(out.includes("Acima de 10: a barra mostra o custo todo, à sua própria escala."));
   });
 
   it("quem faltou vê que faltou", () => {

@@ -29,6 +29,8 @@ export function Resumo({
     return { faster: list.filter((x) => x.state === "faster").length, slower: list.filter((x) => x.state === "slower").length, n: list.length };
   };
   const flagsOf = (id: string) => visibleFlags(dashboard.flags.get(id), costVisible);
+  // While the history loads the flags are not known yet: "—", never "0".
+  const outCount = (n: number) => (dashboard.loading ? "—" : String(n));
   const name = (athlete: Athlete) => <Lnk onClick={onAthlete && (() => onAthlete(athlete.id))}>{athlete.name}</Lnk>;
 
   let tiles: [string, string][];
@@ -40,12 +42,13 @@ export function Resumo({
     const hi = Math.max(...kms);
     const digits = hi < 10 ? 1 : 0;
     const up = athletes.filter((a) => trend(a.id).n && trend(a.id).faster >= trend(a.id).n / 2);
-    const down = athletes.filter((a) => trend(a.id).n && trend(a.id).slower >= trend(a.id).n / 2);
+    // Half faster and half slower counts once, as faster.
+    const down = athletes.filter((a) => trend(a.id).n && trend(a.id).slower >= trend(a.id).n / 2 && !up.includes(a));
     const flagged = athletes.filter((a) => flagsOf(a.id).length);
     tiles = [
       [kms.length ? (lo === hi ? num(lo, digits) : `${num(lo, digits)}–${num(hi, digits)}`) : "—", t("km por atleta")],
       [String(up.length), t("a ficar mais rápidos")],
-      [String(flagged.length), t("fora do seu normal")],
+      [outCount(flagged.length), t("fora do seu normal")],
     ];
     evolution = (
       <>
@@ -81,7 +84,7 @@ export function Resumo({
     tiles = [
       [num(km(a.id), 1), t("km nadados")],
       [t("{a} de {b}", { a: faster, b: n }), t("tipos de série mais rápidos")],
-      [String(flags.length), t("fora do seu normal")],
+      [outCount(flags.length), t("fora do seu normal")],
     ];
     if (costVisible) tiles.push([costs.length ? pts(Math.max(...costs)) : "—", t("custo mais alto (0 a 10)")]);
     evolution = n

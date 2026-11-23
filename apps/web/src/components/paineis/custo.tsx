@@ -72,7 +72,13 @@ export function Custo({
   const isC = costVisible && metric === "cost";
   const abs = isC && !weekly;
   const one = athletes[0];
-  const title = team ? t("Quanto custou cada treino a cada atleta?") : t("Quanto custou cada treino a {name}?", { name: one?.name ?? "" });
+  const title = isC
+    ? team
+      ? t("Quanto custou cada treino a cada atleta?")
+      : t("Quanto custou cada treino a {name}?", { name: one?.name ?? "" })
+    : team
+      ? t("Quantos metros nadou cada atleta em cada treino?")
+      : t("Quantos metros nadou {name} em cada treino?", { name: one?.name ?? "" });
   const sessionOf = (athleteId: string, w: Workout) => dashboard.sessions.get(sessionId(athleteId, w.id));
   const val = (s: Session) => (isC ? (s.cost?.ml ?? 0) : s.metres);
   const fv = (v: number) => (isC ? pts(v) : metresText(v));

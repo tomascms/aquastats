@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { addDays } from "./dates";
+import { annotateTrainingReps, isPlausibleRep } from "./training-context";
 import { adjacentWorkouts, buildDashboard, sessionId, type DashboardInput } from "./training-dashboard";
+import { explainTrainingTargets } from "./training-prediction";
 import type { Athlete, AttendanceSession, AttendanceStatus, Intensity, Shift, TimeLog, WellnessEntry, Workout } from "./types";
 
 const FROM = "2026-11-01";
@@ -96,6 +98,18 @@ describe("painéis: sessões", () => {
     assert.ok(numbers.every(Number.isFinite));
   });
 
+  it("hoje vs a última vez junta a mesma repetição (R3 com R3), mesmo com uma rep sem tempo", () => {
+    const before = workout("p1", "2026-11-05");
+    const today = workout("w2", "2026-11-10");
+    const timeLogs = [...[4, 3, 2, 1].map((k) => log("p1", k, 80 + k)), ...[1, 3, 4].map((k) => log("w2", k, 70 + k))];
+    const d = buildDashboard(input({ workouts: [before, today], timeLogs, attendance: [mark(before), mark(today)] }));
+    assert.deepEqual(d.sessions.get(sessionId("a", "w2"))!.sets[0].last!.pairs, [
+      { rep: 1, before: 81, today: 71 },
+      { rep: 3, before: 83, today: 73 },
+      { rep: 4, before: 84, today: 74 },
+    ]);
+  });
+
   it("uma rep mais lenta do que a saída fica marcada como saída atrasada", () => {
     const w = workout("w1", "2026-11-10");
     const session = buildDashboard(input({ workouts: [w], timeLogs: [log("w1", 1, 80), log("w1", 2, 95)] })).sessions.get(sessionId("a", "w1"))!;
@@ -120,13 +134,14 @@ describe("painéis: sessões", () => {
 });
 
 describe("painéis: histórico, faixa do custo e navegação", () => {
-  it("sem o histórico de 6 semanas carregado fica a carregar e sem sinais", () => {
+  it("sem o histórico todo carregado fica a carregar e sem sinais, mesmo com 6 semanas já na mão", () => {
+    // The usual reads every earlier rep and the cost band the 20 workouts before: the 6-week snapshot is not enough.
     const workouts = [workout("w1", FROM)];
     const loading = buildDashboard(input({ workouts, historyLoaded: false }));
     assert.equal(loading.loading, true);
     assert.equal(loading.flags.size, 0);
     assert.equal(buildDashboard(input({ workouts, historyLoaded: true })).loading, false);
-    assert.equal(buildDashboard(input({ workouts: [workout("old", addDays(FROM, -42)), ...workouts], historyLoaded: false })).loading, false);
+    assert.equal(buildDashboard(input({ workouts: [workout("old", addDays(FROM, -42)), ...workouts], historyLoaded: false })).loading, true);
   });
 
   it("um valor de antes do período não aparece como fora do normal agora (sono de maio em novembro)", () => {
@@ -147,6 +162,14 @@ describe("painéis: histórico, faixa do custo e navegação", () => {
     assert.ok(Math.abs(iqr.lo - 64 * 5.75) < 1e-9, `${iqr.lo}`);
     assert.ok(Math.abs(iqr.hi - 64 * 15.25) < 1e-9, `${iqr.hi}`);
     assert.equal(band(before.slice(0, 3)), null);
+  });
+
+  it("as faltas não encurtam o costume do custo: conta 20 treinos presentes", () => {
+    // 20 present workouts (k × 100 m SUAVE), then 5 missed right before the period.
+    const list = Array.from({ length: 25 }, (_, k) => workout(`p${k}`, addDays(FROM, -25 + k), "morning", {}, 1, (k + 1) * 100, "SUAVE"));
+    const iqr = buildDashboard(input({ workouts: list, attendance: list.map((w, k) => mark(w, k >= 20 ? "absent" : "present")) })).costBand.get("a")!;
+    assert.ok(Math.abs(iqr.lo - 64 * 5.75) < 1e-9, `${iqr.lo}`);
+    assert.ok(Math.abs(iqr.hi - 64 * 15.25) < 1e-9, `${iqr.hi}`);
   });
 
   it("anos de histórico não bloqueiam o painel: o modelo lê só as 6 semanas antes da janela", () => {
@@ -173,6 +196,29 @@ describe("painéis: histórico, faixa do custo e navegação", () => {
     const cells = d.sessions.get(sessionId("a", "r2"))!.sets[0].cells;
     assert.equal(cells.length, 6);
     assert.ok(cells.every((cell) => cell.state != null));
+  });
+
+  it("um teste nadado de 5 em 5 meses guarda o habitual (todas as vezes anteriores contam)", () => {
+    const tests = [-300, -150].map((days, k) => workout(`t${k}`, addDays(FROM, days), "morning", {}, 1, 200, "MAX"));
+    const common = Array.from({ length: 35 }, (_, k) => workout(`c${k}`, addDays(FROM, -105 + k * 3)));
+    const again = workout("t2", addDays(FROM, 5), "morning", {}, 1, 200, "MAX");
+    const workouts = [...tests, ...common, again];
+    const timeLogs = workouts.flatMap((w) => Array.from({ length: w.blocks[0].segments[0].reps }, (_, r) => log(w.id, r + 1, w.id.startsWith("t") ? 125 : 70 + r * 0.2)));
+    const d = buildDashboard(input({ workouts, timeLogs, attendance: workouts.map((w) => mark(w)) }));
+    assert.notEqual(d.sessions.get(sessionId("a", "t2"))!.sets[0].state, null);
+  });
+
+  it("o habitual de cada rep é o nível do modelo (explainTrainingTargets)", () => {
+    const workouts = Array.from({ length: 12 }, (_, k) => workout(`p${k}`, addDays(FROM, -30 + k * 4)));
+    const timeLogs = workouts.flatMap((w, k) => [1, 2, 3, 4].map((r) => log(w.id, r, 70 + ((k * 5 + r * 3) % 7) * 0.3)));
+    const d = buildDashboard(input({ workouts, timeLogs, attendance: workouts.map((w) => mark(w)) }));
+    const model = explainTrainingTargets(annotateTrainingReps(workouts, timeLogs, "a", [], "").filter(isPlausibleRep));
+    const cells = workouts.filter((w) => w.date >= FROM).flatMap((w) => d.sessions.get(sessionId("a", w.id))!.sets.flatMap((set) => set.cells));
+    assert.ok(cells.some((cell) => cell.pct != null));
+    for (const cell of cells) {
+      const level = model.get(cell.logId);
+      assert.equal(cell.pct, level ? (level.actualS / level.levelS - 1) * 100 : null);
+    }
   });
 
   it("uma série nadada pela primeira vez não tem estado (não é 'dentro do habitual')", () => {

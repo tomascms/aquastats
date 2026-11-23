@@ -1,17 +1,18 @@
 import { athleteVolumeM } from "./athlete-volume";
-import { addDays } from "./dates";
-import { gapPct, stateOf, type RepState } from "./explained-times";
+import { stateOf, type RepState } from "./explained-times";
 import { swumShare } from "./load";
 import { outsideNormal, type Flag, type MetricPoint } from "./normal-band";
+import { flattenInner } from "./set";
 import { setTrends, setTypeKey, type SetTrend } from "./set-evolution";
 import { annotateTrainingReps, isPlausibleRep, type TrainingRep } from "./training-context";
 import { thresholdSpeed, workoutCost, type Usual, type WorkoutCost } from "./training-cost";
-import { explainTrainingTargets, groupKey, type RepExplanation } from "./training-prediction";
+import { groupKey } from "./training-prediction";
 import type { Athlete, AttendanceSession, GymType, Intensity, Shift, TimeLog, WellnessEntry, Workout } from "./types";
 
 /* Data behind the training dashboards (spec 6.1, 6.2): one read per athlete × workout, built once per screen. */
 
-export type RepCell = { logId: string; repInSegment: number; timeS: number; pct: number | null; state: RepState | null; late: boolean };
+/** `rep`: the rep's number in its segment as written (R3 = the third), even when an earlier one has no time. */
+export type RepCell = { logId: string; rep: number; timeS: number; pct: number | null; state: RepState | null; late: boolean };
 export type SetRead = {
   key: string;
   typeKey: string;
@@ -25,7 +26,8 @@ export type SetRead = {
   cells: RepCell[];
   /** null: no rep has a usual yet (first time this kind of set). */
   state: RepState | null;
-  last: { date: string; pairs: [number, number][] } | null;
+  /** The same rep number (R1 with R1…) last time and today; reps without a time on either day are left out. */
+  last: { date: string; pairs: { rep: number; before: number; today: number }[] } | null;
 };
 export type Session = {
   workout: Workout;
@@ -60,10 +62,19 @@ export type Dashboard = {
 
 export const sessionId = (athleteId: string, workoutId: string) => `${athleteId}|${workoutId}`;
 
+/** The rep numbers of one set across athletes (R1, R2…): a rep without a time leaves its own column blank. */
+export const repColumns = (cells: RepCell[][]) => [...new Set(cells.flat().map((cell) => cell.rep))].sort((a, b) => a - b);
+
+/** The rep's number in its segment as written (TrainingRep.repInSegment counts only the timed ones); the timed position if the plan changed. */
+function planRep(row: TrainingRep, workouts: Map<string, Workout>): number {
+  const block = workouts.get(row.workoutId)?.blocks.find((b) => b.id === row.blockId);
+  const item = block ? flattenInner(block)[row.innerRep - 1] : undefined;
+  return item?.segmentIndex === row.segmentIndex ? item.itemIndex + 1 : row.repInSegment;
+}
+
 const SHIFT_ORDER: Record<Shift, number> = { morning: 0, afternoon: 1 };
 const byTime = (a: Workout, b: Workout) => a.date.localeCompare(b.date) || SHIFT_ORDER[a.shift] - SHIFT_ORDER[b.shift] || a.id.localeCompare(b.id);
 const when = (row: { date: string; shift: Shift }) => `${row.date}|${SHIFT_ORDER[row.shift]}`;
-const HISTORY_DAYS = 42;
 const BAND_WORKOUTS = 20;
 const MIN_BAND = 4;
 
@@ -80,34 +91,53 @@ function quantile(sorted: number[], p: number): number {
   return sorted[i] + (h - i) * ((sorted[i + 1] ?? sorted[i]) - sorted[i]);
 }
 
-/** The usual level of each rep and how many earlier reps (days before) of the same kind it rests on. */
-function usualOf(rows: TrainingRep[], explained: Map<string, RepExplanation>): Map<string, Usual> {
+// The model's level (training-prediction levelFor, frozen there and not exported), computed the same way:
+// weighted median of every earlier rep of the same kind, half-life 28 days, at least 2 reps.
+const LEVEL_HALF_LIFE_DAYS = 28;
+const MIN_LEVEL_REFS = 2;
+const dayNumber = (iso: string) => Math.round(Date.parse(`${iso}T12:00:00Z`) / 86_400_000);
+
+/** `byTime`: the reps of one kind sorted by time. */
+function levelAt(byTime: TrainingRep[], date: string): Usual | null {
+  const earlier = byTime.filter((row) => row.date < date);
+  if (earlier.length < MIN_LEVEL_REFS) return null;
+  const today = dayNumber(date);
+  const weights = earlier.map((row) => Math.pow(0.5, (today - dayNumber(row.date)) / LEVEL_HALF_LIFE_DAYS));
+  const total = weights.reduce((sum, w) => sum + w, 0);
+  let acc = 0;
+  const i = weights.findIndex((w) => (acc += w) >= total / 2);
+  return { levelS: earlier[i < 0 ? earlier.length - 1 : i].timeS, n: earlier.length };
+}
+
+/** The usual level of each rep from `start` on and how many earlier reps of the same kind it rests on. */
+function usualOf(rows: TrainingRep[], start: string): Map<string, Usual> {
   const byKind = new Map<string, TrainingRep[]>();
   for (const row of rows) push(byKind, groupKey(row), row);
   const out = new Map<string, Usual>();
   for (const list of byKind.values()) {
-    list.sort((a, b) => a.date.localeCompare(b.date));
-    let before = 0;
-    list.forEach((row, i) => {
-      if (i > 0 && row.date !== list[i - 1].date) before = i;
-      const read = explained.get(row.log.id);
-      if (read) out.set(row.log.id, { levelS: read.levelS, n: before });
-    });
+    const byTime = [...list].sort((a, b) => a.timeS - b.timeS);
+    const atDate = new Map<string, Usual | null>();
+    for (const row of list) {
+      if (row.date < start) continue;
+      if (!atDate.has(row.date)) atDate.set(row.date, levelAt(byTime, row.date));
+      const usual = atDate.get(row.date);
+      if (usual) out.set(row.log.id, usual);
+    }
   }
   return out;
 }
 
 /** Main sets of one workout: each rep against the athlete's usual, and the last time they swam the same kind of set. */
-function setReads(rows: TrainingRep[], explained: Map<string, RepExplanation>, byType: Map<string, TrainingRep[]>): SetRead[] {
+function setReads(rows: TrainingRep[], usual: Map<string, Usual>, byType: Map<string, TrainingRep[]>, workouts: Map<string, Workout>): SetRead[] {
   const sets = new Map<string, TrainingRep[]>();
   for (const row of rows) push(sets, `${row.blockId}|${row.segmentIndex}|${row.round}`, row);
   return [...sets].map(([key, list]) => {
     list.sort((a, b) => a.repInSegment - b.repInSegment);
     const first = list[0];
     const cells: RepCell[] = list.map((row) => {
-      const read = explained.get(row.log.id);
-      const pct = read ? gapPct({ ...read, row }) : null;
-      return { logId: row.log.id, repInSegment: row.repInSegment, timeS: row.timeS, pct, state: pct == null ? null : stateOf(pct), late: row.restSeconds != null && row.timeS > row.restSeconds };
+      const level = usual.get(row.log.id)?.levelS;
+      const pct = level == null ? null : (row.timeS / level - 1) * 100;
+      return { logId: row.log.id, rep: planRep(row, workouts), timeS: row.timeS, pct, state: pct == null ? null : stateOf(pct), late: row.restSeconds != null && row.timeS > row.restSeconds };
     });
     const count = (state: RepState) => cells.filter((cell) => cell.state === state).length;
     const state: RepState | null = cells.every((cell) => cell.state == null)
@@ -123,7 +153,10 @@ function setReads(rows: TrainingRep[], explained: Map<string, RepExplanation>, b
     const prevSet = previous
       ? earlier.filter((row) => row.workoutId === previous.workoutId && row.blockId === previous.blockId && row.segmentIndex === previous.segmentIndex && row.round === previous.round)
       : [];
-    const n = Math.min(prevSet.length, list.length);
+    const pairs = cells.flatMap((cell) => {
+      const was = prevSet.find((p) => planRep(p, workouts) === cell.rep);
+      return was ? [{ rep: cell.rep, before: was.timeS, today: cell.timeS }] : [];
+    });
     return {
       key,
       typeKey,
@@ -136,7 +169,7 @@ function setReads(rows: TrainingRep[], explained: Map<string, RepExplanation>, b
       restSeconds: first.restSeconds,
       cells,
       state,
-      last: previous ? { date: previous.date, pairs: Array.from({ length: n }, (_, i): [number, number] => [prevSet[i].timeS, list[i].timeS]) } : null,
+      last: previous ? { date: previous.date, pairs } : null,
     };
   });
 }
@@ -146,12 +179,14 @@ export function buildDashboard(input: DashboardInput): Dashboard {
   const athletes = input.group ? input.athletes.filter((athlete) => athlete.groupName === input.group) : input.athletes;
   const ids = new Set(athletes.map((athlete) => athlete.id));
   const workouts = input.workouts.filter((w) => w.date >= from && w.date <= to && w.athleteIds.some((id) => ids.has(id))).sort(byTime);
-  const earliest = input.workouts.reduce<string | null>((min, w) => (min == null || w.date < min ? w.date : min), null);
-  const loading = !input.historyLoaded && !(earliest != null && earliest <= addDays(from, -HISTORY_DAYS));
+  const workoutById = new Map(input.workouts.map((w) => [w.id, w]));
+  // The usual reads every earlier rep: until the whole history is in, the early snapshot gives other numbers.
+  const loading = !input.historyLoaded;
 
   const marks = new Map<string, boolean>();
   for (const session of attendance) for (const mark of session.marks) if (session.workoutId) marks.set(sessionId(mark.athleteId, session.workoutId), mark.status !== "absent");
-  const timed = new Set(timeLogs.filter((log) => !log.skipped).map((log) => sessionId(log.athleteId, log.workoutId)));  const isPresent = (athleteId: string, w: Workout) => marks.get(sessionId(athleteId, w.id)) ?? timed.has(sessionId(athleteId, w.id));
+  const timed = new Set(timeLogs.filter((log) => !log.skipped).map((log) => sessionId(log.athleteId, log.workoutId)));
+  const isPresent = (athleteId: string, w: Workout) => marks.get(sessionId(athleteId, w.id)) ?? timed.has(sessionId(athleteId, w.id));
 
   const sessions = new Map<string, Session>();
   const trends = new Map<string, SetTrend[]>();
@@ -165,17 +200,11 @@ export function buildDashboard(input: DashboardInput): Dashboard {
     const rows = annotateTrainingReps(input.workouts, timeLogs, id, wellness, athlete.groupName ?? "").filter(isPlausibleRep);
     const mine = input.workouts.filter((w) => w.athleteIds.includes(id) && w.date <= to).sort(byTime);
     const firstIn = mine.findIndex((w) => w.date >= from);
-    const window = mine.slice(Math.max(0, (firstIn < 0 ? mine.length : firstIn) - BAND_WORKOUTS));
-    // The model refits per date on all earlier reps (quadratic): like the explained times, it reads 6 weeks before what is shown.
-    // A set not swum in those 6 weeks keeps its usual: for it, the model reads the 6 weeks before its last visit.
-    const start = window[0]?.date ?? from;
-    const since = addDays(start, -HISTORY_DAYS);
-    const shown = new Set(rows.filter((row) => row.date >= start).map(groupKey));
-    const last = new Map<string, string>();
-    for (const row of rows) if (row.date < since && shown.has(groupKey(row)) && row.date > (last.get(groupKey(row)) ?? "")) last.set(groupKey(row), row.date);
-    const reads = (row: TrainingRep) => row.date >= since || (last.has(groupKey(row)) && row.date >= addDays(last.get(groupKey(row))!, -HISTORY_DAYS));
-    const explained = explainTrainingTargets(rows.filter(reads));
-    const usual = usualOf(rows, explained);
+    const cut = firstIn < 0 ? mine.length : firstIn;
+    // From the 20th workout before the period the athlete was at: missed ones have no cost, so they don't count in the band's 20 (spec 6.1).
+    const attended = mine.slice(0, cut).filter((w) => isPresent(id, w));
+    const window = mine.slice(attended.length ? mine.indexOf(attended[Math.max(0, attended.length - BAND_WORKOUTS)]) : cut);
+    const usual = usualOf(rows, window[0]?.date ?? from);
     const vL = new Map<string, number | null>();
     const vLAt = (date: string) => (vL.has(date) ? vL.get(date)! : vL.set(date, thresholdSpeed(rows, date)).get(date)!);
     const byWorkout = new Map<string, TrainingRep[]>();
@@ -199,7 +228,7 @@ export function buildDashboard(input: DashboardInput): Dashboard {
       const present = isPresent(id, w);
       const wRows = byWorkout.get(w.id) ?? [];
       const entry = day.get(w.date);
-      const sets = present ? setReads(wRows.filter((row) => row.blockType === "main"), explained, byType) : [];
+      const sets = present ? setReads(wRows.filter((row) => row.blockType === "main"), usual, byType, workoutById) : [];
       const known = sets.flatMap((set) => set.cells).filter((cell) => cell.state);
       return {
         workout: w,
@@ -215,7 +244,7 @@ export function buildDashboard(input: DashboardInput): Dashboard {
     });
     for (const session of read) if (session.workout.date >= from) sessions.set(sessionId(id, session.workout.id), session);
 
-    const before = read.filter((session) => session.workout.date < from && session.cost).slice(-BAND_WORKOUTS);
+    const before = read.filter((session) => session.workout.date < from && session.cost);
     const costs = before.map((session) => session.cost!.ml).sort((a, b) => a - b);
     costBand.set(id, costs.length < MIN_BAND ? null : { lo: quantile(costs, 0.25), hi: quantile(costs, 0.75) });
     trends.set(id, setTrends(rows, from, to));

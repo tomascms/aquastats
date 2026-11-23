@@ -2,12 +2,13 @@ import type { jsPDF } from "jspdf";
 import { tx } from "@/i18n";
 import { readSetBody, setName } from "@/components/paineis/texto";
 import { clock } from "@/lib/race-story";
-import type { Session } from "@/lib/training-dashboard";
+import { repColumns, type Session } from "@/lib/training-dashboard";
 import type { Athlete, Workout } from "@/lib/types";
 import { drawHeader, fileName, type Header, MARGIN, newDoc, para, room } from "./plan-pdf";
 
 export type TimesCell = { text: string; mark: "faster" | "slower" | null; late: boolean };
-export type TimesTable = { title: string; line: string; head: string[]; rows: { athlete: string; cells: TimesCell[] }[] };
+/** A null cell: that rep has no time (its column stays blank). */
+export type TimesTable = { title: string; line: string; head: string[]; rows: { athlete: string; cells: (TimesCell | null)[] }[] };
 
 export const timesFileName = (workout: Workout, who: string) => fileName("tempos", workout, who);
 
@@ -28,6 +29,7 @@ export function timesTables(workout: Workout, sessions: Session[], athletes: Ath
     const list = (names: string[]) => (names.length ? names.join(", ") : tx("ninguém"));
     const fresh = by(null);
     const late = reads.map((r) => ({ name: r.name, n: r.own.cells.filter((cell) => cell.late).length })).filter((r) => r.n);
+    const columns = repColumns(reads.map((r) => r.own.cells));
     const team =
       (fresh.length === reads.length
         ? `${tx("ainda sem habitual para comparar")}.`
@@ -37,14 +39,13 @@ export function timesTables(workout: Workout, sessions: Session[], athletes: Ath
     return {
       title: setName({ ...set, restSeconds: same ? set.restSeconds : null }, tx),
       line: capital(only ? `${readSetBody(reads[0].own, tx)}.` : team),
-      head: [tx("Atleta"), ...Array.from({ length: Math.max(...reads.map((r) => r.own.cells.length)) }, (_, i) => `R${i + 1}`)],
+      head: [tx("Atleta"), ...columns.map((k) => `R${k}`)],
       rows: reads.map((r) => ({
         athlete: r.name,
-        cells: r.own.cells.map((cell) => ({
-          text: clock(cell.timeS),
-          mark: cell.state === "faster" || cell.state === "slower" ? cell.state : null,
-          late: cell.late,
-        })),
+        cells: columns.map((k) => {
+          const cell = r.own.cells.find((c) => c.rep === k);
+          return cell ? { text: clock(cell.timeS), mark: cell.state === "faster" || cell.state === "slower" ? cell.state : null, late: cell.late } : null;
+        }),
       })),
     };
   });
@@ -92,7 +93,7 @@ export async function timesPdf(workout: Workout, tables: TimesTable[], header: H
       startY: y,
       margin: { left: MARGIN, right: MARGIN },
       head: [table.head],
-      body: table.rows.map((row) => [row.athlete, ...row.cells.map((cell) => cell.text)]),
+      body: table.rows.map((row) => [row.athlete, ...row.cells.map((cell) => cell?.text ?? "")]),
       styles: { font: "helvetica", fontSize: 9, cellPadding: { top: 1.5, bottom: 1.5, left: 2, right: 7 }, halign: "right" },
       columnStyles: { 0: { halign: "left" } },
       headStyles: { fillColor: [236, 241, 245], textColor: 40, fontStyle: "bold" },
