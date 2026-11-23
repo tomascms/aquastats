@@ -2237,5 +2237,8 @@ export const en = {
   "{name} neste treino": "{name} in this session",
   "{v} em 10, {level}": "{v} out of 10, {level}",
   "É exatamente isto que {name} vê na sua conta.": "This is exactly what {name} sees in their account.",
+  "Não foi possível criar o PDF.": "Could not create the PDF.",
+  "PDF do plano": "Plan PDF",
+  "PDF dos tempos": "Times PDF",
   // @@APPEND@@
 } as const;

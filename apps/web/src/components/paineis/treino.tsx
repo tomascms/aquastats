@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AthleteChips } from "@/components/analise/athlete-chips";
@@ -14,6 +15,8 @@ import { TreinoAtleta } from "./treino-atleta";
 import { TreinoEquipa } from "./treino-equipa";
 
 const TEAM = "equipa";
+// Client only: keeps jsPDF out of the server bundle (the Worker), it loads on click.
+const PdfBotoes = dynamic(() => import("./pdf-botoes").then((m) => m.PdfBotoes), { ssr: false });
 
 /** One workout's panels, from data only (no global state), so they can be tested. */
 export function TreinoView({
@@ -24,6 +27,7 @@ export function TreinoView({
   costVisible,
   nav,
   historyFailed = false,
+  team = "",
   onAthlete,
 }: {
   workout: Workout;
@@ -34,6 +38,8 @@ export function TreinoView({
   /** The workouts before and after this one for the same group. */
   nav?: { prev: Workout | null; next: Workout | null };
   historyFailed?: boolean;
+  /** Club name for the PDF header. */
+  team?: string;
   onAthlete?: (id: string | null) => void;
 }) {
   const t = useT();
@@ -62,12 +68,15 @@ export function TreinoView({
         ) : (
           <span />
         )}
-        {nav ? (
-          <nav aria-label={t("Treinos do mesmo grupo")} className="flex items-center gap-1">
-            {step(nav.prev, t("Treino anterior"), "‹")}
-            {step(nav.next, t("Treino seguinte"), "›")}
-          </nav>
-        ) : null}
+        <div className="flex flex-wrap items-center gap-3">
+          <PdfBotoes workout={workout} dashboard={dashboard} team={team} only={role === "swimmer" ? athleteId : null} />
+          {nav ? (
+            <nav aria-label={t("Treinos do mesmo grupo")} className="flex items-center gap-1">
+              {step(nav.prev, t("Treino anterior"), "‹")}
+              {step(nav.next, t("Treino seguinte"), "›")}
+            </nav>
+          ) : null}
+        </div>
       </div>
       {dashboard.loading ? (
         <p role="status" className="rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm text-mute">
@@ -88,7 +97,7 @@ export function TreinoPaineis({ workout, role }: { workout: Workout; role: "coac
   const router = useRouter();
   const pathname = usePathname();
   const search = useSearchParams();
-  const { athletes, workouts, timeLogs, attendance, historyLoaded, historyError, swimmerId } = useAppState();
+  const { athletes, workouts, timeLogs, attendance, historyLoaded, historyError, swimmerId, teamName } = useAppState();
   const athleteId = role === "swimmer" ? swimmerId || null : search.get("atleta") || null;
   const pool = useMemo(
     () => athletes.filter((a) => (role === "swimmer" ? a.id === swimmerId : workout.athleteIds.includes(a.id))),
@@ -108,6 +117,7 @@ export function TreinoPaineis({ workout, role }: { workout: Workout; role: "coac
       costVisible={COST_VISIBLE}
       nav={nav}
       historyFailed={historyError}
+      team={teamName ?? ""}
       onAthlete={(id) => router.push(id ? `${pathname}?atleta=${id}` : pathname, { scroll: false })}
     />
   );

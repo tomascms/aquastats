@@ -5,9 +5,9 @@ import { Legend, STATE_FILL } from "@/components/charts/legend";
 import { RepDots } from "@/components/charts/rep-dots";
 import { useT } from "@/i18n/provider";
 import type { RepState } from "@/lib/explained-times";
-import { type Dashboard, type Session, type SetRead, sessionId } from "@/lib/training-dashboard";
+import { type Dashboard, type Session, sessionId } from "@/lib/training-dashboard";
 import type { Athlete } from "@/lib/types";
-import { type Col, columns, joinNodes, Lnk, Panel, setName, signedPct, type T, workoutLabel } from "./texto";
+import { type Col, columns, joinNodes, Lnk, Panel, readSet, setName, signedPct, workoutLabel } from "./texto";
 
 const STATE_WORD = { faster: "mais rápido do que costuma", normal: "dentro do habitual", slower: "mais lento do que costuma" } as const;
 const RECENT = 5;
@@ -15,21 +15,6 @@ const ML = 92;
 const TOP = 32;
 const SQ = 11;
 const GAP = 3;
-
-/** "4×100 A2 a 1'30: 1 de 4 mais lentas do que costuma, 1 saída atrasada". */
-export function readSet(set: SetRead, t: T): string {
-  const of = set.cells.length;
-  const count = (state: RepState) => set.cells.filter((cell) => cell.state === state).length;
-  const read =
-    set.state === "faster"
-      ? t("{a} de {b} mais rápidas do que costuma", { a: count("faster"), b: of })
-      : set.state === "slower"
-        ? t("{a} de {b} mais lentas do que costuma", { a: count("slower"), b: of })
-        : t("dentro do habitual");
-  const late = set.cells.filter((cell) => cell.late).length;
-  const lateText = !late ? "" : late === 1 ? t(", 1 saída atrasada") : t(", {n} saídas atrasadas", { n: late });
-  return `${setName(set, t)}: ${read}${lateText}`;
-}
 
 /** Main sets (spec 6.1.3): each rep against what the athlete usually does on it, ±1 % noise. */
 export function Series({

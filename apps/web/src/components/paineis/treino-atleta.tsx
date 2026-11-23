@@ -7,9 +7,8 @@ import { costPoints } from "@/lib/training-cost";
 import { type Dashboard, type Session, sessionId } from "@/lib/training-dashboard";
 import type { Athlete, Workout } from "@/lib/types";
 import { EXTRA_MIN_ML, ZONES } from "./custo";
-import { readSet } from "./series";
 import { TemposSerie } from "./tempos-serie";
-import { levelName, num, Panel, pts } from "./texto";
+import { levelName, num, Panel, pts, readSet } from "./texto";
 
 /** One athlete in one workout (spec 6.2): what the coach sees is exactly what the swimmer sees. */
 export function TreinoAtleta({

@@ -6,10 +6,12 @@ import type { useT } from "@/i18n/provider";
 import { weekdayIndexMonday, WEEKDAYS, weekStartMonday } from "@/lib/dates";
 import { formatDistance } from "@/lib/distances";
 import { SHIFT_LABEL } from "@/lib/labels";
+import type { RepState } from "@/lib/explained-times";
 import type { Flag } from "@/lib/normal-band";
 import { formatSendOff } from "@/lib/send-off";
 import { INTENSITY_LABEL } from "@/lib/set";
 import { COST_LEVELS, costLevel, costPoints } from "@/lib/training-cost";
+import type { SetRead } from "@/lib/training-dashboard";
 import type { Intensity, Workout } from "@/lib/types";
 
 /* Wording shared by the training dashboards: numbers, workout labels, signals. */
@@ -48,6 +50,22 @@ export function setName(set: { reps: number; distanceM: number; intensity: Inten
   const base = `${set.reps}×${formatDistance(set.distanceM)} ${INTENSITY_LABEL[set.intensity] || set.intensity}`;
   return set.restSeconds == null ? base : `${base} ${t("a {time}", { time: formatSendOff(set.restSeconds) })}`;
 }
+
+/** "1 de 4 mais lentas do que costuma, 1 saída atrasada": one athlete's read of one main set. */
+export function readSetBody(set: SetRead, t: T): string {
+  const of = set.cells.length;
+  const count = (state: RepState) => set.cells.filter((cell) => cell.state === state).length;
+  const read =
+    set.state === "faster"
+      ? t("{a} de {b} mais rápidas do que costuma", { a: count("faster"), b: of })
+      : set.state === "slower"
+        ? t("{a} de {b} mais lentas do que costuma", { a: count("slower"), b: of })
+        : t("dentro do habitual");
+  const late = set.cells.filter((cell) => cell.late).length;
+  return `${read}${!late ? "" : late === 1 ? t(", 1 saída atrasada") : t(", {n} saídas atrasadas", { n: late })}`;
+}
+/** "4×100 A2 a 1'30: 1 de 4 mais lentas do que costuma, 1 saída atrasada". */
+export const readSet = (set: SetRead, t: T) => `${setName(set, t)}: ${readSetBody(set, t)}`;
 
 /** "+3,0 %" / "−2,1 %" (true minus sign). */
 export const signedPct = (pct: number) => `${pct > 0 ? "+" : pct < 0 ? "−" : ""}${num(Math.abs(pct), 1)} %`;
