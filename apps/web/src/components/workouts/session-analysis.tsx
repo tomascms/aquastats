@@ -1,6 +1,5 @@
 "use client";
 
-import { explainSession, type SessionExplain } from "@/components/analise/tempos-reps";
 import { bestsByEvent, expectedTimes } from "@/lib/coach-analysis";
 import { addDays } from "@/lib/dates";
 import { personalBests, raceRecords } from "@/lib/rankings";
@@ -10,8 +9,8 @@ import type { AttendanceSession, Athlete, Competition, MeetEntry, MeetResult, Ra
 
 type State = { workouts: Workout[]; timeLogs: TimeLog[]; competitions: Competition[]; meetEntries: MeetEntry[]; meetResults: MeetResult[]; raceSessions: RaceSession[]; attendance?: AttendanceSession[] };
 
-/** One athlete's session read: report + coach explanation. 90 days before is enough (targets look back 42). */
-export function readSession(athlete: Athlete, workout: Workout, state: State, audience: Audience, withPrediction: boolean, days = 90): { report: SessionReport; explain: SessionExplain | null } {
+/** One athlete's session report. 90 days before is enough (targets look back 42). */
+export function readSession(athlete: Athlete, workout: Workout, state: State, audience: Audience, days = 90): { report: SessionReport } {
   const wellness = athlete.wellness ?? [];
   const from = addDays(workout.date, -days);
   // Annotation only needs the same week before each rep, so a week of margin is enough.
@@ -20,9 +19,5 @@ export function readSession(athlete: Athlete, workout: Workout, state: State, au
   const bests = bestsByEvent(personalBests(raceRecords(state.competitions, state.meetEntries, state.meetResults, state.raceSessions, athlete.id, athlete.seedRecords)));
   const expected = expectedTimes(rows, bests);
   const mine = rows.filter((r) => r.workoutId === workout.id);
-  const report = sessionReport(mine, expected, { workouts: state.workouts, wellness, athleteId: athlete.id, attendance: state.attendance }, audience);
-  return {
-    report,
-    explain: withPrediction ? explainSession(rows, workout.id, report.sets, wellness, athlete.gender ?? "") : null,
-  };
+  return { report: sessionReport(mine, expected, { workouts: state.workouts, wellness, athleteId: athlete.id, attendance: state.attendance }, audience) };
 }
