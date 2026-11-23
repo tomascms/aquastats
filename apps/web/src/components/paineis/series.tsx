@@ -1,6 +1,7 @@
 "use client";
 
 import { ChartFrame, TipTarget } from "@/components/charts/chart-tip";
+import { labelStep } from "@/components/charts/heat-grid";
 import { Legend, STATE_FILL } from "@/components/charts/legend";
 import { RepDots } from "@/components/charts/rep-dots";
 import { useT } from "@/i18n/provider";
@@ -163,6 +164,7 @@ function TeamGrid({
     return { assigned: list.length > 0, present: list.filter((s) => s.present), sets: list.filter((s) => s.present).flatMap((s) => s.sets.map((set) => ({ s, set }))) };
   };
   const cw = weekly ? 60 : Math.max(24, Math.min(60, 920 / Math.max(cols.length, 1)));
+  const step = labelStep(cw);
   const perRow = Math.max(1, Math.floor((cw - 4) / (SQ + GAP)));
   const most = Math.max(1, ...athletes.flatMap((a) => cols.map((col) => cell(a.id, col).sets.length)));
   const rowH = Math.max(28, Math.ceil(most / perRow) * (SQ + GAP) + 8);
@@ -189,10 +191,12 @@ function TeamGrid({
         const open = !weekly && onWorkout ? () => onWorkout(col.id) : undefined;
         return (
           <TipTarget key={col.id} tip={[col.long]} onSelect={open} hit={{ x: x - cw / 2, y: 0, width: cw, height: TOP - 2 }}>
-            <text x={x} y={13} textAnchor="middle" fontSize={11} fill="var(--mute)">
-              {col.label}
-            </text>
-            {col.sub && (
+            {i % step === 0 && (
+              <text x={x} y={13} textAnchor="middle" fontSize={11} fill="var(--mute)">
+                {col.label}
+              </text>
+            )}
+            {col.sub && step === 1 && (
               <text x={x} y={26} textAnchor="middle" fontSize={10} fill="var(--mute)">
                 {col.sub}
               </text>

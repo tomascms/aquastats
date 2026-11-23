@@ -4,6 +4,7 @@ import { type ComponentProps, createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { LocaleProvider } from "@/i18n/provider";
+import { addDays } from "@/lib/dates";
 import type { Flag } from "@/lib/normal-band";
 import type { SetTrend } from "@/lib/set-evolution";
 import type { Dashboard, RepCell, Session, SetRead } from "@/lib/training-dashboard";
@@ -149,6 +150,15 @@ describe("Séries principais", () => {
     const out = html(createElement(Series, { dashboard: withSets(), athletes: [ana], team: false, weekly: false, onWorkout: () => {} }));
     assert.equal(out.split("abrir treino").length - 1, 2);
     assert.ok(out.indexOf("2 de 2 mais rápidas") < out.indexOf("1 de 2 mais lentas"));
+  });
+
+  it("equipa com 40 treinos: os nomes das colunas não se sobrepõem", () => {
+    const many = Array.from({ length: 40 }, (_, i) => workout(`m${i}`, addDays("2026-10-01", i)));
+    const sessions = new Map(many.map((w) => [`a1|${w.id}`, { ...session(w, "a1", 1000), sets: [mainSet([0, 3], "slower")] }]));
+    const out = html(createElement(Series, { dashboard: dashboard({ workouts: many, sessions }), athletes: [ana], team: true, weekly: false }));
+    const xs = [...out.matchAll(/<text x="([\d.]+)" y="13"/g)].map((m) => Number(m[1]));
+    assert.ok(xs.length > 1 && xs.length < 40, `${xs.length}`);
+    assert.ok(xs.every((x, i) => i === 0 || x - xs[i - 1] >= 34), xs.join(" "));
   });
 });
 

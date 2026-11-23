@@ -43,6 +43,25 @@ describe("peças de gráfico", () => {
     assert.doesNotMatch(out, />b3<\/text>/);
   });
 
+  it("HeatGrid não sobrepõe os nomes das colunas estreitas (a tooltip diz cada uma)", () => {
+    const grid = (n: number) =>
+      html(
+        createElement(HeatGrid, {
+          label: "Custo",
+          rows: [{ id: "a", label: "Ana" }],
+          cols: Array.from({ length: n }, (_, i) => ({ id: `${i}`, label: `${10 + i}/10`, sub: i % 2 ? "tarde" : "manhã" })),
+          cell: () => null,
+        }),
+      );
+    const xs = numbers(grid(40), /<text x="([\d.]+)" y="13"/g);
+    assert.ok(xs.length > 1 && xs.length < 40, `${xs.length}`);
+    assert.ok(xs.every((x, i) => i === 0 || x - xs[i - 1] >= 34), xs.join(" "));
+    assert.doesNotMatch(grid(40), />manhã<\/text>/);
+    const wide = grid(6);
+    assert.equal(numbers(wide, /<text x="([\d.]+)" y="13"/g).length, 6);
+    assert.equal((wide.match(/>manhã<\/text>/g) ?? []).length, 3);
+  });
+
   it("TipTarget é focável e diz as linhas da tooltip", () => {
     const out = html(createElement(ChartFrame, { width: 10, height: 10, label: "x", table: null }, createElement(TipTarget, { tip: ["7,7", "Ana"] }, createElement("circle"))));
     assert.match(out, /tabindex="0"/);

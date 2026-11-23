@@ -7,6 +7,10 @@ type Cell = { text: string; fill: string; light: boolean; tip: string[] };
 const ML = 92;
 const TOP = 32;
 const ROW = 28;
+/** Room a column name needs ("27/10" at 11 px, "manhã" at 10 px). */
+const LABEL_W = 34;
+/** Narrow columns: name every step-th one so the names never overlap; the tooltip still names each column. */
+export const labelStep = (cw: number) => Math.ceil(LABEL_W / cw);
 const short = (name: string) => (name.length > 14 ? `${name.slice(0, 13)}…` : name);
 
 /** Rows × columns of squares with a value (team cost grid). A null cell draws nothing. */
@@ -32,6 +36,7 @@ export function HeatGrid({
   min?: number;
 }) {
   const cw = Math.max(min, Math.min(60, 920 / Math.max(cols.length, 1)));
+  const step = labelStep(cw);
   const width = ML + cols.length * cw + (rowEnd ? 64 : 8);
   const height = TOP + rows.length * ROW + 4;
   const table = (
@@ -62,10 +67,12 @@ export function HeatGrid({
         const x = ML + i * cw + cw / 2;
         return (
           <TipTarget key={col.id} tip={[col.label, ...(col.sub ? [col.sub] : [])]} onSelect={onCol && (() => onCol(col.id))} hit={{ x: x - cw / 2, y: 0, width: cw, height: TOP - 2 }}>
-            <text x={x} y={13} textAnchor="middle" fontSize={11} fill="var(--mute)">
-              {col.label}
-            </text>
-            {col.sub && (
+            {i % step === 0 && (
+              <text x={x} y={13} textAnchor="middle" fontSize={11} fill="var(--mute)">
+                {col.label}
+              </text>
+            )}
+            {col.sub && step === 1 && (
               <text x={x} y={26} textAnchor="middle" fontSize={10} fill="var(--mute)">
                 {col.sub}
               </text>
