@@ -14,40 +14,36 @@ async function snapshot(page: Page) {
   return (await (await page.request.get("/api/v1/snapshot")).json()) as Snapshot;
 }
 
-test("coach: training chips open the box by keyboard and by touch", async ({ page }) => {
+test("coach: the workout chart shows each rep's tooltip by keyboard and by touch", async ({ page }) => {
   const csp = cspViolations(page);
   await signIn(page, COACH);
   const data = await snapshot(page);
   const timed = new Set(data.timeLogs.map((log) => log.workoutId));
-  const latest = data.workouts.filter((w) => timed.has(w.id)).sort((a, b) => b.date.localeCompare(a.date))[0];
-  await page.goto(`/coach/workouts/${latest.id}`);
+  const recent = data.workouts.filter((w) => timed.has(w.id)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
 
-  // The page opens on the first swimmer present, who may have no times here: pick swimmers until one has chips.
-  await expect(page.getByRole("heading", { name: "Como correu o treino?" })).toBeVisible();
-  // The first set with two times or more (a warm-up can be a single rep).
-  const group = page.getByRole("group", { name: "Tempos da série" }).filter({ has: page.locator("button:nth-of-type(2)") }).first();
-  const none = page.getByText("Ainda sem tempos registados para este atleta neste treino.");
-  const swimmers = page.getByRole("navigation", { name: "Escolher atleta" }).getByRole("button");
-  for (let i = 0; ; i++) {
-    await expect(group.or(none)).toBeVisible();
-    if (await group.count()) break;
-    await swimmers.nth(i).click();
+  // "Hoje vs a última vez" needs a set swum before: the latest session that has one, once the history is in.
+  const chart = page.getByRole("group", { name: /Hoje vs a última vez$/ }).first();
+  for (const workout of recent) {
+    await page.goto(`/coach/workouts/${workout.id}`);
+    await expect(page.getByRole("heading", { name: "O que aconteceu neste treino?" })).toBeVisible();
+    await expect(page.getByText("A carregar o histórico")).toHaveCount(0);
+    if (await chart.count()) break;
   }
-  const chips = group.getByRole("button");
-  await expect(chips.nth(1)).toBeVisible();
-  const box = page.locator(`[id="${await chips.first().getAttribute("aria-controls")}"]`);
+  const dots = chart.getByRole("img");
+  await expect(dots.nth(1)).toBeVisible();
+  const tip = page.getByRole("tooltip");
+  const firstLine = async (i: number) => (await dots.nth(i).getAttribute("aria-label"))!.split(" · ")[0];
 
-  // Keyboard: focus moves to the next chip and the box follows it.
-  await chips.first().focus();
+  // Keyboard: focus shows the rep's tooltip and Tab moves it to the next rep.
+  await dots.first().focus();
+  await expect(tip).toContainText(await firstLine(0));
   await page.keyboard.press("Tab");
-  await expect(chips.nth(1)).toBeFocused();
-  await expect(chips.nth(1)).toHaveAttribute("aria-pressed", "true");
-  await expect(box).toContainText((await chips.nth(1).textContent())!);
+  await expect(dots.nth(1)).toBeFocused();
+  await expect(tip).toContainText(await firstLine(1));
 
-  // Touch: a tap opens the box for that chip (and a tap must not close it again).
-  await chips.first().tap();
-  await expect(chips.first()).toHaveAttribute("aria-pressed", "true");
-  await expect(box).toContainText((await chips.first().textContent())!);
+  // Touch: the first tap shows the tooltip for that rep.
+  await dots.first().tap();
+  await expect(tip).toContainText(await firstLine(0));
   expect(csp).toEqual([]);
 });
 
