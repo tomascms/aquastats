@@ -330,6 +330,21 @@ export function persistentAlerts(outcomes: Outcome[], nominal: number): HealthAl
   return healthAlerts(outcomes, nominal).filter((alert) => before.has(alert.kind));
 }
 
+/** Cegos até ao veredicto do piloto (docs/ml/piloto-v3-pre-registo.md §3/§6): nenhuma métrica de erro destas chaves sai do relatório semanal; remover só depois do veredicto. */
+export const BLINDED_MODEL_KEYS: readonly string[] = ["v3@3.0"];
+
+/** Separa as entradas das chaves cegas (só se contam) das que podem ter métricas. */
+export function splitBlinded(entries: LedgerEntry[]): { visible: LedgerEntry[]; blindCounts: Map<string, number> } {
+  const blindCounts = new Map<string, number>();
+  const visible = entries.filter((entry) => {
+    const key = modelKeyOf(entry.model, entry.modelVersion);
+    if (!BLINDED_MODEL_KEYS.includes(key)) return true;
+    blindCounts.set(key, (blindCounts.get(key) ?? 0) + 1);
+    return false;
+  });
+  return { visible, blindCounts };
+}
+
 /** The weekly monitoring report (scripts/ml-ledger-report.ts): one row per model@version. */
 export function ledgerReport(entries: LedgerEntry[], timeLogs: TimeLog[]): { modelKey: string; nominal: number | null; record: TrackRecord; alerts: HealthAlert[] }[] {
   const nominals = new Map<string, number>();

@@ -1,10 +1,17 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { assertSeedsAllowed, runRecord, SPENT_SEED_SETS, V2_SEED_SETS } from "./runs";
+import { assertSeedsAllowed, assertSingleConfirmation, runRecord, SPENT_SEED_SETS, V2_SEED_SETS, V3_SEED_SETS } from "./runs";
 
 const expand = ([a, b]: readonly [number, number]) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 
 describe("runs", () => {
+  it("pins the v3 seed sets, disjoint from v2 and old ranges", () => {
+    assert.deepEqual(V3_SEED_SETS, { tune5: [5001, 5005], dev5: [5101, 5115], confirm5: [5201, 5215] });
+    const v3 = Object.values(V3_SEED_SETS).flatMap(expand);
+    const old = [...Object.values(V2_SEED_SETS).flatMap(expand), ...([[1001, 1015], [2001, 2015], [3001, 3015], [4001, 4015], [6001, 6215]] as const).flatMap(expand)];
+    assert.equal(new Set(v3).size, 5 + 15 + 15);
+    assert.deepEqual(v3.filter((n) => old.includes(n)), []);
+  });
   it("pins the v2 seed sets and keeps them disjoint from spent ones", () => {
     assert.deepEqual(V2_SEED_SETS, { tune: [7001, 7005], dev: [7101, 7115], confirm: [8001, 8015] });
     const used = new Set<number>();
@@ -26,6 +33,23 @@ describe("runs", () => {
   });
   it("refuses the v2 confirmation seeds after their single use", () => {
     assert.throws(() => assertSeedsAllowed("v2confirm", null), /gastas/);
+  });
+  it("refuses the v3 confirmation seeds after their single use", () => {
+    assert.throws(() => assertSeedsAllowed("confirm5", null), /gastas/);
+    assert.doesNotThrow(() => assertSeedsAllowed("tune5", null));
+    assert.doesNotThrow(() => assertSeedsAllowed("dev5", null));
+  });
+  it("opens the confirmation bridge once, right after the script's inicio with its token", () => {
+    const seeds = expand(V3_SEED_SETS.confirm5);
+    const inicio = JSON.stringify({ seedSet: "confirm5", seeds, kind: "confirmacao", status: "inicio", token: "t1" });
+    const other = JSON.stringify({ seedSet: "dev5", seeds: [5101] });
+    assert.doesNotThrow(() => assertSingleConfirmation([other, inicio, ""], "confirm5", seeds, "t1"));
+    assert.throws(() => assertSingleConfirmation([other], "confirm5", seeds, "t1"), /uma vez/);
+    assert.throws(() => assertSingleConfirmation([inicio], "confirm5", seeds, "t2"), /uma vez/);
+    // second bridge run: its own first line now touches the seeds too
+    assert.throws(() => assertSingleConfirmation([inicio, JSON.stringify({ seedSet: "confirm5", seeds })], "confirm5", seeds, "t1"), /uma vez/);
+    assert.throws(() => assertSingleConfirmation([inicio, JSON.stringify({ seedSet: "x", seeds: [5209] })], "confirm5", seeds, "t1"), /uma vez/);
+    assert.throws(() => assertSingleConfirmation([JSON.stringify({ seedSet: "confirm5", seeds, kind: "confirmacao", status: "aborted", token: "t1" })], "confirm5", seeds, "t1"), /uma vez/);
   });
   it("a run record carries what reproduces it", () => {
     const r = runRecord({ commit: "abc", dirty: false, generator: "4.0", generatorSha256: "f".repeat(64), seedSet: "tune", seeds: [1, 2], node: "v24.0.0", args: ["--save", "x"], save: "x" }, new Date("2026-11-09T10:00:00Z"));

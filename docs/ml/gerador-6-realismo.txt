@@ -1,0 +1,28 @@
+R1: medido={'11-12': 5.0, '13': 6.0, '14-15': 7.0, 'elite': 9.0} | criterio={'11-12': (5, 6), '13': (6, 7), '14-15': (7, 8), 'elite': (8, 11)} | PASSOU
+R2 mediana: medido={'11-12': 23.4, '13': 27.6, '14-15': 31.2, 'elite': 50.7} | criterio={'11-12': (20, 25), '13': (25, 30), '14-15': (30, 35), 'elite': (45, 60)} (so reps cronometradas contam) | PASSOU
+R2 p90-p10: medido={'11-12': 1.06, '13': 1.13, '14-15': 1.07, 'elite': 1.19} | criterio=>=0.15 da mediana | PASSOU
+R3 %metros Z1/Z2/Z3: medido={'geral': [79.9, 0.0, 20.1], 'especifica': [59.9, 0.0, 40.1], 'pre': [39.9, 30.1, 29.9], 'taper': [50.5, 20.0, 29.5]} | criterio=+-10pp de {'geral': [80, 0, 20], 'especifica': [60, 0, 40], 'pre': [40, 30, 30], 'taper': [50, 20, 30]} | PASSOU
+R4: medido=A mar/jul curso={Timestamp('2025-12-13 00:00:00'): 'PC', Timestamp('2026-03-14 00:00:00'): 'PL', Timestamp('2026-07-18 00:00:00'): 'PL'}; out-fev PC=1.00; dias sem dados Natal=9, Pascoa=7, verao=28 (horizonte 334 d termina 31 jul) | criterio=A mar/jul PL; >=90% out-fev PC; Natal 7-14; Pascoa 5-9; verao 21-35 | PASSOU
+R5 tipico (pares A vs B anterior mesma prova/piscina): medido=jovens=1.99% (n=411), elite=2.70% (n=39); verdade taper_efetivo mediana jovens=1.47%, elite=1.84%; oposto/nulo=0.32% (n=776) | criterio=jovens [1.0,2.5]; elite [1.5,3.0]; oposto/nulo [-1.5,0.5] | PASSOU
+R6 progressao anual por faixa (set-out vs jun-jul, rep1 livres <=200 m, normalizado, anualizado): medido={'11-12': 2.77, '13': 2.55, '14-15': 2.29, 'elite': 0.33, 'nota': 'sexo/M patamar 18.5-20 nao modelado, nao medido'} | criterio=F 11-14 decrescente em [2,13]; >=16 <=1.5; M patamar nao modelado | PASSOU
+R7: medido=CV entre competicoes (inclui tendencia de forma): elite=0.77%, jovens=1.20%; mesma competicao: max provas iguais no mesmo dia=3 (nao medivel); verdade cv_prova elite med=0.59, jovens=1.11 | criterio=elite mesma competicao [0.5,0.7]; entre [0.7,1.0]; jovens>elite | PASSOU
+R8: medido=CV mediano reps/serie=1.80% (inclui efeito reserva e arredondamento) | criterio=[1,3]% | PASSOU
+R9: medido=vies medio (verdade)=-0.157s; >=200 m sem centesimos=0.55 | criterio=vies [-0.3,0]; >=30% sem centesimos | PASSOU
+R10: medido=provas c/ fato em 11-12/13=0; n fato=5784; efeito fato min/max=1.02/2.99 | criterio=0 antes de juvenis; efeito [1,3] | PASSOU
+R11: medido=niveis p_cron=[np.float64(0.6), np.float64(0.95)]; fracao alta=0.51 | criterio=dois niveis declarados (0.6 e 0.95) | PASSOU
+RESUMO: 12 passaram, 0 falharam de 12 linhas (semente 5001-5005, 500 atletas, 5028355 reps)
+NOTA R4: o "verao=28" conta 1-28 ago sem dados porque o horizonte (334 d) termina a 31 jul; a pausa de verao so e gerada com dias>334. Verao nao verificado, passa por artefacto do horizonte (medicao inalterada).
+NOTA verificacao final: sementes de afinacao 5001-5005 agregadas (100 atletas por semente). A semente 5101 nao foi usada nesta ronda.
+NOTA R7: "mesma competicao" nao e medivel de forma limpa (max 3 provas iguais no mesmo dia); a medicao nao foi alterada.
+
+## Contagens para células (2026-11-18, corrida de GERADOR, não de modelo; G1 da revisão do pré-registo v3)
+Método: generate(seed, 100) em 5001-5005 (500 atletas, 5 028 355 reps com tempo); cada rep com tempo é classificada pelo historial do atleta antes da sua data (dias desde a primeira rep cronometrada; reps cronometradas nos 28 dias anteriores); n multiplicado por 3 para 15 sementes. Horizonte mês: origem à segunda-feira, reps 28-34 d depois, célula pelo historial na origem. Mediana de reps em 28 d = 859 (p10 442, p90 1479): os limites 20/80 não separavam nada. O gerador não tem sexo: faixa 11-12/13/14-15/elite.
+Limites escolhidos: arranque <14 d; esparso <400; típico 400-999; denso >=1000.
+n esperado (15 sementes) por célula arranque/esparso/típico/denso:
+  dia (~rep): 759060 / 608553 / 8114160 / 5603292
+  mês:        738759 / 761682 / 7496745 / 4601739
+  S2 (tipo de rep nunca nadado antes): 139755 / 1797 / 3831 / 372
+  S3 (série nova com >=3 colegas do grupo; tipo de série = estilo x distância x max do índice rep entre as reps com tempo da série, porque generate() só devolve reps com tempo; recontado na ronda 3): dia 272814 / 41469 / 329001 / 133368; mês 99393 / 29106 / 167310 / 48693 (mínimo 29106 >= 200)
+  S5 (provas): 0 / 2322 / 29178 / 10926   (arranque 0 por construção)
+Por faixa (dia): 11-12 3.30M, 13 3.60M, 14-15 4.97M, elite 3.21M; (mês) 2.99M, 3.25M, 4.48M, 2.87M. Provas por faixa: 12204, 11106, 13662, 5454.
+Mínimo de n por célula: 609 mil nos horizontes; 372 (S2, denso) nos subconjuntos exceto S5 arranque. Com 600/1200 o S2 denso seria 105 (<200), por isso 400/1000.

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { MODELS } from "./production";
 import { MODELS as LIGHT_MODELS } from "./models";
 import { V1_VERSION } from "./v1";
-import { flushQueuedPredictions, healthAlerts, ledgerReport, persistentAlerts, promotionReport, recordOrQueue, type LedgerEntry, type LedgerItem, type Outcome } from "./ledger";
+import { flushQueuedPredictions, healthAlerts, ledgerReport, persistentAlerts, promotionReport, recordOrQueue, splitBlinded, type LedgerEntry, type LedgerItem, type Outcome } from "./ledger";
 import type { TimeLog } from "../types";
 
 const item: LedgerItem = {
@@ -179,6 +179,13 @@ describe("ledger report by model@version", () => {
     const r = ledgerReport([...entries("estado", "1.0.1"), ...entries("estado", "2.0")], logs);
     assert.deepEqual(r.map((x) => x.modelKey).sort(), ["estado@1.0.1", "estado@2.0"]);
     assert.ok(r.every((x) => x.record.n === 5 && x.nominal === 0.8));
+  });
+
+  it("pilot blind rule: v3@3.0 yields no metrics, only a count", () => {
+    const all = [...entries("atual", "1"), ...entries("v3", "3.0")];
+    const { visible, blindCounts } = splitBlinded(all);
+    assert.deepEqual([...blindCounts], [["v3@3.0", 5]]);
+    assert.deepEqual(ledgerReport(visible, logs).map((x) => x.modelKey), ["atual@1"]);
   });
 
   it("promotion pairs only the same version", () => {

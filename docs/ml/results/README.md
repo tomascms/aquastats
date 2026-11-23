@@ -39,3 +39,4 @@ Saídas geradas pelo harness ([../harness.md](../harness.md)), guardadas tal com
 | [v2-h1.md](v2-h1.md) | v2 H1 — v1.0.1 vs referências (sementes dev 7101–7115) — aceite | [json](v2-h1.json) |
 | [v2-h2.md](v2-h2.md) | v2 H2 — LightGBM quantis + CQR (dev) — rejeitada | [json](v2-h2.json) |
 | [v2-h3a.md](v2-h3a.md) | v2 H3a — MixedLM efeitos cruzados (dev) — rejeitada | [json](v2-h3a.json) |
+| [v3-confirmacao.md](v3-confirmacao.md) | v3.0 vs v1.0.1 `max-dn` — confirmação única (sementes 5201–5215, gerador 6.0, dados sintéticos) — passa | [json](v3-confirmacao.json) |

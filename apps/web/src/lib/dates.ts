@@ -66,6 +66,9 @@ export function eachIsoDay(start: string, end: string): string[] {
   return days;
 }
 
+/** Year in which the swimming season of this day ends (a season runs from August to July). */
+export const seasonEnd = (isoDay: string) => Number(isoDay.slice(0, 4)) + (Number(isoDay.slice(5, 7)) >= 8 ? 1 : 0);
+
 export function weekStartMonday(isoDay: string): string {
   return addDays(isoDay, -weekdayIndexMonday(isoDay));
 }

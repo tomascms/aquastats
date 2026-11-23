@@ -25,7 +25,7 @@ from .serializers import as_uuid
 
 # The models the site runs, by id → version (apps/web/src/lib/ml/models.ts; tests/test_predictions.py checks they
 # match). Anything else is refused, so a hand-made request can't open a series of its own in the ledger.
-MODEL_VERSIONS = {"atual": "1", "estado": "1.0.1"}
+MODEL_VERSIONS = {"atual": "1", "estado": "1.0.1", "v3": "3.0"}
 ROLES = {"champion", "challenger"}
 HORIZONS = {"rep", "day", "week", "month", "year"}
 CONFIDENCES = {"alta", "média", "baixa"}

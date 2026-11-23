@@ -14,7 +14,7 @@ def _git(*args: str) -> str:
     return subprocess.run(["git", *args], capture_output=True, text=True, check=True).stdout.strip()
 
 
-def record(seed_set: str, seeds: list[int], save: str, generator_sha: str, **extra) -> dict:
+def record(seed_set: str, seeds: list[int], save: str, generator_sha: str, generator: str = "5.0", prefix: str = "v2", **extra) -> dict:
     """Registo base; `node` guarda a versão de Python (campo do RunRecord TS)."""
     try:
         commit, dirty = _git("rev-parse", "HEAD"), bool(_git("status", "--porcelain"))
@@ -22,8 +22,8 @@ def record(seed_set: str, seeds: list[int], save: str, generator_sha: str, **ext
         commit, dirty = "unknown", True
     return {
         "date": datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
-        "commit": commit, "dirty": dirty, "generator": "5.0", "generatorSha256": generator_sha,
-        "seedSet": "v2" + seed_set, "seeds": seeds, "node": "python " + sys.version.split()[0],
+        "commit": commit, "dirty": dirty, "generator": generator, "generatorSha256": generator_sha,
+        "seedSet": prefix + seed_set, "seeds": seeds, "node": "python " + sys.version.split()[0],
         "args": sys.argv[1:], "save": save, **extra,
     }
 

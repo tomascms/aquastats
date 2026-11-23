@@ -12,8 +12,8 @@ import { fetchMlRoles } from "./ml-config";
 const IDLE_MS = 1500;
 
 /**
- * When a session is opened for timing, record what both models predict for every rep that has no
- * time yet (champion and the shadow challenger). Offline, the predictions wait on this device and
+ * When a session is opened for timing, record what the models predict for every rep that has no
+ * time yet (the champion and the shadow challengers). Offline, the predictions wait on this device and
  * are sent when the connection is back; the API still refuses any that arrive after the rep's time,
  * so a prediction is never recorded after the fact.
  */
@@ -40,10 +40,10 @@ export function useRecordPredictions(workout: Workout | undefined, data: { athle
       if (!target) return;
       done.current.add(workoutId);
       try {
-        // Roles decided at run time: the kill switch reverts the champion, ML_SHADOW=off stops the shadow.
+        // Roles decided at run time: the kill switch reverts the champion, ML_SHADOW=off stops every shadow (v3.0 too).
         const roles = await fetchMlRoles();
         const models: [typeof roles.champion, "champion" | "challenger"][] = [[roles.champion, "champion"]];
-        if (roles.shadow) models.push([roles.challenger, "challenger"]);
+        if (roles.shadow) for (const model of roles.challengers) models.push([model, "challenger"]);
         // The model runs in a Web Worker: timing keeps answering every tap while it works.
         const result = await runMlJob({ kind: "ledger", models, athletes, workouts, timeLogs, races, workoutId: target.id });
         if (result.kind !== "ledger") return;

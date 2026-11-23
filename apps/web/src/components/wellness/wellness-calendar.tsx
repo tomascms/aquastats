@@ -106,17 +106,25 @@ export function WellnessCalendar({ athlete, editable }: { athlete: Athlete; edit
   );
 }
 
+type DayFields = { sleep: string; gym: GymType | null; gymWhen: WellnessEntry["gymWhen"]; recovery: number | null; rpe: number | null };
+
+/** The entry a day's form saves. Clearing the gym type clears its before/after too (ML v3 pilot). */
+export function dayEntry(date: string, { sleep, gym, gymWhen, recovery, rpe }: DayFields): WellnessEntry {
+  return { date, sleepHours: sleep ? Number(sleep.replace(",", ".")) : null, gym, gymWhen: gym ? gymWhen : null, recovery, rpe };
+}
+
 function DayForm({ athlete, date, entry, onDone }: { athlete: Athlete; date: string; entry?: WellnessEntry; onDone: (next: string | null) => void }) {
   const t = useT();
   const [sleep, setSleep] = useState(entry?.sleepHours != null ? String(entry.sleepHours) : "");
   const [gym, setGym] = useState<GymType | null>(entry?.gym ?? null);
+  const [gymWhen, setGymWhen] = useState<WellnessEntry["gymWhen"]>(entry?.gymWhen ?? null);
   const [recovery, setRecovery] = useState<number | null>(entry?.recovery ?? null);
   const [rpe, setRpe] = useState<number | null>(entry?.rpe ?? null);
   const [busy, setBusy] = useState(false);
 
   async function save() {
     setBusy(true);
-    const next: WellnessEntry = { date, sleepHours: sleep ? Number(sleep.replace(",", ".")) : null, gym, recovery, rpe };
+    const next = dayEntry(date, { sleep, gym, gymWhen, recovery, rpe });
     try {
       await actions.patchOwnAthlete(athlete.id, { wellness: [...(athlete.wellness ?? []).filter((item) => item.date !== date), next] });
       toast.success(t("Guardado"));
@@ -155,6 +163,21 @@ function DayForm({ athlete, date, entry, onDone }: { athlete: Athlete; date: str
           ))}
         </div>
       </div>
+      {gym ? (
+        <div className="flex gap-1 self-end" role="group" aria-label={t("Ginásio")}>
+          {(["before", "after"] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={gymWhen === value}
+              onClick={() => setGymWhen((current) => (current === value ? null : value))}
+              className={`h-9 rounded-lg px-3 text-sm font-semibold ${gymWhen === value ? "bg-aqua text-white" : "border border-line bg-panel text-mute"}`}
+            >
+              {value === "before" ? t("Antes do treino") : t("Depois do treino")}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <div className="text-xs font-semibold text-mute">
         {t("Recuperação")}
         <div className="mt-1 flex gap-1">

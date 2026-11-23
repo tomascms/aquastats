@@ -4,6 +4,7 @@ import { ensemble } from "./ensemble";
 import { baselinePredictor, frontierPredictor, lastValuePredictor, levelOnlyPredictor, perAthleteGate, qualityBaselinePredictor, REFERENCE_PREDICTORS, stateModelPredictor } from "./predictors";
 import { DEFAULT_OPTIONS, type StateModelOptions } from "./state-model";
 import { V1_CALIBRATION, V1_OPTIONS, V1_YEAR_OPTIONS } from "./v1";
+import { v3 } from "./v3";
 
 const stateModel = stateModelPredictor();
 const withContext = stateModelPredictor({ ...DEFAULT_OPTIONS, context: true }, "modelo de estado com contexto");
@@ -26,7 +27,9 @@ const finalCandidate = (id: string, label: string, change: Partial<StateModelOpt
 export const V1 = calibrated(stateModelPredictor(V1_OPTIONS, "v1.0"), "v1.0 + qualidade + conformal", V1_CALIBRATION);
 /** v1.0 with the year-ahead seasonal anchors (only meaningful on the "ano" horizon). */
 export const V1_YEAR = calibrated(stateModelPredictor(V1_YEAR_OPTIONS, "v1.0 com âncoras (ano)"), "v1.0 com âncoras (ano) + qualidade + conformal", V1_CALIBRATION);
-export const FINAL_CHAMPION = calibrated(stateModelPredictor({ ...DEFAULT_OPTIONS, ...ACCEPTED }, "campeão da fase final"), "campeão da fase final + qualidade + conformal", ACCEPTED_CALIBRATION);
+/** Desafiante v3.0 (pré-registo v3, Adenda A2): o v1.0.1 com o pacote 1 no horizonte dia. Só offline. */
+export const V3 = v3(V1);
+export const FINAL_CHAMPION =calibrated(stateModelPredictor({ ...DEFAULT_OPTIONS, ...ACCEPTED }, "campeão da fase final"), "campeão da fase final + qualidade + conformal", ACCEPTED_CALIBRATION);
 const FINAL_CANDIDATES = [
   finalCandidate("E1", "Riegel por troços", { riegelPiecewise: true }),
   finalCandidate("E2", "estilo principal", { primaryStroke: true }),
@@ -64,6 +67,7 @@ export const PREDICTORS: Predictor[] = [
   FINAL_CHAMPION,
   V1,
   V1_YEAR,
+  V3,
   ...FINAL_CANDIDATES,
   ...[1, 5, 20].map((eta) => calibrated(ensemble([stateModel, levelOnlyPredictor, lastValuePredictor], `ensemble η${eta}`, eta), `ensemble η${eta} + conformal`, { scale: "model" })),
 ];
