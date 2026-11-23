@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { en } from "../i18n/en";
 
-const files = ["analise/tempos-explicados.tsx", "workouts/timing-hints.tsx", "season/season-planner.tsx", "workouts/set-card.tsx"];
+const files = ["analise/tempos-explicados.tsx", "season/season-planner.tsx", "workouts/set-card.tsx"];
 const keys = files.flatMap((f) => [...readFileSync(join(__dirname, f), "utf8").matchAll(/\bt\(\s*"([^"\\]*(?:\\.[^"\\]*)*)"/g)].map((m) => m[1]));
 
 test("linguagem de treinador: sem jargão de ML nos textos PT", () => {

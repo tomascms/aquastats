@@ -12,8 +12,8 @@ import type { Athlete, Workout } from "@/lib/types";
 import { type Col, columns, joinNodes, levelName, Lnk, num, Panel, pts, type T, workoutLabel } from "./texto";
 
 /** Below ~0,1 point the orange is noise (prototype). */
-const EXTRA_MIN_ML = 50;
-const ZONES = [
+export const EXTRA_MIN_ML = 50;
+export const ZONES = [
   ["leve", "suave e A1"],
   ["A2", "A2"],
   ["A3", "A3"],

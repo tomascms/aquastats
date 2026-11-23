@@ -1,0 +1,110 @@
+"use client";
+
+import { useMemo } from "react";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { AthleteChips } from "@/components/analise/athlete-chips";
+import { HistoryStatus } from "@/components/ui/history-status";
+import { useT } from "@/i18n/provider";
+import { useAppState } from "@/lib/store";
+import { COST_VISIBLE } from "@/lib/training-cost";
+import { adjacentWorkouts, buildDashboard, type Dashboard, sessionId } from "@/lib/training-dashboard";
+import type { Workout } from "@/lib/types";
+import { TreinoEquipa } from "./treino-equipa";
+
+const TEAM = "equipa";
+
+/** One workout's panels, from data only (no global state), so they can be tested. */
+export function TreinoView({
+  workout,
+  dashboard,
+  role,
+  athleteId,
+  costVisible,
+  nav,
+  historyFailed = false,
+  onAthlete,
+}: {
+  workout: Workout;
+  dashboard: Dashboard;
+  role: "coach" | "swimmer";
+  athleteId: string | null;
+  costVisible: boolean;
+  /** The workouts before and after this one for the same group. */
+  nav?: { prev: Workout | null; next: Workout | null };
+  historyFailed?: boolean;
+  onAthlete?: (id: string | null) => void;
+}) {
+  const t = useT();
+  const base = role === "coach" ? "/coach/workouts" : "/swimmer/workout";
+  const present = dashboard.athletes.filter((a) => dashboard.sessions.get(sessionId(a.id, workout.id))?.present);
+  const step = (to: Workout | null, label: string, mark: string) =>
+    to ? (
+      <Link href={`${base}/${to.id}`} aria-label={label} title={label} className="btn-ghost min-w-10 justify-center">
+        {mark}
+      </Link>
+    ) : (
+      <span aria-hidden className="btn-ghost min-w-10 justify-center opacity-40">
+        {mark}
+      </span>
+    );
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {role === "coach" ? (
+          <AthleteChips
+            athletes={[{ id: TEAM, name: t("Equipa") }, ...present]}
+            selectedId={athleteId ?? TEAM}
+            onSelect={(id) => onAthlete?.(id === TEAM ? null : id)}
+          />
+        ) : (
+          <span />
+        )}
+        {nav ? (
+          <nav aria-label={t("Treinos do mesmo grupo")} className="flex items-center gap-1">
+            {step(nav.prev, t("Treino anterior"), "‹")}
+            {step(nav.next, t("Treino seguinte"), "›")}
+          </nav>
+        ) : null}
+      </div>
+      {dashboard.loading ? (
+        <p role="status" className="rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm text-mute">
+          {historyFailed ? <HistoryStatus empty="" /> : t("A carregar o histórico: o costume e a última vez aparecem quando acabar.")}
+        </p>
+      ) : null}
+      {athleteId == null && role === "coach" ? (
+        <TreinoEquipa workout={workout} dashboard={dashboard} costVisible={costVisible} onAthlete={onAthlete} />
+      ) : null}
+    </div>
+  );
+}
+
+/** Página Treino (spec 6.2): Equipa or one athlete (in the URL), with the usual and the last time from the history. */
+export function TreinoPaineis({ workout, role }: { workout: Workout; role: "coach" | "swimmer" }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const search = useSearchParams();
+  const { athletes, workouts, timeLogs, attendance, historyLoaded, historyError, swimmerId } = useAppState();
+  const athleteId = role === "swimmer" ? swimmerId || null : search.get("atleta") || null;
+  const pool = useMemo(
+    () => athletes.filter((a) => (role === "swimmer" ? a.id === swimmerId : workout.athleteIds.includes(a.id))),
+    [athletes, role, swimmerId, workout.athleteIds],
+  );
+  const dashboard = useMemo(
+    () => buildDashboard({ athletes: pool, workouts, timeLogs, attendance, from: workout.date, to: workout.date, group: "", historyLoaded }),
+    [attendance, historyLoaded, pool, timeLogs, workout.date, workouts],
+  );
+  const nav = useMemo(() => adjacentWorkouts(workouts, workout), [workouts, workout]);
+  return (
+    <TreinoView
+      workout={workout}
+      dashboard={dashboard}
+      role={role}
+      athleteId={athleteId}
+      costVisible={COST_VISIBLE}
+      nav={nav}
+      historyFailed={historyError}
+      onAthlete={(id) => router.push(id ? `${pathname}?atleta=${id}` : pathname, { scroll: false })}
+    />
+  );
+}
