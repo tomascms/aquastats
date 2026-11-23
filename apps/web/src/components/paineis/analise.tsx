@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AnaliseTabs } from "@/components/analise/analise-tabs";
 import { NoAthletes } from "@/components/analise/athlete-chips";
@@ -57,7 +57,9 @@ export function AnaliseView({
       <Resumo dashboard={dashboard} athletes={athletes} team={team} weeks={weeks} costVisible={costVisible} onAthlete={pick} />
       <Custo dashboard={dashboard} athletes={athletes} team={team} weekly={weekly} costVisible={costVisible} onWorkout={onWorkout} onAthlete={pick} />
       <Series dashboard={dashboard} athletes={athletes} team={team} weekly={weekly} onWorkout={onWorkout} onAthlete={pick} />
-      <Evolucao dashboard={dashboard} athletes={athletes} team={team} onAthlete={pick} />
+      <div id="evolucao">
+        <Evolucao dashboard={dashboard} athletes={athletes} team={team} onAthlete={pick} />
+      </div>
       {team ? (
         <div className="grid items-start gap-4 lg:grid-cols-2">
           <ForaNormal dashboard={dashboard} athletes={athletes} team costVisible={costVisible} onAthlete={pick} />
@@ -103,6 +105,16 @@ export function AnalisePaineis({ role }: { role: "coach" | "swimmer" }) {
       }),
     [attendance, from, group, historyLoaded, pool, timeLogs, to, view, workouts],
   );
+
+  // "Ver evolução" on the profile lands here with vista=evolucao: go to that panel once, after the history is in
+  // (the panels above it grow while it loads).
+  const toEvolution = search.get("vista") === "evolucao";
+  const scrolled = useRef(false);
+  useEffect(() => {
+    if (!toEvolution || scrolled.current || (dashboard.loading && !historyError)) return;
+    scrolled.current = true;
+    document.getElementById("evolucao")?.scrollIntoView({ block: "start" });
+  }, [toEvolution, dashboard.loading, historyError]);
 
   function go(next: Partial<FiltrosValue>) {
     const value = { period, weekly, group, view, ...next };

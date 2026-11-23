@@ -186,7 +186,7 @@ A migração 017 (RGPD) tem de ser aplicada **antes** do deploy da API que a usa
 4. No site: `/api/v1/auth/me` traz `healthConsent`; um nadador ≥ 13 vê a caixa de autorização nas definições,
    marca-a e regista bem-estar; desmarca → "Retirar e apagar".
 
-Efeito para quem já usa: atletas com conta e ≥ 13 anos deixam de poder registar sono/RPE/recuperação/FC até
+Efeito para quem já usa: atletas com conta e ≥ 13 anos deixam de poder registar sono/recuperação/FC até
 marcarem a caixa (o que já existe não é apagado); atletas sem data de nascimento conhecida ficam bloqueados até
 ela ser indicada.
 

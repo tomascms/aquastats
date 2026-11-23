@@ -43,6 +43,14 @@ test("coach: swimmer summary, race analysis and training report", async ({ page 
   expect(csp).toEqual([]);
 });
 
+test("coach: the profile's 'Ver evolução' opens the analysis at the evolution panel", async ({ page }) => {
+  await signIn(page, COACH);
+  await page.goto("/coach/team");
+  await page.getByRole("link", { name: /Sintético/ }).first().click();
+  await page.getByRole("link", { name: /Ver evolução/ }).click();
+  await expect(page.getByRole("heading", { name: /está a ficar mais rápido\?$/ })).toBeInViewport();
+});
+
 test("coach: times a rep in the timing grid", async ({ page }) => {
   const csp = cspViolations(page);
   await signIn(page, COACH);
