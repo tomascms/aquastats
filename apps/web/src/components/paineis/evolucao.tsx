@@ -4,7 +4,7 @@ import { Legend } from "@/components/charts/legend";
 import { VisitRange } from "@/components/charts/visit-range";
 import { useT } from "@/i18n/provider";
 import type { RepState } from "@/lib/explained-times";
-import { formatSeconds } from "@/lib/race";
+import { clock } from "@/lib/race-story";
 import type { SetTrend } from "@/lib/set-evolution";
 import type { Dashboard } from "@/lib/training-dashboard";
 import type { Athlete } from "@/lib/types";
@@ -19,8 +19,8 @@ const change = (trend: SetTrend, t: T) => `${ARROW[trend.state]}${signedPct(tren
 
 /** Which visits were compared: the 2 first against the 2 last, or the first against the last (spec 6.6). */
 function compared(trend: SetTrend, t: T): [string, string] {
-  const first = formatSeconds(trend.firstBestS);
-  const last = formatSeconds(trend.lastBestS);
+  const first = clock(trend.firstBestS);
+  const last = clock(trend.lastBestS);
   return trend.window === 2
     ? [t("melhor repetição das 2 primeiras vezes: {time}", { time: first }), t("das 2 últimas: {time}", { time: last })]
     : [t("melhor repetição da primeira vez: {time}", { time: first }), t("da última: {time}", { time: last })];
@@ -146,7 +146,7 @@ export function Evolucao({
               label: dayMonth(visit.date),
               bestS: visit.bestS,
               worstS: visit.worstS,
-              tip: [t("{time} melhor repetição", { time: formatSeconds(visit.bestS) }), t("pior {time}", { time: formatSeconds(visit.worstS) }), dayMonth(visit.date)],
+              tip: [t("{time} melhor repetição", { time: clock(visit.bestS) }), t("pior {time}", { time: clock(visit.worstS) }), dayMonth(visit.date)],
             }))}
           />
           <p className="text-xs text-mute">{compared(trend, t).join(" → ")}</p>

@@ -152,14 +152,21 @@ describe("Séries principais", () => {
     assert.ok(out.indexOf("2 de 2 mais rápidas") < out.indexOf("1 de 2 mais lentas"));
   });
 
-  it("série sem habitual: diz que ainda não há com que comparar e não conta como dentro do habitual", () => {
+  it("série sem habitual: diz que ainda não dá para comparar, nunca '0 … 0 … 0' nem 'Sem tempos'", () => {
     const d = dashboard();
-    d.sessions.get("a1|w1")!.sets = [{ ...mainSet([0, 0], null), cells: mainSet([0, 0], null).cells.map((cell) => ({ ...cell, pct: null, state: null })) }];
+    const fresh: SetRead = { ...mainSet([0, 0], null), cells: mainSet([0, 0], null).cells.map((cell) => ({ ...cell, pct: null, state: null })) };
+    d.sessions.get("a1|w1")!.sets = [fresh];
     const out = html(createElement(Series, { dashboard: d, athletes: [ana], team: false, weekly: false }));
+    assert.ok(out.includes("Ainda não dá para dizer: sem habitual para comparar."));
     assert.ok(out.includes("ainda sem habitual para comparar"));
-    assert.ok(out.includes("0 dentro do habitual"));
+    assert.ok(!out.includes("0 dentro do habitual"));
     const team = html(createElement(Series, { dashboard: d, athletes: [ana], team: true, weekly: false }));
+    assert.ok(team.includes("Ainda não dá para dizer: sem habitual para comparar."));
+    assert.ok(!team.includes("Sem tempos"));
     assert.ok(!team.includes("dentro do habitual</td>"));
+    d.sessions.get("a1|w2")!.sets = [mainSet([-2, -3], "faster")];
+    const mixed = html(createElement(Series, { dashboard: d, athletes: [ana], team: false, weekly: false }));
+    assert.ok(mixed.includes("1 séries mais rápidas do que costuma, 0 dentro do habitual e 0 mais lentas. 1 ainda sem habitual para comparar."));
   });
 
   it("equipa com 40 treinos: os nomes das colunas não se sobrepõem", () => {
@@ -196,6 +203,8 @@ describe("Evolução", () => {
     assert.ok(out.includes("das 2 primeiras vezes"));
     assert.ok(out.includes("da primeira vez"));
     assert.ok(!out.toLowerCase().includes("média"));
+    assert.ok(out.includes("1:10,0"), "tempos em décimas, com vírgula");
+    assert.ok(!/\d:\d\d\.\d/.test(out));
   });
 
   it("vista Equipa: a diferença em % e a palavra", () => {

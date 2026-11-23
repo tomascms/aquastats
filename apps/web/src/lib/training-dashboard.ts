@@ -227,6 +227,7 @@ export function buildDashboard(input: DashboardInput): Dashboard {
       days.map((entry) => ({ date: entry.date, workoutId: null, value: value(entry) ?? null }));
     const perWorkout = (value: (session: Session) => number | null): MetricPoint[] =>
       present.map((session) => ({ date: session.workout.date, workoutId: session.workout.id, value: value(session) }));
+    // Values before the period only make the usual: an old low night is not "now".
     flags.set(
       id,
       outsideNormal({
@@ -234,7 +235,7 @@ export function buildDashboard(input: DashboardInput): Dashboard {
         recovery: perDay((entry) => entry.recovery),
         cost: perWorkout((session) => session.cost?.ml ?? null),
         slowReps: perWorkout((session) => session.slowPct),
-      }),
+      }).filter((flag) => flag.date >= from),
     );
   }
   return { athletes, workouts, sessions, trends, flags, costBand, loading };

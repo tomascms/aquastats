@@ -1,7 +1,7 @@
 "use client";
 
 import { useT } from "@/i18n/provider";
-import { formatSeconds } from "@/lib/race";
+import { clock } from "@/lib/race-story";
 import { ChartFrame, TipTarget } from "./chart-tip";
 
 const W = 760;
@@ -25,8 +25,8 @@ export function VisitRange({ label, visits }: { label: string; visits: { label: 
       {visits.map((visit, i) => (
         <tr key={i}>
           <th>{visit.label}</th>
-          <td>{formatSeconds(visit.bestS)}</td>
-          <td>{formatSeconds(visit.worstS)}</td>
+          <td>{clock(visit.bestS)}</td>
+          <td>{clock(visit.worstS)}</td>
         </tr>
       ))}
     </tbody>
@@ -40,7 +40,7 @@ export function VisitRange({ label, visits }: { label: string; visits: { label: 
         <g key={s}>
           <line x1={ML} x2={W - MR} y1={y(s)} y2={y(s)} stroke="var(--ink-2)" />
           <text x={ML - 6} y={y(s) + 4} textAnchor="end" fontSize={11} fill="var(--mute)">
-            {formatSeconds(s, 1)}
+            {clock(s)}
           </text>
         </g>
       ))}

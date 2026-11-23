@@ -69,7 +69,7 @@ describe("PDF do treino", () => {
       ["Ana", "Bruno"],
     );
     assert.deepEqual(team[0].head, ["Atleta", "R1", "R2"]);
-    assert.deepEqual(team[0].rows[0].cells[1], { text: "1:32.3", mark: "slower", late: true });
+    assert.deepEqual(team[0].rows[0].cells[1], { text: "1:32,3", mark: "slower", late: true });
     assert.equal(team[0].rows[0].cells[0].mark, "faster");
     const mine = timesTables(workout, sessions, [ana, bruno], "a1");
     assert.deepEqual(
@@ -77,6 +77,14 @@ describe("PDF do treino", () => {
       [["Ana"]],
     );
     assert.ok(!JSON.stringify(mine).includes("Bruno"));
+  });
+
+  it("série sem habitual: a frase da equipa diz quem ainda não tem com que comparar", () => {
+    const fresh = (s: Session): Session => ({ ...s, sets: s.sets.map((x) => ({ ...x, state: null, cells: x.cells.map((cell) => ({ ...cell, pct: null, state: null })) })) });
+    const all = timesTables(workout, sessions.map(fresh), [ana, bruno], null)[0].line;
+    assert.equal(all, "Ainda sem habitual para comparar. Saídas atrasadas: Ana (1).");
+    const mixed = timesTables(workout, [sessions[0], fresh(sessions[1])], [ana, bruno], null)[0].line;
+    assert.ok(mixed.includes("mais lentos ninguém; ainda sem habitual: Bruno. Saídas atrasadas: Ana (1)."), mixed);
   });
 
   it("o aquecimento nunca aparece", () => {
@@ -124,6 +132,6 @@ describe("PDF do treino", () => {
     const text = await blob.text();
     assert.ok(text.startsWith("%PDF-"));
     assert.ok(text.includes("(Bruno)"));
-    assert.ok(text.includes("(1:32.3)"));
+    assert.ok(text.includes("(1:32,3)"));
   });
 });

@@ -1,7 +1,7 @@
 import type { jsPDF } from "jspdf";
 import { tx } from "@/i18n";
 import { readSetBody, setName } from "@/components/paineis/texto";
-import { formatSeconds } from "@/lib/race";
+import { clock } from "@/lib/race-story";
 import type { Session } from "@/lib/training-dashboard";
 import type { Athlete, Workout } from "@/lib/types";
 import { drawHeader, fileName, type Header, MARGIN, newDoc, para, room } from "./plan-pdf";
@@ -24,12 +24,16 @@ export function timesTables(workout: Workout, sessions: Session[], athletes: Ath
       return own ? [{ name: nameOf(s.athleteId), own }] : [];
     });
     const same = new Set(reads.map((r) => r.own.restSeconds)).size === 1;
-    const by = (state: string) => reads.filter((r) => r.own.state === state).map((r) => r.name);
+    const by = (state: string | null) => reads.filter((r) => r.own.state === state).map((r) => r.name);
     const list = (names: string[]) => (names.length ? names.join(", ") : tx("ninguém"));
+    const fresh = by(null);
     const late = reads.map((r) => ({ name: r.name, n: r.own.cells.filter((cell) => cell.late).length })).filter((r) => r.n);
     const team =
-      `${tx("mais rápidos do que costumam")} ${list(by("faster"))}; ${tx("{n} dentro do habitual", { n: by("normal").length })}; ${tx("mais lentos")} ${list(by("slower"))}.` +
-      (late.length ? ` ${tx("Saídas atrasadas:")} ${late.map((r) => `${r.name} (${r.n})`).join(", ")}.` : "");
+      (fresh.length === reads.length
+        ? `${tx("ainda sem habitual para comparar")}.`
+        : `${tx("mais rápidos do que costumam")} ${list(by("faster"))}; ${tx("{n} dentro do habitual", { n: by("normal").length })}; ${tx("mais lentos")} ${list(by("slower"))}` +
+          (fresh.length ? `; ${tx("ainda sem habitual:")} ${list(fresh)}` : "") +
+          ".") + (late.length ? ` ${tx("Saídas atrasadas:")} ${late.map((r) => `${r.name} (${r.n})`).join(", ")}.` : "");
     return {
       title: setName({ ...set, restSeconds: same ? set.restSeconds : null }, tx),
       line: capital(only ? `${readSetBody(reads[0].own, tx)}.` : team),
@@ -37,7 +41,7 @@ export function timesTables(workout: Workout, sessions: Session[], athletes: Ath
       rows: reads.map((r) => ({
         athlete: r.name,
         cells: r.own.cells.map((cell) => ({
-          text: formatSeconds(cell.timeS, 1),
+          text: clock(cell.timeS),
           mark: cell.state === "faster" || cell.state === "slower" ? cell.state : null,
           late: cell.late,
         })),

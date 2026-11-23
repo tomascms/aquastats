@@ -38,6 +38,7 @@ export function Series({
     dashboard.workouts.map((w) => dashboard.sessions.get(sessionId(athleteId, w.id))).filter((s): s is Session => s?.present === true);
   const long = (s: Session) => workoutLabel(s.workout, dashboard.workouts).long;
   const none = t("Sem tempos nas séries principais neste período.");
+  const fresh = t("Ainda não dá para dizer: sem habitual para comparar.");
 
   if (team) {
     const title = t("Como nadou cada atleta nas séries principais?");
@@ -45,7 +46,7 @@ export function Series({
       const sets = present(a.id).flatMap((s) => s.sets.filter((x) => x.state != null));
       return { a, n: sets.length, f: sets.filter((x) => x.state === "faster").length, s: sets.filter((x) => x.state === "slower").length };
     });
-    if (!rows.some((row) => row.n)) return <Panel title={title} answer={none} />;
+    if (!rows.some((row) => row.n)) return <Panel title={title} answer={athletes.some((a) => present(a.id).some((s) => s.sets.length)) ? fresh : none} />;
     const name = (a: Athlete) => <Lnk onClick={onAthlete && (() => onAthlete(a.id))}>{a.name}</Lnk>;
     const up = rows.filter((row) => row.n && row.f >= row.n * 0.6);
     const down = rows.filter((row) => row.n && row.s >= row.n * 0.3);
@@ -80,12 +81,16 @@ export function Series({
   const sessions = present(a.id);
   const sets = sessions.flatMap((s) => s.sets);
   if (!sets.length) return <Panel title={title} answer={none} />;
-  const count = (state: RepState) => sets.filter((x) => x.state === state).length;
+  const count = (state: RepState | null) => sets.filter((x) => x.state === state).length;
+  const unknown = count(null);
   const lastThree = sessions.filter((s) => s.sets.length).slice(-3);
   const allSlow = lastThree.length >= 2 && lastThree.every((s) => s.sets.every((x) => x.state === "slower"));
   const answer = (
     <>
-      {t("{f} séries mais rápidas do que costuma, {n} dentro do habitual e {s} mais lentas.", { f: count("faster"), n: count("normal"), s: count("slower") })}
+      {unknown === sets.length
+        ? fresh
+        : t("{f} séries mais rápidas do que costuma, {n} dentro do habitual e {s} mais lentas.", { f: count("faster"), n: count("normal"), s: count("slower") })}
+      {unknown > 0 && unknown < sets.length ? ` ${t("{u} ainda sem habitual para comparar.", { u: unknown })}` : null}
       {allSlow ? ` ${t("Nos últimos {n} treinos todas as séries saíram mais lentas.", { n: lastThree.length })}` : null}
     </>
   );

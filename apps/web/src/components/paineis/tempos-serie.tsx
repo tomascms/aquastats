@@ -2,14 +2,14 @@
 
 import { useT } from "@/i18n/provider";
 import type { RepState } from "@/lib/explained-times";
-import { formatSeconds } from "@/lib/race";
+import { clock } from "@/lib/race-story";
 import { formatSendOff } from "@/lib/send-off";
 import type { Session, SetRead } from "@/lib/training-dashboard";
 import type { Athlete } from "@/lib/types";
 import { Lnk, signedPct } from "./texto";
 
 const CELL_CLASS: Record<RepState, string> = { faster: "font-semibold text-faster", normal: "", slower: "font-semibold text-slower" };
-const tenths = (s: number) => formatSeconds(s, 1);
+const tenths = (s: number) => clock(s);
 
 /** One main set: athlete × rep in tenths, coloured against what the athlete usually does, ● on a late send-off. */
 export function TemposSerie({

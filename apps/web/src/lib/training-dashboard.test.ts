@@ -129,6 +129,16 @@ describe("painéis: histórico, faixa do custo e navegação", () => {
     assert.equal(buildDashboard(input({ workouts: [workout("old", addDays(FROM, -42)), ...workouts], historyLoaded: false })).loading, false);
   });
 
+  it("um valor de antes do período não aparece como fora do normal agora (sono de maio em novembro)", () => {
+    const nights = (start: string, last: number): WellnessEntry[] => [
+      ...Array.from({ length: 8 }, (_, k) => ({ date: addDays(start, k), sleepHours: 8, gym: null })),
+      { date: addDays(start, 8), sleepHours: last, gym: null },
+    ];
+    const flagged = (wellness: WellnessEntry[]) => buildDashboard(input({ athletes: [athlete("a", wellness)] })).flags.get("a")!.map((flag) => flag.metric);
+    assert.deepEqual(flagged(nights("2026-11-05", 4)), ["sleep"]);
+    assert.deepEqual(flagged(nights("2026-05-01", 4)), []);
+  });
+
   it("o costume do custo é o intervalo 25–75 % dos 20 treinos presentes antes do período", () => {
     // Workout k: k × 100 m SUAVE (level C) → k × 64 m-L.
     const before = Array.from({ length: 20 }, (_, k) => workout(`p${k}`, addDays(FROM, -20 + k), "morning", {}, 1, (k + 1) * 100, "SUAVE"));

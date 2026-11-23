@@ -121,6 +121,9 @@ describe("peças de gráfico", () => {
     );
     const [first, second] = numbers(out, /<circle cx="[\d.]+" cy="([\d.]+)"/g);
     assert.ok(second < first);
+    // Training times in tenths, with a comma (spec, Global Constraint).
+    assert.ok(out.includes("<td>1:10,0</td>") && out.includes("1:08,0"), out);
+    assert.ok(!/\d\.\d s|\d:\d\d\.\d/.test(out));
   });
 
   it("Sparkline: faixa só com faixa; o ponto fora do normal fica marcado", () => {

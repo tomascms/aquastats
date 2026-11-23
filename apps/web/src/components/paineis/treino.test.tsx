@@ -103,8 +103,25 @@ describe("Treino, vista Equipa", () => {
     assert.ok(out.includes("Mesmo treino, o mesmo custo para todos: 7,7 em 10."));
   });
 
+  it("série sem habitual: diz quem ainda não tem com que comparar, nunca 'ninguém; 0 dentro do habitual; ninguém'", () => {
+    const fresh = (d: Dashboard, key: string) => {
+      const s = d.sessions.get(key)!;
+      s.sets = s.sets.map((set) => ({ ...set, state: null, cells: set.cells.map((cell) => ({ ...cell, pct: null, state: null })) }));
+    };
+    const all = dashboard();
+    fresh(all, "a1|w1");
+    fresh(all, "a2|w1");
+    const out = view({ dashboard: all });
+    assert.ok(!out.includes("0 dentro do habitual"));
+    assert.ok(out.includes("ainda sem habitual para comparar."));
+    const mixed = dashboard();
+    fresh(mixed, "a2|w1");
+    assert.match(view({ dashboard: mixed }), /1 dentro do habitual; mais lentos ninguém; ainda sem habitual: (<[^>]+>)*Bruno/);
+  });
+
   it("rep com saída atrasada leva ● na célula", () => {
-    assert.match(view({}), /1:32\.3<span[^>]*>●<\/span>/);
+    assert.match(view({}), /1:32,3<span[^>]*>●<\/span>/);
+    assert.ok(!/\d:\d\d\.\d|\d\.\d s/.test(view({})), "tempos em décimas, com vírgula");
   });
 
   it("‹ › levam ao treino anterior e ao seguinte", () => {

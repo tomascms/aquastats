@@ -7,7 +7,7 @@ import { RepDots } from "@/components/charts/rep-dots";
 import { StackedBars } from "@/components/charts/stacked-bars";
 import { useT } from "@/i18n/provider";
 import type { RepState } from "@/lib/explained-times";
-import { formatSeconds } from "@/lib/race";
+import { clock } from "@/lib/race-story";
 import { COST_LEVELS, costPoints } from "@/lib/training-cost";
 import { type Dashboard, type Session, type SetRead, sessionId } from "@/lib/training-dashboard";
 import type { Athlete, Workout } from "@/lib/types";
@@ -15,7 +15,7 @@ import { EXTRA_MIN_ML, ZONES } from "./custo";
 import { TemposSerie } from "./tempos-serie";
 import { dayMonth, joinNodes, Lnk, num, Panel, pts, setName, signedPct, type T } from "./texto";
 
-const tenths = (s: number) => formatSeconds(s, 1);
+const tenths = (s: number) => clock(s);
 const stateOf = (pct: number): RepState => (pct < -1 ? "faster" : pct > 1 ? "slower" : "normal");
 
 type Read = { a: Athlete; own: SetRead };
@@ -64,12 +64,26 @@ export function TreinoEquipa({
           {sets.length ? (
             sets.map((set) => {
               const reads = readsOf(set);
-              const by = (state: RepState) => reads.filter((r) => r.own.state === state).map((r) => r.a);
+              const by = (state: RepState | null) => reads.filter((r) => r.own.state === state).map((r) => r.a);
+              const fresh = by(null);
               const late = reads.map((r) => ({ a: r.a, n: r.own.cells.filter((cell) => cell.late).length })).filter((r) => r.n);
               return (
                 <p key={set.key}>
-                  <b>{setTitle(set, reads, t)}</b>: {t("mais rápidos do que costumam")} {names(by("faster"))};{" "}
-                  {t("{n} dentro do habitual", { n: by("normal").length })}; {t("mais lentos")} {names(by("slower"))}.
+                  <b>{setTitle(set, reads, t)}</b>:{" "}
+                  {fresh.length === reads.length ? (
+                    <>{t("ainda sem habitual para comparar")}.</>
+                  ) : (
+                    <>
+                      {t("mais rápidos do que costumam")} {names(by("faster"))}; {t("{n} dentro do habitual", { n: by("normal").length })}; {t("mais lentos")}{" "}
+                      {names(by("slower"))}
+                      {fresh.length ? (
+                        <>
+                          ; {t("ainda sem habitual:")} {names(fresh)}
+                        </>
+                      ) : null}
+                      .
+                    </>
+                  )}
                   {late.length ? (
                     <>
                       {" "}
