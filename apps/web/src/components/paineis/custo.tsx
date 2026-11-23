@@ -6,11 +6,10 @@ import { HeatGrid } from "@/components/charts/heat-grid";
 import { COST_FILL, EXTRA_FILL, GYM_FILL, Legend, shade, ZONE_FILL } from "@/components/charts/legend";
 import { StackedBars } from "@/components/charts/stacked-bars";
 import { useT } from "@/i18n/provider";
-import { weekStartMonday } from "@/lib/dates";
 import { COST_LEVELS, costLevel, costPoints, type ZoneGroup } from "@/lib/training-cost";
 import { type Dashboard, type Session, sessionId } from "@/lib/training-dashboard";
 import type { Athlete, Workout } from "@/lib/types";
-import { dayMonth, joinNodes, levelName, Lnk, num, Panel, pts, type T, workoutLabel } from "./texto";
+import { type Col, columns, joinNodes, levelName, Lnk, num, Panel, pts, type T, workoutLabel } from "./texto";
 
 /** Below ~0,1 point the orange is noise (prototype). */
 const EXTRA_MIN_ML = 50;
@@ -21,18 +20,7 @@ const ZONES = [
   ["alta", "PA e velocidade"],
 ] as const satisfies readonly (readonly [ZoneGroup, string])[];
 
-type Col = { id: string; label: string; sub?: string; long: string; workouts: Workout[] };
 type Agg = { assigned: boolean; present: number; ml: number; metres: number; extra: number; gym: number; zones: Record<ZoneGroup, number>; times: number; plan: number };
-
-function columns(workouts: Workout[], weekly: boolean, t: T): Col[] {
-  if (!weekly) return workouts.map((w) => ({ id: w.id, ...workoutLabel(w, workouts), workouts: [w] }));
-  const weeks = new Map<string, Workout[]>();
-  for (const w of workouts) {
-    const monday = weekStartMonday(w.date);
-    weeks.set(monday, [...(weeks.get(monday) ?? []), w]);
-  }
-  return [...weeks].map(([monday, list]) => ({ id: monday, label: dayMonth(monday), long: t("semana de {d}", { d: dayMonth(monday) }), workouts: list }));
-}
 
 function aggregate(dashboard: Dashboard, athleteId: string, col: Col): Agg {
   const out: Agg = { assigned: false, present: 0, ml: 0, metres: 0, extra: 0, gym: 0, zones: { leve: 0, A2: 0, A3: 0, alta: 0 }, times: 0, plan: 0 };

@@ -3,11 +3,14 @@
 import { Fragment, type ReactNode } from "react";
 import { intlLocale } from "@/i18n";
 import type { useT } from "@/i18n/provider";
-import { weekdayIndexMonday, WEEKDAYS } from "@/lib/dates";
+import { weekdayIndexMonday, WEEKDAYS, weekStartMonday } from "@/lib/dates";
+import { formatDistance } from "@/lib/distances";
 import { SHIFT_LABEL } from "@/lib/labels";
 import type { Flag } from "@/lib/normal-band";
+import { formatSendOff } from "@/lib/send-off";
+import { INTENSITY_LABEL } from "@/lib/set";
 import { COST_LEVELS, costLevel, costPoints } from "@/lib/training-cost";
-import type { Workout } from "@/lib/types";
+import type { Intensity, Workout } from "@/lib/types";
 
 /* Wording shared by the training dashboards: numbers, workout labels, signals. */
 
@@ -27,6 +30,27 @@ export function workoutLabel(workout: Workout, all: Workout[]): { label: string;
   const long = `${WEEKDAYS[weekdayIndexMonday(workout.date)]} ${dayMonth(workout.date)}${shift ? ` ${shift}` : ""}`;
   return { label: dayMonth(workout.date), sub: shift, long };
 }
+
+/** Columns of the Dia / Semana views: one per workout, or one per week (by its Monday). */
+export type Col = { id: string; label: string; sub?: string; long: string; workouts: Workout[] };
+export function columns(workouts: Workout[], weekly: boolean, t: T): Col[] {
+  if (!weekly) return workouts.map((w) => ({ id: w.id, ...workoutLabel(w, workouts), workouts: [w] }));
+  const weeks = new Map<string, Workout[]>();
+  for (const w of workouts) {
+    const monday = weekStartMonday(w.date);
+    weeks.set(monday, [...(weeks.get(monday) ?? []), w]);
+  }
+  return [...weeks].map(([monday, list]) => ({ id: monday, label: dayMonth(monday), long: t("semana de {d}", { d: dayMonth(monday) }), workouts: list }));
+}
+
+/** "4×100 A2 a 1'30": a kind of set as the coach writes it. */
+export function setName(set: { reps: number; distanceM: number; intensity: Intensity; restSeconds: number | null }, t: T): string {
+  const base = `${set.reps}×${formatDistance(set.distanceM)} ${INTENSITY_LABEL[set.intensity] || set.intensity}`;
+  return set.restSeconds == null ? base : `${base} ${t("a {time}", { time: formatSendOff(set.restSeconds) })}`;
+}
+
+/** "+3,0 %" / "−2,1 %" (true minus sign). */
+export const signedPct = (pct: number) => `${pct > 0 ? "+" : pct < 0 ? "−" : ""}${num(Math.abs(pct), 1)} %`;
 
 export function flagText(flag: Flag, t: T): string {
   if (flag.metric === "sleep") return t("sono {v} h", { v: num(flag.value, 1) });

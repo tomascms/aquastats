@@ -4,11 +4,16 @@ import { type ComponentProps, createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { LocaleProvider } from "@/i18n/provider";
-import type { Dashboard, Session } from "@/lib/training-dashboard";
+import type { Flag } from "@/lib/normal-band";
+import type { SetTrend } from "@/lib/set-evolution";
+import type { Dashboard, RepCell, Session, SetRead } from "@/lib/training-dashboard";
 import type { WorkoutCost } from "@/lib/training-cost";
 import type { Athlete, Workout } from "@/lib/types";
 import { AnaliseView } from "./analise";
+import { Evolucao } from "./evolucao";
 import { Filtros } from "./filtros";
+import { ForaNormal } from "./fora-normal";
+import { Series } from "./series";
 
 const html = (element: ReactElement) =>
   renderToStaticMarkup(
@@ -107,5 +112,108 @@ describe("Análise", () => {
   it("enquanto o histórico carrega, diz porquê", () => {
     const out = view({ dashboard: dashboard({ loading: true }) });
     assert.ok(out.includes("A carregar o histórico"));
+  });
+});
+
+const rep = (pct: number): RepCell => ({ logId: `l${pct}`, repInSegment: 1, timeS: 70, pct, state: pct < -1 ? "faster" : pct > 1 ? "slower" : "normal", late: false });
+const mainSet = (pcts: number[], state: SetRead["state"]): SetRead => ({
+  key: "k",
+  typeKey: "t",
+  blockId: "b",
+  segmentIndex: 0,
+  round: 1,
+  reps: pcts.length,
+  distanceM: 100,
+  intensity: "A2",
+  restSeconds: 90,
+  cells: pcts.map(rep),
+  state,
+  last: null,
+});
+/** Ana swam w1 (one rep at +3 %) and w2 (both reps faster). */
+function withSets(): Dashboard {
+  const d = dashboard();
+  d.sessions.get("a1|w1")!.sets = [mainSet([0, 3], "slower")];
+  d.sessions.get("a1|w2")!.sets = [mainSet([-2, -3], "faster")];
+  return d;
+}
+
+describe("Séries principais", () => {
+  it("uma rep a +3 % aparece como mais lenta", () => {
+    const out = html(createElement(Series, { dashboard: withSets(), athletes: [ana], team: false, weekly: false }));
+    assert.ok(out.includes("+3,0 % · mais lento do que costuma"));
+    assert.ok(out.includes("1 de 2 mais lentas do que costuma"));
+  });
+
+  it("Últimos treinos: uma frase por treino, o mais recente primeiro", () => {
+    const out = html(createElement(Series, { dashboard: withSets(), athletes: [ana], team: false, weekly: false, onWorkout: () => {} }));
+    assert.equal(out.split("abrir treino").length - 1, 2);
+    assert.ok(out.indexOf("2 de 2 mais rápidas") < out.indexOf("1 de 2 mais lentas"));
+  });
+});
+
+const trend = (key: string, window: 1 | 2, pct: number, state: SetTrend["state"]): SetTrend => ({
+  key,
+  reps: 4,
+  distanceM: 100,
+  intensity: window === 2 ? "A2" : "A3",
+  restSeconds: 90,
+  visits: [
+    { date: "2026-11-17", workoutId: "w1", bestS: 70, worstS: 72 },
+    { date: "2026-11-18", workoutId: "w2", bestS: 69, worstS: 71 },
+  ],
+  window,
+  firstBestS: 70,
+  lastBestS: 70 * (1 + pct / 100),
+  pct,
+  state,
+});
+const trends = () => new Map([["a1", [trend("x", 2, -2.1, "faster"), trend("y", 1, 0.5, "normal")]]]);
+
+describe("Evolução", () => {
+  it("diz que janela comparou e nunca fala em média", () => {
+    const out = html(createElement(Evolucao, { dashboard: dashboard({ trends: trends() }), athletes: [ana], team: false }));
+    assert.ok(out.includes("das 2 primeiras vezes"));
+    assert.ok(out.includes("da primeira vez"));
+    assert.ok(!out.toLowerCase().includes("média"));
+  });
+
+  it("vista Equipa: a diferença em % e a palavra", () => {
+    const out = html(createElement(Evolucao, { dashboard: dashboard({ trends: trends() }), athletes: [ana, bruno], team: true }));
+    assert.ok(out.includes("▲ −2,1 % mais rápido"));
+    assert.ok(out.includes("Quem está a ficar mais rápido?"));
+  });
+});
+
+const band = { lo: 6.5, hi: 9.5, mid: 8 };
+function withSignals(): Dashboard {
+  const d = dashboard({
+    flags: new Map<string, Flag[]>([
+      ["a1", [{ metric: "sleep", date: "2026-11-18", workoutId: "w2", value: 6, band }]],
+      ["a2", [{ metric: "cost", date: "2026-11-17", workoutId: "w1", value: 2000, band: { lo: 0, hi: 1500, mid: 700 } }]],
+    ]),
+  });
+  d.sessions.get("a1|w1")!.sleep = 8;
+  d.sessions.get("a1|w2")!.sleep = 6;
+  return d;
+}
+const fora = (props: Partial<ComponentProps<typeof ForaNormal>>) =>
+  html(createElement(ForaNormal, { dashboard: withSignals(), athletes: [ana, bruno], team: true, costVisible: false, ...props }));
+
+describe("Fora do normal", () => {
+  it("com sinal: a linha tem ! e o último valor", () => {
+    const out = fora({});
+    assert.ok(out.includes(">!<"));
+    assert.ok(out.includes("6,0 h"));
+  });
+
+  it("só quem tem sinais vem ligado e o custo só conta com o custo visível", () => {
+    const off = fora({});
+    assert.ok(off.includes("Ana"));
+    assert.ok(!off.includes("Bruno"));
+    assert.ok(!off.includes("Custo do treino"));
+    const on = fora({ costVisible: true });
+    assert.ok(on.includes("Bruno"));
+    assert.ok(on.includes("Custo do treino"));
   });
 });

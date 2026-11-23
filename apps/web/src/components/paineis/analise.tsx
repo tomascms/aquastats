@@ -11,9 +11,12 @@ import { useAppState } from "@/lib/store";
 import { COST_VISIBLE } from "@/lib/training-cost";
 import { buildDashboard, type Dashboard } from "@/lib/training-dashboard";
 import { Custo } from "./custo";
+import { Evolucao } from "./evolucao";
 import { Filtros, type FiltrosValue, type Period } from "./filtros";
+import { ForaNormal } from "./fora-normal";
 import { Presencas } from "./presencas";
 import { Resumo } from "./resumo";
+import { Series } from "./series";
 
 /** The panels, from data only (no global state), so they can be tested. */
 export function AnaliseView({
@@ -53,7 +56,16 @@ export function AnaliseView({
       ) : null}
       <Resumo dashboard={dashboard} athletes={athletes} team={team} weeks={weeks} costVisible={costVisible} onAthlete={pick} />
       <Custo dashboard={dashboard} athletes={athletes} team={team} weekly={weekly} costVisible={costVisible} onWorkout={onWorkout} onAthlete={pick} />
-      {team ? <Presencas dashboard={dashboard} athletes={athletes} onWorkout={onWorkout} onAthlete={pick} /> : null}
+      <Series dashboard={dashboard} athletes={athletes} team={team} weekly={weekly} onWorkout={onWorkout} onAthlete={pick} />
+      <Evolucao dashboard={dashboard} athletes={athletes} team={team} onAthlete={pick} />
+      {team ? (
+        <div className="grid items-start gap-4 lg:grid-cols-2">
+          <ForaNormal dashboard={dashboard} athletes={athletes} team costVisible={costVisible} onAthlete={pick} />
+          <Presencas dashboard={dashboard} athletes={athletes} onWorkout={onWorkout} onAthlete={pick} />
+        </div>
+      ) : (
+        <ForaNormal dashboard={dashboard} athletes={athletes} team={false} costVisible={costVisible} />
+      )}
     </div>
   );
 }
