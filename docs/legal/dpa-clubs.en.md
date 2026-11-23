@@ -1,7 +1,7 @@
 # Data processing agreement (template for clubs)
 
 > **Draft: this text must be reviewed by a lawyer before it is signed.** Template under GDPR art. 28. Version
-> 2026-11-09. The Portuguese version ([dpa-clubes.md](dpa-clubes.md)) prevails.
+> 2026-11-23. The Portuguese version ([dpa-clubes.md](dpa-clubes.md)) prevails.
 
 Between:
 
@@ -18,7 +18,7 @@ times, attendance, races and results, and showing indicators to the Club's coach
 | Data subjects | Data |
 |---|---|
 | The Club's athletes, minors included | Name, date of birth, gender, training group, workouts, times, splits, attendance, races, results, personal bests, goals |
-| Athletes who consent (or, under 13, their parent or guardian) | Sleep, perceived effort (RPE), recovery, heart rate (special category, art. 9) |
+| Athletes who consent (or, under 13, their parent or guardian) | Sleep, recovery, heart rate (special category, art. 9) |
 | The Club's coaches | Name, email, role |
 
 Health and wellbeing data rests on the athlete's consent (or, under 13, the parent's or guardian's, Lei 58/2019,
