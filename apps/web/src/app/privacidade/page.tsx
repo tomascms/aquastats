@@ -8,7 +8,7 @@ const H2 = "pt-2 text-xl font-semibold tracking-tight";
 const LIST = "list-disc space-y-1 pl-5 text-mute";
 const NOTE = "rounded-lg border border-line bg-aqua-soft px-3 py-2 text-mist";
 // Same date as TERMS_VERSION in apps/api/src/app/domain/privacy.py.
-const UPDATED = new Date("2026-11-09T12:00:00");
+const UPDATED = new Date("2026-11-22T12:00:00");
 const CNPD = "https://www.cnpd.pt";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -28,7 +28,7 @@ export default async function PrivacyPage() {
         <p className={NOTE}>Draft: this text must be reviewed by a lawyer before it is final. The Portuguese version prevails.</p>
         <p>
           This policy explains which personal data Aquastats processes, why, on what legal basis, for how long and
-          how to exercise your rights. Version 2026-11-09.
+          how to exercise your rights. Version 2026-11-22.
         </p>
 
         <h2 className={H2}>Who is responsible</h2>
@@ -44,7 +44,7 @@ export default async function PrivacyPage() {
           <li>Date of birth, to know whether a parent’s or guardian’s consent is needed, and that person’s email.</li>
           <li>Training: workouts, times, splits, strokes, attendance, races, results, personal bests and goals.</li>
           <li>
-            Health and wellbeing (special category data): sleep, perceived effort (RPE), recovery and heart rate, entered
+            Health and wellbeing (special category data): sleep, recovery and heart rate, entered
             by the athlete or imported from a watch (file or Polar).
           </li>
           <li>Accepted terms (version and date), sign-in records, IP address and security logs.</li>
@@ -70,7 +70,7 @@ export default async function PrivacyPage() {
         <p className="text-mute">
           In Portugal, consent for online services is valid from 13 (Lei 58/2019, art. 16). For an athlete under 13 we
           ask for the date of birth and the email of someone with parental responsibility, and send them a link to consent.
-          Until they consent, the account works but stores no sleep, RPE, recovery or heart rate. They can withdraw
+          Until they consent, the account works but stores no sleep, recovery or heart rate. They can withdraw
           consent at any time with the link in the confirmation email; when they do, we delete that data. The club that
           invites minors confirms it has the authorisation needed for the remaining training data.
         </p>
@@ -137,7 +137,7 @@ export default async function PrivacyPage() {
       <p className={NOTE}>Rascunho: este texto deve ser revisto por um jurista antes de ser considerado final.</p>
       <p>
         Esta política explica que dados pessoais a Aquastats trata, para quê, com que fundamento, durante quanto tempo e
-        como exerces os teus direitos. Versão 2026-11-09.
+        como exerces os teus direitos. Versão 2026-11-22.
       </p>
 
       <h2 className={H2}>Quem é o responsável</h2>
@@ -154,7 +154,7 @@ export default async function PrivacyPage() {
         <li>Data de nascimento, para saber se é precisa a autorização de um responsável parental, e o email dessa pessoa.</li>
         <li>Treino: treinos, tempos, parciais, estilos, presenças, provas, resultados, recordes pessoais e objetivos.</li>
         <li>
-          Saúde e bem-estar (categoria especial): sono, esforço percebido (RPE), recuperação e frequência cardíaca,
+          Saúde e bem-estar (categoria especial): sono, recuperação e frequência cardíaca,
           introduzidos pelo atleta ou importados de um relógio (ficheiro ou Polar).
         </li>
         <li>Aceitação dos termos (versão e data), registos de entrada, endereço IP e registos de segurança.</li>
@@ -181,7 +181,7 @@ export default async function PrivacyPage() {
       <p className="text-mute">
         Em Portugal, o consentimento para serviços online vale a partir dos 13 anos (Lei 58/2019, art. 16.º). Para um
         atleta com menos de 13 anos pedimos a data de nascimento e o email de quem exerce as responsabilidades parentais, e
-        enviamos-lhe um link para autorizar. Até à autorização, a conta funciona, mas não guarda sono, RPE, recuperação nem
+        enviamos-lhe um link para autorizar. Até à autorização, a conta funciona, mas não guarda sono, recuperação nem
         frequência cardíaca. O responsável pode retirar a autorização a qualquer momento, no link do email de confirmação;
         nesse caso apagamos esses dados. O clube que convida menores garante ter a autorização necessária para os restantes
         dados de treino.

@@ -18,7 +18,7 @@ All screenshots come from a local demo with a **synthetic team** ("Sintético N"
   <tr>
     <td align="center" width="33%"><img src="docs/img/mobile-today.webp" width="250" alt="Coach home: this week against the same days of last week, and the calendar"><br><sub>Coach home: the week at a glance</sub></td>
     <td align="center" width="33%"><img src="docs/img/mobile-matrix.webp" width="250" alt="Timing grid with swimmers in rows, reps in columns and a numeric keypad"><br><sub>Poolside timing grid, works offline</sub></td>
-    <td align="center" width="33%"><img src="docs/img/mobile-session.webp" width="250" alt="Session report: verdict, what went well and each set against the swimmer's usual"><br><sub>"How did the session go?"</sub></td>
+    <td align="center" width="33%"><img src="docs/img/mobile-session.webp" width="250" alt="Session page: what happened in each set, and each rep today against the same rep last time"><br><sub>"What happened in this session?"</sub></td>
   </tr>
   <tr>
     <td align="center"><img src="docs/img/mobile-profile.webp" width="250" alt="Swimmer summary: training trend, load and fatigue, last race"><br><sub>"How is this swimmer doing?"</sub></td>

@@ -287,7 +287,8 @@ ordem de impacto e é trabalho futuro.
 - ~~**Linguagem igual em toda a app.**~~ Feito (21/10): os ecrãs anteriores usam os três estados.
 - **"O treino batia com a prova?"** Escolher as séries pelo ritmo-alvo da prova em causa, não só pela zona.
   Distinguir um 400 de um 50.
-- **Versão para o atleta:** os mesmos chips com frases escritas para o nadador, sem críticas à carga.
+- ~~**Versão para o atleta.**~~ Feito (22/11): o nadador vê na sua conta a mesma página do treino e a mesma
+  Análise › Treino que o treinador vê dele.
 - **Novos motivos quando houver dados:** frequência cardíaca no treino (Polar), técnica (frequência e distância por
   braçada) e viragens.
 - **Relatório semanal automático para o treinador:** um email curto com as semanas fora do costume.
@@ -321,7 +322,8 @@ ordem de impacto e é trabalho futuro.
 - ~~Builds automáticos ligados ao git, sem perder a autorização manual para produção.~~ Feito: workflow `Deploy`
   no GitHub Actions, arrancado à mão pelo dono (no GitHub Free não há *required reviewers* em repositórios
   privados), com verificação no site e reversão documentada em [`runbooks.md`](runbooks.md).
-- ~~Testes E2E para os chips, os cartões e a análise da prova.~~ Feito (`apps/web/e2e/tempos.spec.ts`).
+- ~~Testes E2E para o gráfico "Hoje vs a última vez", os cartões e a análise da prova.~~ Feito
+  (`apps/web/e2e/tempos.spec.ts`).
 - Os 3 ficheiros só com CRLF: resolvido. No repositório estão em LF e o `.gitattributes` (`* text=auto eol=lf`)
   impede que voltem; o CRLF era só da cópia local (`core.autocrlf`).
 - ~~Decidir a licença e o nome do autor.~~ Feito: licença proprietária, titular Tomás Sousa.

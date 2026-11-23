@@ -14,7 +14,7 @@ Site: <https://aquastats.net> · [Documentação](docs/README.md) · Código pú
 
 | "Como correu o treino?" | Cronometragem | "Porque correu assim?" | Atleta |
 |---|---|---|---|
-| ![Relatório do treino](docs/img/mobile-session.webp) | ![Matriz de cronometragem](docs/img/mobile-matrix.webp) | ![Análise de prova](docs/img/mobile-race.webp) | ![Página do atleta](docs/img/mobile-swimmer.webp) |
+| ![O que aconteceu neste treino?](docs/img/mobile-session.webp) | ![Matriz de cronometragem](docs/img/mobile-matrix.webp) | ![Análise de prova](docs/img/mobile-race.webp) | ![Página do atleta](docs/img/mobile-swimmer.webp) |
 
 Capturas de um ambiente local com uma **equipa sintética** (nomes "Sintético N"), nunca dados reais.
 

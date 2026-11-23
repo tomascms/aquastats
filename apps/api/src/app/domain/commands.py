@@ -198,7 +198,7 @@ def _upsert_seed_records(session: Session, athlete_id: UUID, records: list[dict]
 
 
 def _parse_wellness(raw) -> list[dict]:
-    """Daily wellness: sleep hours, gym session, how recovered the swimmer feels (1–5) and session RPE (CR-10, 0–10)."""
+    """Daily wellness: sleep hours, gym session and how recovered the swimmer feels (1–5). RPE is no longer stored."""
     by_day: dict[str, dict] = {}
     for item in raw if isinstance(raw, list) else []:
         if not isinstance(item, dict):
@@ -214,10 +214,6 @@ def _parse_wellness(raw) -> list[dict]:
             recovery = int(item["recovery"]) if item.get("recovery") not in (None, "") else None
         except (TypeError, ValueError):
             recovery = None
-        try:
-            rpe = int(item["rpe"]) if item.get("rpe") not in (None, "") else None
-        except (TypeError, ValueError):
-            rpe = None
         # isinstance first: a list or a dict is unhashable, and `in` a set would raise (500).
         raw_gym, raw_when = item.get("gym"), item.get("gymWhen")
         gym = raw_gym if isinstance(raw_gym, str) and raw_gym in {"strength", "mobility", "explosive"} else None
@@ -228,9 +224,8 @@ def _parse_wellness(raw) -> list[dict]:
             # Before or after the water training, as the swimmer said it (ML v3 pilot); only with a gym session.
             "gymWhen": raw_when if gym and isinstance(raw_when, str) and raw_when in {"before", "after"} else None,
             "recovery": recovery if recovery is not None and 1 <= recovery <= 5 else None,
-            "rpe": rpe if rpe is not None and 0 <= rpe <= 10 else None,
         }
-        if entry["sleepHours"] is not None or entry["gym"] or entry["recovery"] or entry["rpe"] is not None:
+        if entry["sleepHours"] is not None or entry["gym"] or entry["recovery"]:
             by_day[entry["date"]] = entry
     return sorted(by_day.values(), key=lambda entry: entry["date"])[-400:]
 

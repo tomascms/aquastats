@@ -77,7 +77,7 @@ export function MyDataSection({ athlete = false, profileSaves = 0 }: { athlete?:
       setOwnConsentGiven(grant);
       setConfirmWithdraw(false);
       if (!grant) {
-        setMessage(t("Autorização retirada. Apagámos o sono, RPE, recuperação e frequência cardíaca guardados."));
+        setMessage(t("Autorização retirada. Apagámos o sono, recuperação e frequência cardíaca guardados."));
         void actions.refresh().catch(() => undefined); // the erased wellness and HR leave the screens too
       }
     } catch (err) {
@@ -101,7 +101,7 @@ export function MyDataSection({ athlete = false, profileSaves = 0 }: { athlete?:
       </button>
       {noBirth ? (
         <p className="rounded-lg border border-line bg-aqua-soft p-3 text-sm leading-5 text-mist" role="status">
-          {t("Indica a tua data de nascimento no perfil. Até lá, não guardamos sono, RPE, recuperação nem frequência cardíaca.")}
+          {t("Indica a tua data de nascimento no perfil. Até lá, não guardamos sono, recuperação nem frequência cardíaca.")}
         </p>
       ) : null}
       {ownConsent ? (
@@ -116,13 +116,13 @@ export function MyDataSection({ athlete = false, profileSaves = 0 }: { athlete?:
               className="mt-0.5 h-5 w-5 shrink-0"
             />
             <span>
-              {t("Autorizo o registo do meu sono, RPE, recuperação e frequência cardíaca, visíveis pelos treinadores da minha equipa. Posso retirar a qualquer momento: os dados são apagados.")}
+              {t("Autorizo o registo do meu sono, recuperação e frequência cardíaca, visíveis pelos treinadores da minha equipa. Posso retirar a qualquer momento: os dados são apagados.")}
             </span>
           </label>
           {confirmWithdraw ? (
             <div className="space-y-2" role="alert">
               <p className="text-sm leading-5 text-mist">
-                {t("Retirar apaga já o sono, RPE, recuperação e frequência cardíaca guardados. Não dá para desfazer.")}
+                {t("Retirar apaga já o sono, recuperação e frequência cardíaca guardados. Não dá para desfazer.")}
               </p>
               <div className="grid grid-cols-2 gap-2">
                 <button type="button" disabled={busy} onClick={() => setConfirmWithdraw(false)} className="btn-ghost h-11">
@@ -140,10 +140,10 @@ export function MyDataSection({ athlete = false, profileSaves = 0 }: { athlete?:
         <form className="space-y-3 rounded-lg border border-line bg-aqua-soft p-3" onSubmit={(event) => void askGuardian(event)}>
           <p className="text-sm leading-5 text-mist" role="status">
             {consent === "pending"
-              ? t("À espera da autorização do responsável parental. Até lá, não guardamos sono, RPE, recuperação nem frequência cardíaca.")
+              ? t("À espera da autorização do responsável parental. Até lá, não guardamos sono, recuperação nem frequência cardíaca.")
               : consent === "withdrawn"
-                ? t("O responsável parental retirou a autorização. Não guardamos sono, RPE, recuperação nem frequência cardíaca.")
-                : t("Tens menos de 13 anos: para guardar sono, RPE, recuperação e frequência cardíaca, um responsável parental tem de autorizar.")}
+                ? t("O responsável parental retirou a autorização. Não guardamos sono, recuperação nem frequência cardíaca.")
+                : t("Tens menos de 13 anos: para guardar sono, recuperação e frequência cardíaca, um responsável parental tem de autorizar.")}
           </p>
           <label className="block text-sm">
             {t("Email de um responsável parental")}

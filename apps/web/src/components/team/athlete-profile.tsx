@@ -65,18 +65,15 @@ export function AthleteProfile({ athlete }: { athlete: Athlete }) {
     const weekKm = km(7, 0);
     const pastWeeks = [1, 2, 3, 4].map((i) => km(7 * (i + 1), 7 * i)).filter((x) => x > 0);
     const well = athlete.wellness ?? [];
-    const avg = (key: "rpe" | "sleepHours", fromDay: number, toDay: number) => {
+    const avg = (key: "sleepHours", fromDay: number, toDay: number) => {
       const xs = well.filter((w) => w.date > addDays(today, -fromDay) && w.date <= addDays(today, -toDay) && w[key] != null).map((w) => Number(w[key]));
       return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
     };
-    const weekly = (key: "rpe" | "sleepHours") => [1, 2, 3, 4].map((i) => avg(key, 7 * (i + 1), 7 * i)).filter((x): x is number => x != null);
-    const effort = avg("rpe", 7, 0);
+    const weekly = (key: "sleepHours") => [1, 2, 3, 4].map((i) => avg(key, 7 * (i + 1), 7 * i)).filter((x): x is number => x != null);
     const sleep = avg("sleepHours", 7, 0);
     const load = {
       weekKm,
       kmUsual: pastWeeks.length >= 3 ? vsUsual(weekKm, pastWeeks) : null,
-      effort,
-      effortUsual: effort != null ? vsUsual(effort, weekly("rpe")) : null,
       sleep,
       sleepUsual: sleep != null ? vsUsual(sleep, weekly("sleepHours")) : null,
     };
@@ -87,8 +84,8 @@ export function AthleteProfile({ athlete }: { athlete: Athlete }) {
 
   const { best, last, refBest, evo, load } = data;
   const judged = evo.kinds.filter((k) => k.verdict.dir !== "unclear");
-  // The card's status is the most unusual of volume, effort and (short) sleep.
-  const states = [load.kmUsual, load.effortUsual, load.sleepUsual === "abaixo" || load.sleepUsual === "muito-abaixo" ? load.sleepUsual : load.sleepUsual ? "habitual" : null];
+  // The card's status is the most unusual of volume and (short) sleep.
+  const states = [load.kmUsual, load.sleepUsual === "abaixo" || load.sleepUsual === "muito-abaixo" ? load.sleepUsual : load.sleepUsual ? "habitual" : null];
   const loadState: Usual | null =
     states.find((x) => x === "muito-acima" || x === "muito-abaixo") ?? states.find((x) => x === "acima" || x === "abaixo") ?? (states.some(Boolean) ? "habitual" : null);
 
@@ -130,13 +127,6 @@ export function AthleteProfile({ athlete }: { athlete: Athlete }) {
               <dt className="text-mute">{t("Volume (7 dias)")}</dt>
               <dd className="text-right tabular-nums">
                 {one(load.weekKm)} km{load.kmUsual ? <span className="block text-xs text-mute">{t(USUAL_WORD[load.kmUsual])}</span> : null}
-              </dd>
-            </div>
-            <div className="flex justify-between gap-2">
-              <dt className="text-mute">{t("Esforço (0–10)")}</dt>
-              <dd className="text-right tabular-nums">
-                {load.effort != null ? one(load.effort) : "—"}
-                {load.effortUsual ? <span className="block text-xs text-mute">{t(USUAL_WORD[load.effortUsual])}</span> : null}
               </dd>
             </div>
             <div className="flex justify-between gap-2">

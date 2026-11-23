@@ -14,11 +14,11 @@ const INTENSITY_TONE: Record<string, string> = {
   A1: "bg-[#e3f1fb] text-[#1d5f96]",
   A2: "bg-[#dcebfa] text-[#1668b8]",
   A3: "bg-[#fff1d6] text-[#9a6200]",
-  PA: "bg-[#ffe3d3] text-[#b4480f]",
+  PA: "bg-[#ffe3d3] text-[#a3410d]",
   MAX: "bg-[#fdd9d5] text-[#b3261e]",
   P50: "bg-[#fdd9d5] text-[#b3261e]",
   P100: "bg-[#fdd9d5] text-[#b3261e]",
-  P200: "bg-[#ffe3d3] text-[#b4480f]",
+  P200: "bg-[#ffe3d3] text-[#a3410d]",
   P400: "bg-[#fff1d6] text-[#9a6200]",
 };
 const TOKEN = /\b(SUAVE|A1|A2|A3|PA|MAX|P50|P100|P200|P400)\b/g;

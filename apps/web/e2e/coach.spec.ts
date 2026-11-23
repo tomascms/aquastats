@@ -1,5 +1,11 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { COACH, cspViolations, signIn } from "./helpers";
+
+// The grid opens on the first empty cell, which may be a 50 (the keypad then starts at the seconds and 1'23"45 cannot be
+// typed): open a main set of 100 m or more first.
+async function pickLongSet(page: Page) {
+  await page.getByRole("button", { name: /^Tarefa · \d+×[1-9]\d{2,}/ }).first().click();
+}
 
 test("pages carry a nonce-based CSP", async ({ request }) => {
   const response = await request.get("/entrar");
@@ -32,8 +38,17 @@ test("coach: swimmer summary, race analysis and training report", async ({ page 
   expect(opened).toBe(true);
 
   await page.goto("/coach/provas/treino");
-  await expect(page.getByRole("heading", { name: "Como correu o treino?" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Análise de treino" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Quant(o custou cada treino|os metros nadou cada atleta)/ })).toBeVisible();
   expect(csp).toEqual([]);
+});
+
+test("coach: the profile's 'Ver evolução' opens the analysis at the evolution panel", async ({ page }) => {
+  await signIn(page, COACH);
+  await page.goto("/coach/team");
+  await page.getByRole("link", { name: /Sintético/ }).first().click();
+  await page.getByRole("link", { name: /Ver evolução/ }).click();
+  await expect(page.getByRole("heading", { name: /está a ficar mais rápido\?$/ })).toBeInViewport();
 });
 
 test("coach: times a rep in the timing grid", async ({ page }) => {
@@ -44,6 +59,7 @@ test("coach: times a rep in the timing grid", async ({ page }) => {
   const latest = snapshot.workouts.filter((w) => w.athleteIds.length).sort((a, b) => b.date.localeCompare(a.date))[0];
   await page.goto(`/coach/workouts/${latest.id}`);
   await page.getByRole("link", { name: "Registar tempos" }).click();
+  await pickLongSet(page);
 
   const keys = page.getByRole("group", { name: "Teclas numéricas" });
   await expect(keys).toBeVisible();
@@ -91,6 +107,7 @@ test("coach: apagar mostra Desfazer 5 s e Desfazer repõe o tempo sem duplicar a
   const latest = snapshot.workouts.filter((w) => w.athleteIds.length).sort((a, b) => b.date.localeCompare(a.date))[0];
   await page.goto(`/coach/workouts/${latest.id}`);
   await page.getByRole("link", { name: "Registar tempos" }).click();
+  await pickLongSet(page);
 
   const keys = page.getByRole("group", { name: "Teclas numéricas" });
   const erase = page.getByRole("button", { name: "Apagar dígito" });
@@ -125,5 +142,7 @@ test("coach: apagar mostra Desfazer 5 s e Desfazer repõe o tempo sem duplicar a
   await expect(page.getByText("Guardado")).toBeVisible();
   expect(deletes).toEqual([]);
   await page.reload();
+  // The grid reopens on the first empty cell, which may be in another set: open the same set again.
+  await pickLongSet(page);
   await expect(page.getByText("01'22\"33").first()).toBeVisible();
 });

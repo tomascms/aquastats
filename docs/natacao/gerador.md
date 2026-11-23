@@ -73,11 +73,10 @@ O produto agrupa atletas por **especialidade** (velocidade / intermédio / fundo
 grupos para os atletas e marca cada sessão com os grupos de quem esteve presente. Os grupos de treino por nível do
 gerador ficam como pistas dentro da sessão (definem o volume de cada atleta).
 
-`scripts/export-synthetic.ts` acrescenta, sem mexer nos números do gerador: bem-estar (variante `bem-estar`), plano de
-época com as fases que o gerador seguiu (`seasonPlansOf`) e o **RPE da sessão** em ~75 % dos dias de treino, igual à
-média do esforço das intensidades ponderada pelos metros (Suave 1, A1 2, A2 4, A3 6, PA/ritmo 8, MAX 9) + km/4 − 0,5,
-com ruído determinístico de ±1, limitado a 1–10. Estes valores servem para mostrar os ecrãs e não são uma
-referência científica.
+`scripts/export-synthetic.ts` acrescenta, sem mexer nos números do gerador: bem-estar (variante `bem-estar`: sono,
+ginásio e recuperação) e o plano de época com as fases que o gerador seguiu (`seasonPlansOf`). O RPE da sessão saiu da
+app e da demo (decisão do dono, 2026-11-22). Estes valores servem para mostrar os ecrãs e não são uma referência
+científica.
 
 ## Invariantes (falham o CI)
 

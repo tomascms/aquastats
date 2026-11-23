@@ -46,6 +46,18 @@
   --zone-z4: #f97316;
   --zone-z5: #ef4444;
   --zone-z6: #991b1b;
+
+  /* Training dashboards (spec 5): zones in one blue ramp, gym grey, cost levels 0–2 … 8–10. */
+  --zone-leve: #b7d3f0;
+  --zone-a2: #6fa3dd;
+  --zone-a3: #2265b0;
+  --zone-alta: #0b2545;
+  --gym: #8a9bb0;
+  --cost-1: #e1ecf8;
+  --cost-2: #bcd5f1;
+  --cost-3: #7fb0e3;
+  --cost-4: #2f74c0;
+  --cost-5: #0b2545;
 }
 
 @theme inline {

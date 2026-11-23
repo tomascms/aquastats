@@ -1,12 +1,11 @@
-import { tx, type MessageKey } from "@/i18n";
+import type { MessageKey } from "@/i18n";
 import type { Msg } from "./coach-analysis";
 import { addDays, weekStartMonday } from "./dates";
-import { fadeIndex } from "./indicators";
 import { attribute } from "./ml/attribution";
 import { weeklyMeters } from "./load";
 import type { TrainingRep } from "./training-context";
-import { groupKey, type FactorShare, type LearnedEffect, type RepExplanation } from "./training-prediction";
-import type { AttendanceSession, Gender, WellnessEntry, Workout } from "./types";
+import type { FactorShare, LearnedEffect, RepExplanation } from "./training-prediction";
+import type { AttendanceSession, Gender, Workout } from "./types";
 
 /*
  * "Tempos explicados" in a coach's words: the model's own split of each time (explainTrainingTargets)
@@ -25,12 +24,6 @@ export type RepState = "faster" | "normal" | "slower";
 export type Who = Gender | "";
 
 const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
-const median = (values: number[]) => {
-  if (!values.length) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
-};
 const r1 = (value: number) => Math.round(value * 10) / 10;
 const comma = (value: number, digits: number) => value.toFixed(digits).replace(".", ",");
 
@@ -38,7 +31,6 @@ export const gapPct = (rep: ExplainedRep) => (rep.actualS / rep.levelS - 1) * 10
 /** Seconds per 100 m faster (−) or slower (+) than usual. */
 const per100 = (rep: ExplainedRep) => ((rep.actualS - rep.levelS) / rep.row.distanceM) * 100;
 export const stateOf = (pct: number): RepState => (isNoise(pct) ? "normal" : pct > 0 ? "slower" : "faster");
-export const repState = (rep: ExplainedRep) => stateOf(gapPct(rep));
 export const sessionKey = (row: TrainingRep) => `${row.date}|${row.workoutId}`;
 export const pctText = (value: number) => (Math.abs(value) < 0.05 ? "< 0,1 %" : `${value > 0 ? "+" : "−"}${comma(Math.abs(value), 1)} %`);
 export const secText = (value: number) => (Math.abs(value) < 0.005 ? "< 0,01 s" : `${value > 0 ? "+" : "−"}${comma(Math.abs(value), 2)} s`);
@@ -115,168 +107,6 @@ export function reasonsFor(reps: ExplainedRep[], days: Set<string>): Reason[] {
     if (msg) out.push({ key, slower: seconds > 0, seconds, msg });
   }
   return out.sort((a, b) => Math.abs(b.seconds) - Math.abs(a.seconds));
-}
-
-/** Reasons that go the same way as the time (what coincides with slower, or with faster). */
-export const reasonsMatching = (reasons: Reason[], state: RepState, max = 3) =>
-  state === "normal" ? [] : reasons.filter((reason) => reason.slower === (state === "slower")).slice(0, max);
-
-export function joinMsgs(items: Msg[]): Msg {
-  if (items.length === 1) return items[0];
-  if (items.length === 2) return { key: "{a} e {b}", vars: { a: items[0], b: items[1] } };
-  return { key: "{a}, {b} e {c}", vars: { a: items[0], b: items[1], c: items[2] } };
-}
-
-const RECORDS: Record<Who, { some: MessageKey; none: MessageKey }> = {
-  F: { some: "Nos registos dela, isto costuma coincidir com: {list}.", none: "Nos registos dela, nada costuma coincidir com isto." },
-  M: { some: "Nos registos dele, isto costuma coincidir com: {list}.", none: "Nos registos dele, nada costuma coincidir com isto." },
-  "": { some: "Nos registos do atleta, isto costuma coincidir com: {list}.", none: "Nos registos do atleta, nada costuma coincidir com isto." },
-};
-
-/** "Nos registos dela, isto costuma coincidir com: dormiu 6 h e 4.º dia seguido de treino." */
-export function whyMsg(reasons: Reason[], who: Who, noSleep: boolean): Msg {
-  const words = RECORDS[who] ?? RECORDS[""];
-  const why: Msg = reasons.length ? { key: words.some, vars: { list: joinMsgs(reasons.map((reason) => reason.msg)) } } : { key: words.none };
-  return noSleep ? { key: "{why} Sono não registado.", vars: { why } } : why;
-}
-
-/* ---------- A. One rep ---------- */
-
-export type RepRead = { state: RepState; line: Msg; why: Msg | null };
-
-/** "1,9 s mais rápida do que costuma" and why, or "dentro do habitual, nada a explicar". */
-export function readRep(rep: ExplainedRep, days: Set<string>, who: Who): RepRead {
-  const state = repState(rep);
-  const s = r1(Math.abs(rep.actualS - rep.levelS));
-  if (state === "normal") return { state, line: { key: "dentro do habitual, nada a explicar" }, why: null };
-  return {
-    state,
-    line: { key: state === "slower" ? "{s} s mais lenta do que costuma" : "{s} s mais rápida do que costuma", vars: { s } },
-    why: whyMsg(reasonsMatching(reasonsFor([rep], days), state), who, rep.row.sleepHours == null),
-  };
-}
-
-/** Session line: "3 reps mais lentas do que costuma, quase todas no fim das séries; 4.º dia seguido de treino." */
-export function sessionLine(reps: ExplainedRep[], days: Set<string>): Msg | null {
-  if (!reps.length) return null;
-  const slower = reps.filter((rep) => repState(rep) === "slower");
-  const faster = reps.filter((rep) => repState(rep) === "faster");
-  if (!slower.length && !faster.length) return { key: "Todas as reps dentro do habitual." };
-  const state: RepState = slower.length >= faster.length ? "slower" : "faster";
-  const off = state === "slower" ? slower : faster;
-  const late = off.filter((rep) => rep.row.segmentReps > 1 && rep.row.repInSegment > rep.row.segmentReps / 2).length;
-  const count: Msg = {
-    key: state === "slower" ? "{count} reps mais lentas do que costuma" : "{count} reps mais rápidas do que costuma",
-    vars: { count: off.length },
-  };
-  const where: Msg = off.length >= 2 && late / off.length >= 0.6 ? { key: "{a}, quase todas no fim das séries", vars: { a: count } } : count;
-  const reason = reasonsMatching(reasonsFor(off, days), state, 1)[0];
-  return reason ? { key: "{a}; {b}.", vars: { a: where, b: reason.msg } } : { key: "{a}.", vars: { a: where } };
-}
-
-/* ---------- B and E. One set ---------- */
-
-export type SetInfo = { key: string; group: string; date: string; reps: ExplainedRep[] };
-
-/** One set = one segment of a block in one round, same group (as session-report's sets). */
-export function setsOf(list: ExplainedRep[]): SetInfo[] {
-  const sets = new Map<string, SetInfo>();
-  for (const rep of list) {
-    const key = `${rep.row.workoutId}|${rep.row.blockId}|${rep.row.segmentIndex}|${rep.row.round}|${groupKey(rep.row)}`;
-    const set = sets.get(key) ?? { key, group: groupKey(rep.row), date: rep.row.date, reps: [] };
-    set.reps.push(rep);
-    sets.set(key, set);
-  }
-  for (const set of sets.values()) set.reps.sort((a, b) => a.row.repInSegment - b.row.repInSegment);
-  return [...sets.values()].sort((a, b) => a.date.localeCompare(b.date));
-}
-
-const equalBefore = (set: SetInfo, all: SetInfo[]) => all.filter((other) => other.date < set.date && other.group === set.group && other.reps.length === set.reps.length);
-
-/** Fade (2nd half vs 1st, %) of this set and the median of the athlete's earlier equal sets. */
-export function setFade(set: SetInfo, all: SetInfo[]): { fadePct: number | null; usualPct: number | null; usualN: number } {
-  const equal = equalBefore(set, all);
-  return {
-    fadePct: fadeIndex(set.reps.map((rep) => rep.actualS)),
-    usualPct: median(equal.map((other) => fadeIndex(other.reps.map((rep) => rep.actualS))).filter((v): v is number => v != null)),
-    usualN: equal.length,
-  };
-}
-
-/** E. "Começou como costuma e quebrou nas últimas 2 (mais do que costuma)." Sets of 4+ reps only. */
-export function curveLine(set: SetInfo, all: SetInfo[]): Msg | null {
-  const reps = set.reps;
-  if (reps.length < 4) return null;
-  const half = Math.floor(reps.length / 2);
-  const start = stateOf(mean(reps.slice(0, half).map(gapPct)));
-  const startMsg: Msg = { key: start === "normal" ? "Começou como costuma" : start === "slower" ? "Começou mais devagar do que costuma" : "Começou mais rápido do que costuma" };
-  const base = mean(reps.slice(0, half).map((rep) => rep.actualS / rep.levelS));
-  let broke = 0;
-  for (let i = reps.length - 1; i >= half && stateOf((reps[i].actualS / reps[i].levelS / base - 1) * 100) === "slower"; i -= 1) broke += 1;
-  const { fadePct, usualPct } = setFade(set, all);
-  const vsUsual: Msg | null =
-    fadePct == null || usualPct == null ? null : isNoise(fadePct - usualPct) ? { key: "como costuma" } : fadePct > usualPct ? { key: "mais do que costuma" } : { key: "menos do que costuma" };
-  if (!broke) return { key: "{start} e manteve até ao fim.", vars: { start: startMsg } };
-  const end: Msg = { key: "quebrou nas últimas {count}", vars: { count: broke } };
-  return vsUsual ? { key: "{start} e {end} ({usual}).", vars: { start: startMsg, end, usual: vsUsual } } : { key: "{start} e {end}.", vars: { start: startMsg, end } };
-}
-
-export type Change = { label: string; a: string; b: string; same: boolean };
-
-const GYM: Record<string, MessageKey> = { strength: "Força", explosive: "Explosão", mobility: "Mobilidade" };
-
-/** What differed between two days of the same kind of set, most telling first: data only, no statistics. */
-export function sessionChanges(a: TrainingRep[], b: TrainingRep[], wellness: WellnessEntry[], trainingDays: Set<string>): Change[] {
-  const missing = tx("não registado");
-  const day = (rows: TrainingRep[]) => wellness.find((entry) => entry.date === rows[0].date);
-  const eve = (rows: TrainingRep[]) => wellness.find((entry) => entry.date === addDays(rows[0].date, -1));
-  const fields: { label: MessageKey; value: (rows: TrainingRep[]) => string | null }[] = [
-    { label: "Sono", value: (rows) => (day(rows)?.sleepHours == null ? null : `${comma(day(rows)!.sleepHours!, 1).replace(",0", "")} h`) },
-    { label: "Dia seguido de treino", value: (rows) => `${streakBefore(rows[0].date, trainingDays) + 1}.º` },
-    { label: "km na semana antes", value: (rows) => comma(rows[0].weeklyLoadM / 1000, 0) },
-    { label: "Esforço (RPE)", value: (rows) => (day(rows)?.rpe == null ? null : String(day(rows)!.rpe)) },
-    { label: "Recuperação (1–5)", value: (rows) => (day(rows)?.recovery == null ? null : String(day(rows)!.recovery)) },
-    { label: "Ginásio na véspera", value: (rows) => (eve(rows) ? (eve(rows)!.gym ? tx(GYM[eve(rows)!.gym!]) : tx("Não")) : null) },
-    { label: "Saída", value: (rows) => rows[0].restLabel || null },
-    { label: "Turno", value: (rows) => tx(rows[0].shift === "morning" ? "Manhã" : "Tarde") },
-    { label: "km antes no treino", value: (rows) => comma(rows[0].loadBeforeM / 1000, 1) },
-  ];
-  return fields.map((field) => {
-    const va = field.value(a) ?? missing;
-    const vb = field.value(b) ?? missing;
-    return { label: tx(field.label), a: va, b: vb, same: va === vb };
-  });
-}
-
-export type LastTime = { date: string; pairs: [number, number][]; state: RepState; title: Msg; changes: Change[] };
-
-/** B. This set against the last time the athlete swam the same set (same kind and number of reps, else same kind). */
-export function lastTime(set: SetInfo, all: SetInfo[], wellness: WellnessEntry[], days: Set<string>): LastTime | null {
-  const before = all.filter((other) => other.date < set.date && other.group === set.group);
-  const previous = before.filter((other) => other.reps.length === set.reps.length).at(-1) ?? before.at(-1);
-  if (!previous) return null;
-  const n = Math.min(previous.reps.length, set.reps.length);
-  const pairs: [number, number][] = Array.from({ length: n }, (_, i) => [previous.reps[i].actualS, set.reps[i].actualS]);
-  const diff = mean(pairs.map(([a, b]) => b - a));
-  const state = stateOf((mean(pairs.map(([, b]) => b)) / mean(pairs.map(([a]) => a)) - 1) * 100);
-  const vars = { s: r1(Math.abs(diff)), date: previous.date.slice(8, 10) + "/" + previous.date.slice(5, 7) };
-  return {
-    date: previous.date,
-    pairs,
-    state,
-    title:
-      state === "normal"
-        ? { key: "Igual à última vez ({date})", vars }
-        : { key: state === "slower" ? "{s} s mais lenta por rep do que a última vez ({date})" : "{s} s mais rápida por rep do que a última vez ({date})", vars },
-    changes: sessionChanges(
-      previous.reps.map((rep) => rep.row),
-      set.reps.map((rep) => rep.row),
-      wellness,
-      days,
-    )
-      .filter((change) => !change.same)
-      .slice(0, 3),
-  };
 }
 
 /* ---------- D. Week and season ---------- */

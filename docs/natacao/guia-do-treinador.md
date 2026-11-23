@@ -20,42 +20,41 @@ Porque é assim: [`benchmark-visualizacao.md`](benchmark-visualizacao.md).
   (costuma 8 h)"). Nunca um diagnóstico. "Uma sessão não é tendência."
 - **Tempos com vírgula:** treino com décimas (1:13,3) e provas com centésimas (1:04,36).
 
-## Treino › "Como correu o treino?"
+## Treino › "O que aconteceu neste treino?"
 
-![Relatório do treino](../img/mobile-session.webp)
+![Treino: frase por série e "Hoje vs a última vez"](../img/mobile-session.webp)
 
-- **Fichas de atleta com o estado do dia:**
-  - ✓ ao nível ou acima do habitual;
-  - ● misto;
-  - ▼ abaixo do habitual ou com quebra;
-  - ○ ainda não dá para dizer.
-- **A frase de abertura resume o treino.** Por exemplo: "Quase tudo ao nível habitual: 1 de 4 séries
-  abaixo."
-- **"A melhorar"** diz o quê, com o número; o que coincidiu; e uma opção para a próxima. Exemplos:
-  - "Quebrou a partir da rep 6 nos 8×100 A2: +0,9 s por rep até ao fim. Coincide com: saída com só 3 s de
-    descanso. Para a próxima, pode ajudar: mais 5 s de saída, ou 5 reps em vez de 8."
-  - "Mais lento que o habitual nos 23×100 A2: +0,6 s por rep. Coincide com: semana com
-    26 % mais metros que as 3 anteriores. Uma sessão não é tendência: ver a próxima antes de mudar o
-    plano."
+No topo ficam o plano escrito, os botões de PDF e as setas ‹ › para o treino anterior e o seguinte do grupo. Por
+baixo há um chip **Equipa** e um chip por atleta presente.
 
-![Uma série](../img/natacao-serie-mobile.jpg)
-
-- **Série a série**, cada uma num cartão:
-  - média, tempo habitual, regularidade (melhor–pior) e o fim da série face ao início;
-  - uma fila de pontos (uma rep por ponto, mais rápido em cima) sobre a faixa do normal do atleta;
-  - em **"Ver as N reps"**: Fez / Previsto / Habitual / Dif.
-- **O aquecimento e a volta à calma (SUAVE)** aparecem, mas não são julgados.
+- **Vista Equipa:**
+  - **"O que aconteceu neste treino?"**: uma frase por série principal com quem foi mais rápido ou mais lento do
+    que costuma, quantos ficaram dentro do habitual e as saídas atrasadas. No fim, quem faltou.
+  - **Cada série principal** num painel com uma frase face à última vez ("Mais rápidos do que da última vez: …"),
+    o gráfico **"Hoje vs a última vez"** (um ponto por repetição de hoje contra a mesma repetição da última vez) e
+    a tabela **"Tempos"** (azul ou laranja: mais rápido ou mais lento do que o atleta costuma, ±1 %; ● saída
+    atrasada).
+- **Vista de um atleta:** as mesmas séries só para ele, com a nota "É exatamente isto que X vê na sua conta."
+- **Só as séries principais têm tempos.** O aquecimento, o A1 e a volta à calma ficam no plano.
+- **O custo do treino** ("Quanto custou a cada atleta?") só aparece depois de calibrado.
 - *Não concluir* falta de empenho por uma rep laranja solta. Lê-se a série inteira.
 
 ## Análise › Treino
 
-- **Sessão:** o mesmo relatório para qualquer dia do calendário.
-- **Evolução — "Está a melhorar?":** por tipo de série, as últimas 2 semanas contra as 6 anteriores.
-  - Mostra a média de cada sessão, a faixa do habitual e o veredito.
-  - ★ marca a melhor média recente numa série.
-  - "Depois das paragens" diz quanto tempo levou a voltar ao nível.
+Filtros numa linha (período de 2, 4 ou 8 semanas; por dia ou por semana; grupo; Equipa ou um atleta) e, por esta
+ordem:
 
-![Evolução](../img/natacao-evolucao-mobile.jpg)
+- **Resumo:** "Resumo da equipa" ou "Resumo de X", em números que respondem a uma pergunta (km por atleta, quem
+  está a ficar mais rápido, quem está fora do seu normal).
+- **"Quantos metros nadou cada atleta em cada treino?"** (ou o custo de 0 a 10, quando estiver calibrado).
+- **"Como nadou cada atleta nas séries principais?"**: cada repetição face ao que o atleta costuma, e a lista
+  "Últimos treinos" com uma frase por treino.
+- **"Quem está a ficar mais rápido?"**: por tipo de série (mesma saída), a melhor repetição das 2 primeiras vezes
+  contra a melhor das 2 últimas no período.
+- **"Quem está fora do seu normal?"**: sono, recuperação e séries face aos 12 treinos anteriores do atleta.
+- **"Quem esteve e quem faltou?"**: só na vista Equipa.
+
+Clicar num dia abre o treino; clicar num atleta muda a vista para ele.
 
 ## Atleta › "Como está …?"
 
@@ -63,7 +62,7 @@ Porque é assim: [`benchmark-visualizacao.md`](benchmark-visualizacao.md).
 
 Três cartões, cada um com uma ligação para o detalhe:
 - **Treino:** a evolução por tipo de série.
-- **Carga e cansaço:** volume, esforço e sono dos últimos 7 dias face às 4 semanas antes, em palavras
+- **Carga e cansaço:** volume e sono dos últimos 7 dias face às 4 semanas antes, em palavras
   ("acima do habitual").
 - **Provas:** a última prova face ao recorde pessoal.
 
@@ -75,7 +74,7 @@ Por baixo: o nível (melhor prova e pontos World Aquatics) e, no máximo, 3 sina
 
 - **A frase do topo** diz o que costuma acontecer aos tempos quando os km sobem mais de 20 % face às 3
   semanas anteriores (todas com treino).
-- **A tabela tem uma linha por semana:** km, tempos face ao habitual, esforço e sono.
+- **A tabela tem uma linha por semana:** km, tempos face ao habitual e sono.
 - **Regressos depois de uma paragem** não contam como subida de carga.
 - *Não concluir* risco de lesão.
 
@@ -101,10 +100,9 @@ Por baixo: o nível (melhor prova e pontos World Aquatics) e, no máximo, 3 sina
 
 Detalhe e limites: [`tempos-explicados.md`](tempos-explicados.md).
 
-- **No treino**, cada tempo é um chip: verde **mais rápido do que costuma**, cinzento **normal para ele/ela**,
-  laranja **mais lento do que costuma**. Um toque abre a frase com até 3 motivos, por exemplo "Nos registos dele,
-  isto costuma coincidir com: 4.º dia seguido de treino e dormiu 6,5 h." Por baixo de cada série ficam a curva numa
-  frase e "Esta vez vs a última".
+- **No treino**, cada tempo da tabela "Tempos" fica azul (**mais rápido do que costuma**), sem cor (**dentro do
+  habitual**) ou laranja (**mais lento do que costuma**), e o gráfico "Hoje vs a última vez" compara cada
+  repetição com a mesma da última vez. Os motivos não aparecem no treino.
 - **No perfil do atleta**:
   - o cartão da semana ("Semana mais lenta do que o costume", com os motivos em etiquetas);
   - a época com uma bola por semana;
@@ -112,7 +110,7 @@ Detalhe e limites: [`tempos-explicados.md`](tempos-explicados.md).
 - **Na competição**, cada prova abre-se em cinco partes: resultado, como chegou, "o treino batia com a prova?",
   parciais e "o que foi diferente do recorde". São só factos lado a lado.
 - **Como ler:** um tempo cinzento não precisa de explicação. Um motivo é uma coincidência nos registos do atleta, não
-  um diagnóstico. Sem sono ou RPE registados, há menos motivos.
+  um diagnóstico. Sem sono registado, há menos motivos.
 
 ## O que vê o atleta
 

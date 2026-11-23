@@ -23,7 +23,6 @@ import { runRecord, V2_SEED_SETS } from "../src/lib/ml/runs";
 import * as v4 from "../src/lib/ml/synthetic";
 import * as v5 from "../src/lib/ml/synthetic5";
 import { V1_VERSION } from "../src/lib/ml/v1";
-import type { WellnessEntry } from "../src/lib/types";
 
 const args = process.argv.slice(2);
 const flag = (name: string, fallback: string) => {
@@ -117,35 +116,6 @@ const today = new Date().toISOString().slice(0, 10);
 const workouts = data.workouts.filter((w) => w.date <= today);
 const kept = new Set(workouts.map((w) => w.id));
 
-/*
- * Session RPE (CR-10) for the demo, derived from each day's training — not part of the frozen generator: the
- * metre-weighted effort of the intensities plus volume, with deterministic noise, logged on ~75 % of training days.
- */
-const EFFORT: Record<string, number> = { SUAVE: 1, A1: 2, A2: 4, PROG: 5, A3: 6, PA: 8, P50: 8, P100: 8, P200: 8, P400: 8, MAX: 9 };
-const unit = (key: string) => parseInt(createHash("sha1").update(`${seed}:${key}`).digest("hex").slice(0, 8), 16) / 0xffffffff;
-const dayEffort = new Map<string, { meters: number; effort: number }>();
-for (const w of workouts)
-  for (const athleteId of w.athleteIds) {
-    const entry = dayEffort.get(`${athleteId}|${w.date}`) ?? { meters: 0, effort: 0 };
-    for (const b of w.blocks)
-      for (const seg of b.segments) {
-        const m = seg.reps * seg.distanceM * Math.max(1, b.rounds);
-        entry.meters += m;
-        entry.effort += m * (EFFORT[seg.intensity] ?? 3);
-      }
-    dayEffort.set(`${athleteId}|${w.date}`, entry);
-  }
-function withRpe(athleteId: string, wellness: WellnessEntry[]): WellnessEntry[] {
-  const byDay = new Map(wellness.filter((w) => w.date <= today).map((w) => [w.date, { ...w }]));
-  for (const [key, { meters, effort }] of dayEffort) {
-    const [id, date] = key.split("|");
-    if (id !== athleteId || date > today || unit(`log:${key}`) > 0.75) continue;
-    const rpe = Math.round(Math.min(10, Math.max(1, effort / meters + meters / 4000 - 0.5 + (unit(`rpe:${key}`) - 0.5) * 2)));
-    byDay.set(date, { ...(byDay.get(date) ?? { date, sleepHours: null, gym: null }), rpe });
-  }
-  return [...byDay.values()].sort((a, b) => a.date.localeCompare(b.date));
-}
-
 const groupOf = new Map(data.athletes.map((a) => [a.id, a.group]));
 
 const payload = {
@@ -161,7 +131,7 @@ const payload = {
     gender: a.gender,
     dateOfBirth: a.dateOfBirth,
     primaryStroke: a.primaryStroke,
-    wellness: withRpe(a.id, a.wellness),
+    wellness: a.wellness.filter((w) => w.date <= today),
   })),
   workouts: workouts.map((w) => ({ ...w, id: id(w.id), athleteIds: w.athleteIds.map(id), groups: [...new Set(w.athleteIds.map((x) => groupOf.get(x)!))].sort() })),
   timeLogs: data.timeLogs.filter((t) => kept.has(t.workoutId)).map((t) => ({ ...t, id: id(t.id), workoutId: id(t.workoutId), athleteId: id(t.athleteId) })),

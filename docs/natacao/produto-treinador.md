@@ -36,12 +36,12 @@ versão do atleta) vem de [`benchmark-visualizacao.md`](benchmark-visualizacao.m
 
 | Ecrã | Pergunta no título | O que mostra |
 |---|---|---|
-| Treino | "Como correu o treino?" | Fichas de atleta com o estado do dia; frase de abertura; Correu bem / A melhorar (coincide com…, opção para a próxima); cartão por série (média, devia, regularidade, fim vs início, pontos sobre a faixa normal; reps com Fez / Previsto / Devia fazer / Dif.) |
-| Análise › Treino | Sessão · "Está a melhorar?" | O mesmo relatório para qualquer dia; Evolução por tipo de série (2 últimas semanas vs as 6 anteriores), melhores médias, recuperação depois das paragens |
+| Treino | "O que aconteceu neste treino?" | Chips Equipa e cada atleta; uma frase por série principal (mais rápidos, dentro do habitual, mais lentos, saídas atrasadas) e quem faltou; por série, "Hoje vs a última vez" (um ponto por repetição) e a tabela "Tempos" face ao costume (±1 %); custo só depois de calibrado |
+| Análise › Treino | "Resumo" · "Como nadou cada atleta nas séries principais?" · "Quem está a ficar mais rápido?" | Filtros de período, dia ou semana, grupo e vista; resumo em números; metros (ou custo) por treino; séries principais; evolução por tipo de série (melhor das 2 primeiras vezes vs melhor das 2 últimas); fora do seu normal; presenças (só Equipa) |
 | Atleta | "Como está …?" | Cartões Treino / Carga e cansaço / Provas com estado em palavras e ligação ao detalhe; nível (melhor prova e pontos World Aquatics); até 3 sinais de treino |
-| Atleta / Época › Carga | "Carga: como reage este atleta?" | Frase de conclusão sobre a reação a subidas de carga; por semana: km, tempos face ao devido, esforço, sono |
+| Atleta / Época › Carga | "Carga: como reage este atleta?" | Frase de conclusão sobre a reação a subidas de carga; por semana: km, tempos face ao devido, sono |
 | Análise › Prova | "Porque correu assim?" | Tempo, MP, Δ ao MP com nome; Correu bem / A melhorar; parciais com Δ e ritmo de prova; preparação (polimento, trabalho rápido, treinos antes, contexto) só para o treinador |
-| Atleta (app) | "O teu último treino" · "Como correu a tua prova?" | Um ponto forte e um foco, comparação só consigo, sem crítica do polimento; histórico com a série principal de cada treino |
+| Atleta (app) | "O teu último treino" · "Como correu a tua prova?" | Um ponto forte e um foco, comparação só consigo, sem crítica do polimento; histórico com a série principal de cada treino; página do treino e Análise › Treino iguais às que o treinador vê dele |
 | Hoje | "Hoje" | O que mudou desde o último treino e a comparação do período |
 | Época | "A distribuição de zonas está certa para a fase?" | % do volume por zona contra a referência da fase |
 
@@ -57,6 +57,10 @@ versão do atleta) vem de [`benchmark-visualizacao.md`](benchmark-visualizacao.m
 - "Carga A:C": substituída por "Carga", que liga carga, cansaço e tempos.
 - Análise › Treino › "Modelo" (médias que misturavam zonas, histograma, efeitos do modelo em %, fiabilidade
   das estimativas): substituído por "Evolução" por tipo de série.
+- "Como correu o treino?" (fichas, Correu bem / A melhorar, cartão por série) e os chips "Tempos da série" com a
+  curva e "Esta vez vs a última": substituídos pelos painéis do treino (2026-11-22).
+- Esforço da sessão (RPE): saiu da app por decisão do dono (2026-11-22); os valores guardados apagam-se com a
+  migração `019`.
 
 ## Recolha de dados (só o que vale o toque)
 
@@ -64,8 +68,7 @@ versão do atleta) vem de [`benchmark-visualizacao.md`](benchmark-visualizacao.m
 |---|---|---|
 | Tempos de todas as reps | Tudo depende disto | Cronómetro por pista |
 | Chamada (presenças) | Separa "faltou" de "não cronometrado" | 1 toque por ausente |
-| Esforço da sessão (0–10) | Carga sentida | Atleta, 1 toque no calendário de sono e recuperação |
 | Sono, recuperação, ginásio | Explicam um dia bom ou mau | Atleta, de manhã, opcional |
 | Reação e parciais de prova | Onde se ganha ou perde tempo ao recorde | Importação LENEX/PDF ou "Adicionar detalhes da prova" |
 
-Não se pedem: lactato, FC contínua (só com sensor), campos livres.
+Não se pedem: RPE, lactato, FC contínua (só com sensor), campos livres.

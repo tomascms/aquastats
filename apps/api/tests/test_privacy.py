@@ -162,3 +162,10 @@ def test_cron_needs_a_long_secret(monkeypatch):
     secret = "k" * 40
     monkeypatch.setattr(privacy, "get_settings", lambda: SimpleNamespace(cron_secret=secret))
     assert privacy.cron_allowed(secret) and not privacy.cron_allowed("k" * 39) and not privacy.cron_allowed(None)
+
+
+def test_privacy_texts_do_not_mention_rpe():
+    for text in (privacy.HEALTH_BLOCKED, privacy.HEALTH_NO_BIRTH, privacy.HEALTH_NOT_AUTHORISED):
+        assert "RPE" not in text
+    assert privacy.TERMS_VERSION == "2026-11-22"
+    assert privacy.HEALTH_CONSENT_VERSION == "2026-11-22"

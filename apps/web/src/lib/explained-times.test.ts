@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { addDays } from "./dates";
-import { breakdown, curveLine, isNoise, loadSlope, readRep, readWeeks, setFade, setsOf, whyMsg, type ExplainedRep } from "./explained-times";
+import { breakdown, isNoise, loadSlope, readWeeks, reasonsFor, type ExplainedRep } from "./explained-times";
 import type { TrainingRep } from "./training-context";
 import { explainTrainingTargets, predictTrainingTargets } from "./training-prediction";
 
@@ -87,30 +87,14 @@ describe("tempos explicados: decomposição", () => {
 describe("tempos explicados: em palavras de treinador", () => {
   const days = new Set(rows.map((r) => r.date));
 
-  it("rep normal não leva explicação; rep lenta de manhã diz 'treino de manhã'", () => {
-    const normal = list.find((r) => Math.abs(r.actualS / r.levelS - 1) < 0.005)!;
-    assert.deepEqual(readRep(normal, days, "F"), { state: "normal", line: { key: "dentro do habitual, nada a explicar" }, why: null });
+  it("rep lenta de manhã: o motivo diz 'treino de manhã'", () => {
     const slow = list.find((r) => r.row.date > "2026-08-20" && r.row.shift === "morning" && r.actualS / r.levelS - 1 > 0.012)!;
-    const read = readRep(slow, days, "F");
-    assert.equal(read.state, "slower");
-    assert.match(JSON.stringify(read.why), /treino de manhã/);
-    assert.match(JSON.stringify(read.why), /Nos registos dela/);
+    assert.match(JSON.stringify(reasonsFor([slow], days)), /treino de manhã/);
   });
 
-  it("sem dado de sono, a frase diz que não está registado", () => {
-    assert.equal(whyMsg([], "M", true).key, "{why} Sono não registado.");
-    assert.equal((whyMsg([], "M", true).vars!.why as { key: string }).key, "Nos registos dele, nada costuma coincidir com isto.");
-  });
-
-  it("semanas com estado e segundos por 100 m; série com curva e queda habitual", () => {
+  it("semanas com estado e no máximo 3 motivos", () => {
     const weeks = readWeeks(list, days);
     assert.ok(weeks.length >= 9 && weeks.every((w) => w.reasons.length <= 3));
-    const sets = setsOf(list);
-    const last = sets.at(-1)!;
-    assert.equal(last.reps.length, 4);
-    const fade = setFade(last, sets);
-    assert.ok(fade.usualN > 30 && fade.usualPct! > 0);
-    assert.ok(curveLine(last, sets));
   });
 
   it("declive da carga: precisa de 6 semanas", () => {

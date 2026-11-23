@@ -54,7 +54,7 @@ export default function GuardianConsentPage() {
             {t("{name} usa a Aquastats, uma app de treino de natação, e indicou-te como responsável parental.", { name: consent.name })}
           </p>
           <p>
-            {t("Como tem menos de 13 anos, só guardamos dados de saúde e bem-estar (sono, esforço percebido, recuperação e frequência cardíaca) com a tua autorização. Os treinos, tempos e provas registados pelo treinador não dependem disto.")}
+            {t("Como tem menos de 13 anos, só guardamos dados de saúde e bem-estar (sono, recuperação e frequência cardíaca) com a tua autorização. Os treinos, tempos e provas registados pelo treinador não dependem disto.")}
           </p>
           <p>
             {t("Podes retirar a autorização a qualquer momento. Ao retirar, apagamos os dados de saúde e bem-estar já guardados.")}{" "}

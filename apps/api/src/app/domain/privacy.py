@@ -1,6 +1,6 @@
 """GDPR: consent to health data, accepted terms, data export and retention.
 
-Health and wellbeing data (sleep, RPE, recovery, heart rate) is special-category data (RGPD art. 9.º):
+Health and wellbeing data (sleep, recovery, heart rate) is special-category data (RGPD art. 9.º):
 * under 13, it is only stored once someone with parental responsibility has authorised it through a signed
   link (Lei 58/2019, art. 16.º);
 * from 13, an athlete with an account gives their own explicit consent, separate from the terms;
@@ -61,9 +61,9 @@ log = logging.getLogger("aquastats.privacy")
 
 CONSENT_AGE = 13  # Lei 58/2019, art. 16.º
 # Date of the terms and privacy policy in force (apps/web/src/app/termos, /privacidade). Bump both together.
-TERMS_VERSION = "2026-11-09"
+TERMS_VERSION = "2026-11-22"
 # Date of the health-data consent text (apps/web: settings/my-data.tsx, auth/consent-fields.tsx).
-HEALTH_CONSENT_VERSION = "2026-11-09"
+HEALTH_CONSENT_VERSION = "2026-11-22"
 GRANT_LINK_TTL = timedelta(days=7)
 REQUEST_COOLDOWN = timedelta(minutes=5)
 INACTIVE_AFTER = timedelta(days=3 * 365 + 1)
@@ -71,14 +71,14 @@ NOTICE_BEFORE = timedelta(days=30)
 TECHNICAL_KEPT = timedelta(days=30)  # expired tokens and idempotency keys, IP addresses in the audit log
 
 HEALTH_BLOCKED = (
-    "Falta a autorização do responsável parental. Até lá, a Aquastats não guarda sono, RPE, recuperação "
+    "Falta a autorização do responsável parental. Até lá, a Aquastats não guarda sono, recuperação "
     "nem frequência cardíaca."
 )
 HEALTH_NO_BIRTH = (
-    "Falta a data de nascimento do atleta. Até lá, a Aquastats não guarda sono, RPE, recuperação nem frequência cardíaca."
+    "Falta a data de nascimento do atleta. Até lá, a Aquastats não guarda sono, recuperação nem frequência cardíaca."
 )
 HEALTH_NOT_AUTHORISED = (
-    "O atleta ainda não autorizou o registo de sono, RPE, recuperação e frequência cardíaca. "
+    "O atleta ainda não autorizou o registo de sono, recuperação e frequência cardíaca. "
     "Pode fazê-lo nas definições da conta."
 )
 LINK_INVALID = "Este link já não é válido. Pede um novo ao atleta."
@@ -284,7 +284,7 @@ def guardian_decide(session: Session, token: str, decision: str) -> dict:
 
 
 def purge_health_data(session: Session, user_id: UUID) -> None:
-    """What was stored on the guardian's consent: wellness (sleep, RPE, recovery) and heart rate."""
+    """What was stored on the guardian's consent: wellness (sleep, recovery) and heart rate."""
     for athlete in session.scalars(select(Athlete).where(Athlete.user_id == user_id)).all():
         if "wellness" in (athlete.extra or {}):
             athlete.extra = {k: v for k, v in athlete.extra.items() if k != "wellness"}

@@ -1,7 +1,7 @@
 # Acordo de tratamento de dados (modelo para clubes)
 
 > **Rascunho: este texto deve ser revisto por um jurista antes de ser assinado.** Modelo ao abrigo do art. 28.º do
-> RGPD. Versão 2026-11-09. English version: [dpa-clubs.en.md](dpa-clubs.en.md).
+> RGPD. Versão 2026-11-23. English version: [dpa-clubs.en.md](dpa-clubs.en.md).
 
 Entre:
 
@@ -19,7 +19,7 @@ registar tempos, presenças, provas e resultados, e mostrar indicadores aos trei
 | Titulares | Dados |
 |---|---|
 | Atletas do Clube, incluindo menores | Nome, data de nascimento, género, grupo de treino, treinos, tempos, parciais, presenças, provas, resultados, recordes, objetivos |
-| Atletas que o autorizam (ou, abaixo dos 13 anos, o responsável parental) | Sono, esforço percebido (RPE), recuperação, frequência cardíaca (categoria especial, art. 9.º) |
+| Atletas que o autorizam (ou, abaixo dos 13 anos, o responsável parental) | Sono, recuperação, frequência cardíaca (categoria especial, art. 9.º) |
 | Treinadores do Clube | Nome, email, papel |
 
 Os dados de saúde e bem-estar assentam no consentimento do atleta (ou do responsável parental, abaixo dos 13 anos, Lei
