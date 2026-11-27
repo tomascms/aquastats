@@ -31,3 +31,4 @@ Resultado: 24/24 linhas aprovadas — PASSA
 sha256 87651a007ae9cdaa77e7dfde8d0ef2223b4050210347762c3311765c725837cb  gerador7.py
 sha256 5c2fdbb058766b1096c5f1dbc197fc1e8277de33b42d7a8156879b4ce325453b  gerar7.py
 sha256 d65dc66fa01b5de8f1ae623e2008c26fa8b08db813ab2b535cb0a61c4b7fb57a  bateria7.py
+bateria7.py recongelado em 2026-11-27 (só retirada de --sem-registo; números acima inalterados): SHA atual f5e3ab8f85f91b54c5b6de1f698e4cb08df1e71f2ed9a555aec70fdae89d0d7b — ver gerador-7.sha256
