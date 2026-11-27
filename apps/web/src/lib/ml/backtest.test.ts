@@ -348,6 +348,61 @@ describe("session leak check", () => {
     assert.ok(checkSessionLeak(peek, team, HORIZONS.rep).length > 0);
   });
 
+  const sessionPeek: Predictor = {
+    name: "peek-session",
+    description: "mean of teammates' times in the whole session",
+    predict(input: TeamData) {
+      const out = new Map();
+      const total = new Map<string, { sum: number; n: number }>();
+      for (const list of input.rows.values()) {
+        for (const r of list) {
+          const t = total.get(sessionKey(r)) ?? { sum: 0, n: 0 };
+          total.set(sessionKey(r), { sum: t.sum + r.timeS, n: t.n + 1 });
+        }
+      }
+      for (const list of input.rows.values()) {
+        for (const row of list) {
+          const t = total.get(sessionKey(row))!;
+          const mates = list.filter((r) => sessionKey(r) === sessionKey(row));
+          const n = t.n - mates.length;
+          if (n > 0) out.set(row.log.id, { mean: (t.sum - mates.reduce((s, r) => s + r.timeS, 0)) / n });
+        }
+      }
+      return out;
+    },
+  };
+
+  it("apanha no horizonte dia um preditor que espreita a sessão dos colegas, uma vez por rep", () => {
+    const found = checkSessionLeak(sessionPeek, team, HORIZONS.day);
+    assert.ok(found.length > 0);
+    assert.ok(found.every((v) => v.cutoff.endsWith("#dia")));
+    assert.equal(new Set(found.map((v) => v.logId)).size, found.length);
+  });
+
+  it("apanha um preditor que espreita as séries seguintes do próprio atleta", () => {
+    const ownLater: Predictor = {
+      name: "own-later",
+      description: "time of the athlete's next rep in a later series of the same session",
+      predict(input: TeamData) {
+        const out = new Map();
+        for (const list of input.rows.values()) {
+          list.forEach((row, i) => {
+            const next = list.slice(i + 1).find((r) => sessionKey(r) === sessionKey(row) && (r.blockId !== row.blockId || r.round !== row.round || r.segmentIndex !== row.segmentIndex));
+            if (next) out.set(row.log.id, { mean: next.timeS });
+          });
+        }
+        return out;
+      },
+    };
+    assert.ok(checkSessionLeak(ownLater, team, HORIZONS.rep).length > 0);
+    // Teammates are never read, so the day horizon (which leaves the athlete's own reps alone) stays clean.
+    assert.deepEqual(checkSessionLeak(ownLater, team, HORIZONS.day), []);
+  });
+
+  it("devolve [] para horizontes que não são rep nem dia", () => {
+    assert.deepEqual(checkSessionLeak(sessionPeek, team, HORIZONS.semana), []);
+  });
+
   it("aceita lastValuePredictor", () => {
     assert.deepEqual(checkSessionLeak(lastValuePredictor, team, HORIZONS.rep), []);
     assert.deepEqual(checkSessionLeak(lastValuePredictor, team, HORIZONS.day), []);

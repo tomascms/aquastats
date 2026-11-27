@@ -880,7 +880,8 @@ export function checkSessionLeak(predictor: Predictor, team: TeamData, horizon: 
     const series = [...bySession.get(session)!.entries()].sort((a, b) => a[1] - b[1] || (a[0] < b[0] ? -1 : 1)).map(([key]) => key);
     const serieOf = (row: TrainingRep) => series.indexOf(serieKey(row));
     const date = session.split("|")[1];
-    for (let j = 0; j < series.length; j += 1) {
+    // The day perturbation does not depend on the series, so it runs once (cutoff `#dia`); rep runs per series (`#j`).
+    for (let j = 0; j < (horizon.kind === "day" ? 1 : series.length); j += 1) {
       for (const athleteId of athletesOf.get(session)!) {
         const move = (row: TrainingRep, own: boolean) => {
           if (horizon.kind === "day") return !own && (sessionKey(row) === session || row.date > date);
@@ -893,7 +894,7 @@ export function checkSessionLeak(predictor: Predictor, team: TeamData, horizon: 
           if (sessionKey(row) !== session || (horizon.kind === "rep" && serieOf(row) !== j)) continue;
           const a = original.get(row.log.id);
           const b = after.get(row.log.id);
-          if (!samePrediction(a, b)) violations.push({ logId: row.log.id, date: row.date, cutoff: `${session}#${j}`, before: a?.mean ?? NaN, after: b?.mean ?? NaN });
+          if (!samePrediction(a, b)) violations.push({ logId: row.log.id, date: row.date, cutoff: `${session}#${horizon.kind === "day" ? "dia" : j}`, before: a?.mean ?? NaN, after: b?.mean ?? NaN });
         }
       }
     }
