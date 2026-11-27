@@ -2,7 +2,7 @@ import { isPlausibleRep, type TrainingRep } from "../../training-context";
 import { groupKey } from "../../training-prediction";
 import { isPlanned, lastUsableDay, dayNumber, sessionKey, studentTQuantile, type Horizon, type Prediction, type TeamData } from "../backtest";
 import { CONTEXT_COLUMNS, contextMatrix, groupLoad7, P } from "./features";
-import { formInit, formPredict, formUpdate, robustWeight, type FormParams, type FormState } from "./form";
+import { formInit, formPredict, formSmooth, formUpdate, robustWeight, type FormParams, type FormState } from "./form";
 import { ebTau2, shrink } from "./pool";
 import { fitSessionPrior, normalizeFocus, sessionPosterior, sessionPriorMean, type SessionPrior } from "./session";
 
@@ -126,7 +126,7 @@ function prepare(team: TeamData) {
         sesKey.push(sk);
         sesDay.push(day[i]);
         sesFocus.push(row.focus ?? "");
-        sesSort.push(`${row.date}|${row.shift}|${row.workoutId}`);
+        sesSort.push(`${row.date}|${row.shift === "morning" ? 0 : 1}|${row.workoutId}`);
         sesAs.push([]);
       }
       ses[i] = sesIdx.get(sk)!;
@@ -154,14 +154,19 @@ function prepare(team: TeamData) {
   }
   for (let i = 0; i < N; i += 1) rank[i] = ranks.get(ses[i])!.get(serieKey(rows[i]))!;
   const gl7Map = groupLoad7(team);
+  // A ordem do tempo, manhã antes da tarde; as linhas de cada atleta vêm com a tarde primeiro, daí asSeq para a forma.
   const sessionOrder = Int32Array.from(sesKey.keys()).sort((a, b) => sesDay[a] - sesDay[b] || sesSort[a].localeCompare(sesSort[b]));
+  const sesRank = new Int32Array(sesKey.length);
+  sessionOrder.forEach((s, r) => (sesRank[s] = r));
+  const asSeq = Int32Array.from(asSession.keys());
+  for (let a = 0; a < nA; a += 1) asSeq.subarray(athAs[a], athAs[a + 1]).sort((p, q) => sesRank[asSession[p]] - sesRank[asSession[q]]);
   const asDay = Int32Array.from(asStart.slice(0, -1), (i) => day[i]);
   return {
     team, ids, nA, tg, nTg: tgIndex.size, start, rows, N, athlete, day, y, grp, pair, ses, rank, asOf,
     x: contextMatrix(team), xs: new Float64Array(N * P), groups, groupInt: Int32Array.from(groupInt), groupStroke: Int32Array.from(groupStroke), groupLd: Float64Array.from(groupLd), nInt: intIdx.size, nStroke: strokeIdx.size,
     pairAthlete: Int32Array.from(pairAthlete), pairGrp: Int32Array.from(pairGrp), nPair: pairAthlete.length,
     sesKey, sesDay: Int32Array.from(sesDay), sesFocus, sesGl7: Float64Array.from(sesKey, (k) => gl7Map.get(k) ?? 0), sesAs, sessionOrder,
-    asStart: Int32Array.from(asStart), asAthlete: Int32Array.from(asAthlete), asSession: Int32Array.from(asSession), asDay, nAs: asDay.length, athAs,
+    asStart: Int32Array.from(asStart), asAthlete: Int32Array.from(asAthlete), asSession: Int32Array.from(asSession), asDay, nAs: asDay.length, athAs, asSeq,
   };
 }
 
@@ -303,17 +308,21 @@ function fitCore(pr: Prep, D: number, h: V4Hyper) {
   let v = 1e-4;
   const w = new Float64Array(pr.N).fill(1);
   let prior: SessionPrior = { gamma: new Map([[UNKNOWN_FOCUS, 0]]), delta: 0, tau2: 1e-4 };
-  const fpost = new Float64Array(nAs).fill(Number.NaN);
+  const flev = new Float64Array(nAs).fill(Number.NaN);
   const fpred = new Float64Array(nAs);
   const fpv = new Float64Array(nAs).fill(Number.NaN);
   const asW = new Float64Array(nAs);
   const state: (FormState | null)[] = new Array(nA).fill(null);
 
-  // 1. Forma: uma pseudo-observação por sessão, a média pesada de y − o − x′β − s_k.
+  // 1. Forma: uma pseudo-observação por sessão, a média pesada de y − o − x′β − s_k. Os passos 2–5 usam o nível
+  // suavizado (RTS: o filtrado absorveria parte do resíduo de cada sessão); a previsão parte do estado filtrado em D.
   const formPass = () => {
     for (let a = 0; a < nA; a += 1) {
       let s: FormState | null = null;
-      for (let k = athAs[a]; k < asEnd[a]; k += 1) {
+      const filtered: FormState[] = [];
+      const at: number[] = [];
+      for (let n = athAs[a]; n < asEnd[a]; n += 1) {
+        const k = pr.asSeq[n];
         let sw = 0;
         let swz = 0;
         for (let m = t0[k]; m < t0[k + 1]; m += 1) {
@@ -334,8 +343,10 @@ function fitCore(pr: Prep, D: number, h: V4Hyper) {
           fpv[k] = p.var;
         }
         s = formUpdate(s, { day: asDay[k], value, var: Math.max(sig2[a] / sw + v, FLOOR) }, h.form);
-        fpost[k] = s.level;
+        filtered.push(s);
+        at.push(k);
       }
+      formSmooth(filtered, h.form).forEach((level, j) => (flev[at[j]] = level));
       state[a] = s;
     }
   };
@@ -351,7 +362,7 @@ function fitCore(pr: Prep, D: number, h: V4Hyper) {
     for (const i of T) {
       const q = pair[i];
       sw[q] += w[i];
-      swz[q] += w[i] * (y[i] - fpost[pr.asOf[i]] - xb[i] - shat[ses[i]]);
+      swz[q] += w[i] * (y[i] - flev[pr.asOf[i]] - xb[i] - shat[ses[i]]);
       if (lastAs[q] !== pr.asOf[i]) {
         lastAs[q] = pr.asOf[i];
         nas[q] += 1;
@@ -452,7 +463,7 @@ function fitCore(pr: Prep, D: number, h: V4Hyper) {
     for (const i of T) {
       const a = athlete[i];
       const u = w[i] / sig2[a];
-      const z = y[i] - fpost[pr.asOf[i]] - o[pair[i]] - shat[ses[i]];
+      const z = y[i] - flev[pr.asOf[i]] - o[pair[i]] - shat[ses[i]];
       const base = a * P * P;
       for (let j = 0; j < P; j += 1) t[j] = xs[i * P + j];
       for (let j = 0; j < P; j += 1) {
@@ -505,7 +516,7 @@ function fitCore(pr: Prep, D: number, h: V4Hyper) {
         let swe = 0;
         for (let m = t0[k]; m < t0[k + 1]; m += 1) {
           const i = T[m];
-          swe += w[i] * (y[i] - fpost[k] - o[pair[i]] - xb[i]);
+          swe += w[i] * (y[i] - flev[k] - o[pair[i]] - xb[i]);
         }
         const list = entries.get(asSession[k]) ?? [];
         list.push({ r: swe / asW[k], var: Math.max(sig2[a] / asW[k] + v, FLOOR) });
@@ -545,15 +556,15 @@ function fitCore(pr: Prep, D: number, h: V4Hyper) {
         const n = t0[k + 1] - t0[k];
         for (let m = t0[k]; m < t0[k + 1]; m += 1) {
           const i = T[m];
-          swr += w[i] * (y[i] - fpost[k] - o[pair[i]] - xb[i] - shat[ses[i]]);
+          swr += w[i] * (y[i] - flev[k] - o[pair[i]] - xb[i] - shat[ses[i]]);
         }
         const mean = swr / asW[k];
         for (let m = t0[k]; m < t0[k + 1]; m += 1) {
           const i = T[m];
-          num[a] += w[i] * (y[i] - fpost[k] - o[pair[i]] - xb[i] - shat[ses[i]] - mean) ** 2;
+          num[a] += w[i] * (y[i] - flev[k] - o[pair[i]] - xb[i] - shat[ses[i]] - mean) ** 2;
         }
         den[a] += n - 1;
-        if (Number.isFinite(fpv[k])) innov.push({ mean: mean + fpost[k] - fpred[k], n: 1 / (sig2[a] / asW[k] + fpv[k]) });
+        if (Number.isFinite(fpv[k])) innov.push({ mean: mean + flev[k] - fpred[k], n: 1 / (sig2[a] / asW[k] + fpv[k]) });
       }
     }
     let cn = 0;
@@ -574,7 +585,7 @@ function fitCore(pr: Prep, D: number, h: V4Hyper) {
     v = ebTau2(innov, 1);
     for (const i of T) {
       const a = athlete[i];
-      const r = y[i] - fpost[pr.asOf[i]] - o[pair[i]] - xb[i] - shat[ses[i]];
+      const r = y[i] - flev[pr.asOf[i]] - o[pair[i]] - xb[i] - shat[ses[i]];
       w[i] = robustWeight(r, Math.sqrt(sig2[a] + v), h.nu);
     }
   };
@@ -681,6 +692,33 @@ function forwardSession(pr: Prep, core: Core, states: (FormState | null)[], s: n
   }
 }
 
+/** Os resíduos de um atleta numa sessão, com σ² dentro da sessão e a variância partilhada por eles (v + forma [+ desvio]). */
+export type RepEvidence = { residuals: number[]; sig2: number; extra: number };
+
+/**
+ * O efeito da sessão visto por uma rep: 1) os colegas (só as séries anteriores); 2) as reps anteriores do próprio.
+ * Pesos t (robustWeight) à volta da média a priori de cada passo, como em forwardSession; a variância cresce com 1/w.
+ */
+export function repSessionPosterior(prior: SessionPrior, m: number, mates: RepEvidence[], own: RepEvidence, nu: number): { mean: number; var: number } {
+  const items: { r: number; var: number }[] = [];
+  for (const mate of mates) {
+    const scale = Math.sqrt(mate.sig2 + mate.extra + prior.tau2);
+    let sw = 0;
+    let swe = 0;
+    for (const e of mate.residuals) {
+      const wi = robustWeight(e - m, scale, nu);
+      sw += wi;
+      swe += wi * e;
+    }
+    if (sw) items.push({ r: swe / sw, var: Math.max(mate.sig2 / sw + mate.extra, FLOOR) });
+  }
+  const step1 = sessionPosterior(prior, m, items);
+  const tau2 = step1.var + own.extra;
+  const scale = Math.sqrt(own.sig2 + tau2);
+  const ownItems = own.residuals.map((r) => ({ r, var: Math.max(own.sig2, FLOOR) / robustWeight(r - step1.mean, scale, nu) }));
+  return sessionPosterior({ ...prior, tau2 }, step1.mean, ownItems);
+}
+
 /** O v4 ajustado com as reps dos dias até `upToDay` (inclusive). */
 export function fitV4(team: TeamData, upToDay: number, hyper: V4Hyper = V4_DEFAULT_HYPER): V4Fit {
   const pr = prepare(team);
@@ -757,31 +795,28 @@ export function predictV4(team: TeamData, horizon: Horizon, hyper: V4Hyper = V4_
     if (horizon.kind === "rep") {
       // Colegas: só as séries anteriores desta sessão; o próprio: as reps anteriores pela ordem nadada.
       const q = pr.rank[i];
-      const mates: { r: number; var: number }[] = [];
+      const mates: RepEvidence[] = [];
       for (const k of pr.sesAs[s]) {
         const j = pr.asAthlete[k];
         if (j === a) continue;
         const pj = athleteParams(pr, core, j);
         let fj: { mean: number; var: number } | null = null;
-        let sw = 0;
-        let se = 0;
+        const residuals: number[] = [];
         for (let r = pr.asStart[k]; r < pr.asStart[k + 1]; r += 1) {
           if (pr.rank[r] >= q || !Number.isFinite(pr.y[r])) continue;
           if (!fj) fj = formAt(pr, states, j, t, hyper);
-          sw += 1;
-          se += pr.y[r] - fj.mean - offsetOf(pr, core, r, pj.slope).mean - contextOfRow(pr, core, r, pj.beta, "row");
+          residuals.push(pr.y[r] - fj.mean - offsetOf(pr, core, r, pj.slope).mean - contextOfRow(pr, core, r, pj.beta, "row"));
         }
-        if (sw && fj) mates.push({ r: se / sw, var: Math.max(pj.sig2 / sw + core.v + fj.var, FLOOR) });
+        if (fj) mates.push({ residuals, sig2: pj.sig2, extra: core.v + fj.var });
       }
-      const step1 = sessionPosterior(core.prior, m, mates);
-      const own: { r: number; var: number }[] = [];
+      const residuals: number[] = [];
       for (let r = pr.asStart[pr.asOf[i]]; r < i; r += 1) {
         if (pr.rank[r] > q || !Number.isFinite(pr.y[r])) continue;
-        own.push({ r: pr.y[r] - f.mean - offsetOf(pr, core, r, par.slope).mean - contextOfRow(pr, core, r, par.beta, "row"), var: Math.max(par.sig2, FLOOR) });
+        residuals.push(pr.y[r] - f.mean - offsetOf(pr, core, r, par.slope).mean - contextOfRow(pr, core, r, par.beta, "row"));
       }
-      const step2 = sessionPosterior({ ...core.prior, tau2: step1.var + core.v + f.var + off.var }, step1.mean, own);
-      mu = f.mean + off.mean + xb + step2.mean;
-      s2 = step2.var + par.sig2;
+      const post = repSessionPosterior(core.prior, m, mates, { residuals, sig2: par.sig2, extra: core.v + f.var + off.var }, hyper.nu);
+      mu = f.mean + off.mean + xb + post.mean;
+      s2 = post.var + par.sig2;
     }
     const sd = Math.sqrt(s2);
     const mean = Math.exp(mu);

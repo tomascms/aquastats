@@ -3,8 +3,11 @@ import { describe, it } from "node:test";
 import { isPlausibleRep, type TrainingRep } from "../training-context";
 import { groupKey } from "../training-prediction";
 import { checkCausality, checkSessionLeak, dayNumber, HORIZONS, runBacktest, sessionKey, teamData, type Dataset, type Prediction, type TeamData } from "./backtest";
+import { createRng } from "./rng";
 import { generateDataset, SCENARIOS } from "./synthetic";
 import { V4 } from "./v4";
+import { fitV4, repSessionPosterior } from "./v4/model";
+import type { SessionPrior } from "./v4/session";
 
 const dataset = generateDataset({ ...SCENARIOS.multiano, athletes: 6, seasons: 1, firstSeason: 2025, arrivals: 0 }, 3) as unknown as Dataset;
 const team = teamData(dataset);
@@ -55,6 +58,36 @@ describe("v4.0", () => {
     // essas, são aceites aqui; o que o v4 pode ver dos colegas é verificado por checkSessionLeak.
     const unexplained = checkCausality(V4, team, HORIZONS.rep).filter((violation) => !teammatePivotBefore(violation.logId, violation.cutoff));
     assert.deepEqual(unexplained, []);
+    assert.deepEqual(checkCausality(V4, team, HORIZONS.semana), []);
+    assert.deepEqual(checkCausality(V4, team, HORIZONS.mes), []);
+  });
+
+  it("rep: um tempo aberrante de um colega ou do próprio pesa pouco", () => {
+    const prior: SessionPrior = { gamma: new Map([["desconhecido", 0]]), delta: 0, tau2: 4e-4 };
+    const clean = { residuals: [0.02, 0.021, 0.019], sig2: 1e-4, extra: 1e-4 };
+    const own = { residuals: [0.02], sig2: 1e-4, extra: 1e-4 };
+    const reference = repSessionPosterior(prior, 0, [clean, { ...clean, residuals: [0.02, 0.021] }], own, 4);
+    // Um tempo dez vezes maior (erro de registo): resíduo log 10 num colega e no próprio.
+    const robust = repSessionPosterior(prior, 0, [clean, { ...clean, residuals: [0.02, Math.log(10), 0.021] }], { ...own, residuals: [0.02, Math.log(10)] }, 4);
+    assert.ok(Math.abs(robust.mean - reference.mean) < 0.005, `com o aberrante ${robust.mean.toFixed(4)}, sem ${reference.mean.toFixed(4)}`);
+  });
+
+  it("os efeitos de sessão ficam nos s_k, não na forma", () => {
+    // Efeitos plantados (desvio-padrão 3 %): o nível filtrado levava parte do resíduo de cada sessão e baralhava os s_k.
+    const rng = createRng(7);
+    const effect = new Map<string, number>();
+    for (const rows of team.rows.values()) for (const row of rows) if (!effect.has(sessionKey(row))) effect.set(sessionKey(row), rng.normal(0, 0.03));
+    const planted: TeamData = { ...team, rows: new Map([...team.rows].map(([id, rows]) => [id, rows.map((row) => ({ ...row, timeS: row.timeS * Math.exp(effect.get(sessionKey(row))!) }))])) };
+    const fit = fitV4(planted, team.anchorDay + 201);
+    const pairs = [...fit.sessions].map(([key, s]) => [effect.get(key)!, s.mean]);
+    const mean = (k: number) => pairs.reduce((acc, p) => acc + p[k], 0) / pairs.length;
+    const [mx, my] = [mean(0), mean(1)];
+    const cov = (j: number, k: number) => pairs.reduce((acc, p) => acc + (p[j] - [mx, my][j]) * (p[k] - [mx, my][k]), 0);
+    const corr = cov(0, 1) / Math.sqrt(cov(0, 0) * cov(1, 1));
+    const truth = pairs.reduce((acc, [e]) => acc + e * e, 0) / pairs.length;
+    assert.ok(pairs.length > 400, `${pairs.length} sessões`);
+    assert.ok(fit.sessionPrior.tau2 > truth / 2 && fit.sessionPrior.tau2 < 2 * truth, `τ² ${fit.sessionPrior.tau2.toExponential(2)}, plantado ${truth.toExponential(2)}`);
+    assert.ok(corr >= 0.91, `correlação ${corr.toFixed(3)}`);
   });
 
   it("V4 não tem fugas entre atletas", () => {
