@@ -1,0 +1,33 @@
+Bateria de realismo do gerador 7.0 (tune7, 200 clubes, sementes 20001-20200)
+Critérios: docs/ml/gerador-7.md §4 (24 linhas; R3 não se aplica).
+
+R1   PASSA  11-12=5.0 13=6.0 14-15=7.0 elite=9.0
+R2   PASSA  11-12=20.8km (p90-p10=51%) 13=25.6km (p90-p10=48%) 14-15=30.2km (p90-p10=47%) elite=49.1km (p90-p10=47%)
+R4   PASSA  A mar/jul PL 20692/20692; out-fev PC 100.0%; Natal 7-14 d 100.0% (mediana 9 d); Páscoa 5-9 d 99.5% (mediana 7 d)
+R5   PASSA  owner-like jovens 2.00% elite 2.12%; opostos+nulos 0.18% (n=17594)
+R6   PASSA  11-12=4.55% 13=4.27% 14-15=3.95% elite=0.60%
+R7   PASSA  elite 0.80% jovens 1.29%
+R8   PASSA  mediana 1.45%
+R9   PASSA  viés -0.151 s; cc múltiplo de 10 em ≥200 m 61.2%
+R10  PASSA  provas com fato < 15 anos: 0; efeito 1.00–3.00%
+R11  PASSA  alta: (a) 9.0 (b) 82% (c) 41 baixa: (a) 6.5 (b) 48% (c) 17
+D1   PASSA  52.9%
+D2   PASSA  40.5%
+D3   PASSA  20.3%
+D4   PASSA  60.6%
+N1   PASSA  min 15% max 100%; polarizada=22% limiar=42% piramidal=32% alta=80%
+N2   PASSA  p10 2.4% mediana 10.6% p90 41.8%
+N3   PASSA  grupos em [10;90] km 100.0%; p90/p10 11-12=1.46 13=1.47 14-15=1.40 elite=1.48; taper 0.59
+E1   PASSA  grupos/clube 1–6; atletas/grupo 4–30
+E2   PASSA  99.2% das grupo-semanas normais
+E3   PASSA  mediana 85%
+E4   PASSA  agregada 0.68%; clubes em [0,1;1,5] 100%
+E5   PASSA  mediana 81.6%
+E6   PASSA  focus em falta 32.5%; sleepHours nulo 70883; gymWhen nulo 412138; gymWhen em dia de dois workouts 0
+E7   PASSA  piramidal=35% limiar=32% polarizada=18% alta=16%; pequeno=40% medio=38% grande=22%; baixa=65% alta=35% (n=200)
+
+Resultado: 24/24 linhas aprovadas — PASSA
+
+sha256 87651a007ae9cdaa77e7dfde8d0ef2223b4050210347762c3311765c725837cb  gerador7.py
+sha256 5c2fdbb058766b1096c5f1dbc197fc1e8277de33b42d7a8156879b4ce325453b  gerar7.py
+sha256 d65dc66fa01b5de8f1ae623e2008c26fa8b08db813ab2b535cb0a61c4b7fb57a  bateria7.py

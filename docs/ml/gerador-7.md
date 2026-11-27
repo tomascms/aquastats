@@ -119,3 +119,5 @@ UV_NATIVE_TLS=1 uv run python "$AQUASTATS_G7_SELADO/bateria7.py" --obs ../.local
 
 - Os pesos da mistura de tune7, as gamas S1–S23 marcadas Pr e os alvos N1–N3, E1–E7 são pressupostos largos, sem fonte nem tempos reais.
 - Sem sexo; sem pausa de verão no horizonte; o plano dos treinos é observável, por isso R1, R2 e N3 medem o plano e não o nadado.
+
+congelado em 2026-11-27
