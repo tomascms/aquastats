@@ -16,7 +16,8 @@ CONTEXT_COLUMNS = [
     "reserveDeficit", "repInSet", "loadBeforeKm", "weeklyKm", "consecutiveDays", "groupPrevIntensity",
     "secondSession", "gymBefore", "gymAfter", "sleepBelow", "afternoon", "returnFromBreak",
 ]
-HORIZONTES = ["próxima rep", "dia", "semana", "mês"]
+TURNOS = {"morning": 0, "afternoon": 1}
+HORIZONTES =["próxima rep", "dia", "semana", "mês"]
 CORRIGE = ("próxima rep", "dia")
 
 # Parâmetros fixos (citados no pré-registo); a semente vem do argumento `seed`.
@@ -47,12 +48,16 @@ def features(reps: pd.DataFrame, ctx: pd.DataFrame, v3: pd.DataFrame, horizon: s
     `v3` tem as colunas `rep, mean, factors` do v3 para este horizonte.
     """
     p = v3[["rep", "mean", "factors"]].rename(columns={"rep": "id", "mean": "m3"})
-    d = reps[["id", "data", "atleta", "timeS"]].merge(ctx, on="id").merge(p, on="id").reset_index(drop=True)
+    pl = reps["plausible"].fillna(False).astype(bool) if "plausible" in reps else pd.Series(True, index=reps.index)
+    d = reps[["id", "data", "atleta", "timeS"]].assign(_pl=pl).merge(ctx, on="id").merge(p, on="id").reset_index(drop=True)
     d["data"] = pd.to_datetime(d["data"])
     d["tipoSessao"] = d["tipoSessao"].fillna("?")
-    d["y"] = np.log(d["timeS"]) - np.log(d["m3"])
+    # só reps plausíveis geram resíduo (alvo, conformal e features de resíduo); as outras só são previstas
+    d["y"] = (np.log(d["timeS"]) - np.log(d["m3"])).where(d["_pl"])
     dia = (d["data"] - pd.Timestamp("2000-01-01")).dt.days
-    turno = d["sessao"].str.rsplit("|", n=1).str[-1].ne("morning").astype(int)
+    turno = d["turno"].map(TURNOS)
+    if turno.isna().any():
+        raise ValueError(f"turno inválido na ctx: {sorted(map(str, d.loc[turno.isna(), 'turno'].unique()))}")
     rep = horizon == "próxima rep"
     d["key"] = dia * 2 + turno if rep else dia  # `dia`: nada do próprio dia
 
