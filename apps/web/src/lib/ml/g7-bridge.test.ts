@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { before, describe, it } from "node:test";
@@ -20,6 +20,7 @@ const sha256 = (text: string) => createHash("sha256").update(text).digest("hex")
 
 const run = (extra: string[], conjunto = "tune7", seeds = "20001-20001") =>
   execFileSync(process.execPath, ["--import", "tsx", "scripts/ml-g7-ponte.ts", "--conjunto", conjunto, "--sementes", seeds, "--dir", obs, "--selado", selado, "--sha-file", sha, "--runs", runs, ...extra], { encoding: "utf8", stdio: "pipe" });
+const runLines = () => (existsSync(runs) ? readFileSync(runs, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
 const csv = (name: string) => readFileSync(join(obs, "tune7", name), "utf8").trim().split("\n");
 
 before(() => {
@@ -52,13 +53,44 @@ describe("ponte gerador 7 (Task 8)", () => {
     assert.deepEqual(ids("20001_ctx.csv"), ids("20001_reps.csv"));
   });
 
-  it("recusa confirm7 sem token", () => {
+  it("recusa confirm7 sem token e com token errado, sem deixar linha (uma linha queimaria a confirmação única)", () => {
+    const before = runLines().length;
     assert.throws(() => run([], "confirm7", "23001-23001"), /confirmacao-unica/);
+    assert.throws(() => run(["--confirmacao-unica", "x"], "confirm7", "23001-23001"), /uma vez/);
+    assert.equal(runLines().length, before);
   });
 
-  it("recusa SHA diferente", () => {
+  it("recusa SHA diferente e deixa uma linha aborted", () => {
     writeFileSync(join(selado, "gerador7.py"), "# alterado\n");
     assert.throws(() => run(["--preditores", "ultimo"]), /SHA/);
     writeFileSync(join(selado, "gerador7.py"), "# falso\n");
+    const last = runLines().at(-1);
+    assert.equal(last.status, "aborted");
+    assert.match(last.reason, /SHA/);
+  });
+
+  it("uma semente em falta deixa uma linha aborted", () => {
+    assert.throws(() => run(["--preditores", "ultimo"], "tune7", "20002-20002"));
+    assert.equal(runLines().at(-1).status, "aborted");
+  });
+
+  it("--hyper recusa chaves desconhecidas (também em form) e deixa uma linha aborted", () => {
+    for (const bad of ['{"nuu":3}', '{"form":{"phii":0.9}}']) {
+      assert.throws(() => run(["--preditores", "ultimo", "--hyper", bad]), /chave desconhecida/);
+      assert.equal(runLines().at(-1).status, "aborted");
+    }
+  });
+
+  it("--hyper válido junta-se aos valores por omissão e fica no manifest", () => {
+    run(["--preditores", "ultimo", "--hyper", '{"nu":5,"form":{"phi":0.9}}']);
+    const { hyper } = JSON.parse(readFileSync(join(obs, "tune7", "manifest_20001-20001.json"), "utf8"));
+    assert.deepEqual([hyper.nu, hyper.form.phi, hyper.form.qLevel, hyper.lambdaClub], [5, 0.9, 1e-6, 100]);
+  });
+
+  it("o caminho de --selado não aparece no runs.jsonl nem no manifest", () => {
+    run(["--preditores", "ultimo"]);
+    const text = readFileSync(runs, "utf8") + readFileSync(join(obs, "tune7", "manifest_20001-20001.json"), "utf8");
+    assert.ok(!text.includes(selado) && !text.includes(selado.replaceAll("\\", "\\\\")));
+    assert.ok(text.includes("<definido>"));
   });
 });

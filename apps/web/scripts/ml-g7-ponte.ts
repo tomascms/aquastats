@@ -23,7 +23,7 @@ import { assertSingleConfirmation, runRecord, V4_SEED_SETS } from "../src/lib/ml
 import { V1_CALIBRATION } from "../src/lib/ml/v1";
 import { v4Base } from "../src/lib/ml/v4";
 import { CONTEXT_COLUMNS, contextOf, groupLoad7 } from "../src/lib/ml/v4/features";
-import { V4_DEFAULT_HYPER } from "../src/lib/ml/v4/model";
+import { V4_DEFAULT_HYPER, type V4Hyper } from "../src/lib/ml/v4/model";
 
 const CHUNK = 200_000;
 const args = process.argv.slice(2);
@@ -59,17 +59,8 @@ if (!dirArg) throw new Error("--dir <pasta com <conjunto>/<semente>.json>.");
 const outDir = join(resolve(dirArg), conjunto);
 
 const hyperArg = flag("hyper");
-const hyper = { ...V4_DEFAULT_HYPER, ...(hyperArg === null ? {} : JSON.parse(hyperArg)) };
-const ALL: Record<string, { label: string; predictor: Predictor }> = {
-  v1: { label: "v1.0.1", predictor: V1 },
-  v3: { label: "v3.0", predictor: V3 },
-  ultimo: { label: "último valor", predictor: lastValuePredictor },
-  v4: { label: "v4.0", predictor: calibrated(v4Base(hyper), "v4.0 + conformal", V1_CALIBRATION) },
-};
 const keys = (flag("preditores") ?? "v1,v3,ultimo,v4").split(",");
-for (const key of keys) if (!ALL[key]) throw new Error(`--preditores: ${key} desconhecido (v1, v3, ultimo, v4).`);
-const predictors = keys.map((key) => ALL[key]);
-const horizons = [HORIZONS.rep, HORIZONS.day, HORIZONS.semana, HORIZONS.mes];
+const LABELS: Record<string, string> = { v1: "v1.0.1", v3: "v3.0", ultimo: "último valor", v4: "v4.0" };
 
 let root = process.cwd();
 while (!existsSync(join(root, "apps")) || !existsSync(join(root, "docs"))) {
@@ -79,27 +70,51 @@ while (!existsSync(join(root, "apps")) || !existsSync(join(root, "docs"))) {
 const runsPath = flag("runs") === null ? join(root, "docs", "ml", "runs.jsonl") : resolve(flag("runs")!);
 const shaFile = flag("sha-file") === null ? join(root, "docs", "ml", "gerador-7.sha256") : resolve(flag("sha-file")!);
 const selado = flag("selado") ?? process.env.AQUASTATS_G7_SELADO ?? null;
-if (!selado) throw new Error("Pasta selada em falta: --selado <pasta> ou $AQUASTATS_G7_SELADO.");
 
-// Só bytes para o hash: cada linha de gerador-7.sha256 é "<sha256>  <ficheiro.py>".
-const expected = readFileSync(shaFile, "utf8").split("\n").filter((l) => l.trim()).map((l) => l.trim().split(/\s+/) as [string, string]);
-const actual = expected.map(([, name]) => `${createHash("sha256").update(readFileSync(join(resolve(selado), name))).digest("hex")}  ${name}`);
-if (!expected.length || expected.some(([hash, name], i) => actual[i] !== `${hash}  ${name}`)) throw new Error("SHA do gerador 7 não bate com o ficheiro de hashes: o pré-registo fica inválido.");
-const generatorSha256 = createHash("sha256").update(actual.join("\n")).digest("hex");
-
+// confirm7: a recusa do token não deixa linha, porque qualquer linha com estas sementes impediria a confirmação legítima (assertSingleConfirmation).
 if (unica !== null) assertSingleConfirmation(existsSync(runsPath) ? readFileSync(runsPath, "utf8").split("\n") : [], conjunto, seeds, unica);
+
+// generatorSha256 = SHA-256 do gerador7.py (1.ª linha de gerador-7.sha256), como nas linhas g7 anteriores; os bytes verificam-se já a seguir.
+let generatorSha256 = "ilegível";
+try {
+  generatorSha256 = readFileSync(shaFile, "utf8").trim().split(/\s+/)[0];
+} catch {}
 const sh = (cmd: string) => execSync(cmd, { cwd: root, encoding: "utf8" }).trim();
 const git = { commit: sh("git rev-parse HEAD"), dirty: sh("git status --porcelain") !== "" };
+// O caminho selado nunca fica registado: só um marcador no lugar do valor de --selado.
+const loggedArgs = args.map((a, i) => (args[i - 1] === "--selado" ? "<definido>" : a));
 const record = {
-  ...runRecord({ ...git, generator: "7.0", generatorSha256, seedSet: `g7${conjunto}`, seeds, node: process.version, args, save: `ml-g7-ponte:${conjunto}` }),
+  ...runRecord({ ...git, generator: "7.0", generatorSha256, seedSet: `g7${conjunto}`, seeds, node: process.version, args: loggedArgs, save: `ml-g7-ponte:${conjunto}` }),
   experiment: "ponte",
-  predictors: predictors.map((p) => p.label),
+  predictors: keys.map((key) => LABELS[key] ?? key),
 };
 appendFileSync(runsPath, `${JSON.stringify(record)}\n`);
 
 const sec = (a: number, b: number) => Math.round((b - a) / 100) / 10;
 const rssMB = () => Math.round(process.resourceUsage().maxRSS / 1024);
 try {
+  if (!selado) throw new Error("Pasta selada em falta: --selado <pasta> ou $AQUASTATS_G7_SELADO.");
+  // Só bytes para o hash: cada linha de gerador-7.sha256 é "<sha256>  <ficheiro.py>".
+  const expected = readFileSync(shaFile, "utf8").split("\n").filter((l) => l.trim()).map((l) => l.trim().split(/\s+/) as [string, string]);
+  const actual = expected.map(([, name]) => `${createHash("sha256").update(readFileSync(join(resolve(selado), name))).digest("hex")}  ${name}`);
+  if (!expected.length || expected.some(([hash, name], i) => actual[i] !== `${hash}  ${name}`)) throw new Error("SHA do gerador 7 não bate com o ficheiro de hashes: o pré-registo fica inválido.");
+
+  const unknown = (given: Record<string, unknown>, known: object, where: string) => {
+    for (const key of Object.keys(given)) if (!(key in known)) throw new Error(`--hyper: chave desconhecida ${where}${key}.`);
+  };
+  const given = hyperArg === null ? {} : JSON.parse(hyperArg);
+  unknown(given, V4_DEFAULT_HYPER, "");
+  unknown(given.form ?? {}, V4_DEFAULT_HYPER.form, "form.");
+  const hyper: V4Hyper = { ...V4_DEFAULT_HYPER, ...given, form: { ...V4_DEFAULT_HYPER.form, ...given.form } };
+  const ALL: Record<string, { label: string; predictor: Predictor }> = {
+    v1: { label: LABELS.v1, predictor: V1 },
+    v3: { label: LABELS.v3, predictor: V3 },
+    ultimo: { label: LABELS.ultimo, predictor: lastValuePredictor },
+    v4: { label: LABELS.v4, predictor: calibrated(v4Base(hyper), "v4.0 + conformal", V1_CALIBRATION) },
+  };
+  for (const key of keys) if (!ALL[key]) throw new Error(`--preditores: ${key} desconhecido (v1, v3, ultimo, v4).`);
+  const predictors = keys.map((key) => ALL[key]);
+  const horizons = [HORIZONS.rep, HORIZONS.day, HORIZONS.semana, HORIZONS.mes];
   const perSeed = [];
   for (const seed of seeds) {
     const t0 = performance.now();
