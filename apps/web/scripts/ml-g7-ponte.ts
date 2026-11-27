@@ -171,7 +171,9 @@ try {
   writeFileSync(join(outDir, `manifest_${from}-${to}.json`), JSON.stringify(manifest, null, 2));
 } catch (error) {
   // Na confirmação só o nome do erro: o texto pode trazer dados das sementes.
-  const reason = unica === null ? String(error).slice(0, 200) : error instanceof Error ? error.name : typeof error;
+  // O caminho selado (de --selado ou do ambiente) sai da mensagem antes de ir para o registo, em bruto e com as barras escapadas.
+  const scrub = (text: string) => (selado ? [selado, resolve(selado)] : []).flatMap((p) => [p.replaceAll("\\", "\\\\"), p]).reduce((t, p) => t.split(p).join("<selado>"), text);
+  const reason = unica === null ? scrub(String(error)).slice(0, 200) :error instanceof Error ? error.name : typeof error;
   appendFileSync(runsPath, `${JSON.stringify({ ...record, status: "aborted", reason })}\n`);
   throw error;
 }

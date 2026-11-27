@@ -87,6 +87,24 @@ describe("ponte gerador 7 (Task 8)", () => {
     assert.deepEqual([hyper.nu, hyper.form.phi, hyper.form.qLevel, hyper.lambdaClub], [5, 0.9, 1e-6, 100]);
   });
 
+  it("um .py em falta na pasta selada deixa aborted sem o caminho da pasta (nem em --selado nem no ambiente)", () => {
+    const parcial = join(tmp, "selado-parcial");
+    mkdirSync(parcial);
+    writeFileSync(join(parcial, "gerador7.py"), "# falso\n");
+    const sha2 = join(tmp, "dois.sha256");
+    writeFileSync(sha2, `${sha256("# falso\n")}  gerador7.py\n${sha256("x")}  gerar7.py\n`);
+    const base = ["--conjunto", "tune7", "--sementes", "20001-20001", "--dir", obs, "--sha-file", sha2, "--runs", runs, "--preditores", "ultimo"];
+    const viaFlag = () => execFileSync(process.execPath, ["--import", "tsx", "scripts/ml-g7-ponte.ts", ...base, "--selado", parcial], { encoding: "utf8", stdio: "pipe" });
+    const viaEnv = () => execFileSync(process.execPath, ["--import", "tsx", "scripts/ml-g7-ponte.ts", ...base], { encoding: "utf8", stdio: "pipe", env: { ...process.env, AQUASTATS_G7_SELADO: parcial } });
+    for (const go of [viaFlag, viaEnv]) {
+      assert.throws(go);
+      assert.equal(runLines().at(-1).status, "aborted");
+    }
+    const text = readFileSync(runs, "utf8");
+    assert.ok(!text.includes(parcial) && !text.includes(parcial.replaceAll("\\", "\\\\")) && !text.includes("selado-parcial"));
+    assert.ok(text.includes("<selado>"));
+  });
+
   it("o caminho de --selado não aparece no runs.jsonl nem no manifest", () => {
     run(["--preditores", "ultimo"]);
     const text = readFileSync(runs, "utf8") + readFileSync(join(obs, "tune7", "manifest_20001-20001.json"), "utf8");
