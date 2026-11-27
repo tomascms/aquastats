@@ -28,39 +28,43 @@ def _run(tmp_path, mutate=None, cell=CELL):
     return check_observable(p, cell)
 
 
+def _has(v, sub):
+    return any(sub in m for m in v)
+
+
 def test_ok_minimal(tmp_path):
     assert _run(tmp_path) == []
 
 
 def test_rejects_truth(tmp_path):
-    assert _run(tmp_path, lambda d: d.update(truth={}))
-    assert _run(tmp_path, lambda d: d.update(athleteTypes={}))
+    assert _has(_run(tmp_path, lambda d: d.update(truth={})), "chave proibida: truth")
+    assert _has(_run(tmp_path, lambda d: d.update(athleteTypes={})), "chave proibida: athleteTypes")
 
 
 def test_rejects_orphan_log(tmp_path):
-    assert _run(tmp_path, lambda d: d["timeLogs"][0].update(workoutId="nope"))
-    assert _run(tmp_path, lambda d: d["workouts"][0].update(athleteIds=["a1"]))
+    assert _has(_run(tmp_path, lambda d: d["timeLogs"][0].update(workoutId="nope")), "inexistente")
+    assert _has(_run(tmp_path, lambda d: d["workouts"][0].update(athleteIds=["a1"])), "fora do workout")
 
 
 def test_rejects_bad_shift(tmp_path):
-    assert _run(tmp_path, lambda d: d["workouts"][0].update(shift="night"))
+    assert _has(_run(tmp_path, lambda d: d["workouts"][0].update(shift="night")), "shift inválido")
 
 
 def test_rejects_solo_only(tmp_path):
     def m(d):
         d["workouts"][0]["athleteIds"] = ["a1"]
         d["timeLogs"] = d["timeLogs"][:1]
-    assert _run(tmp_path, m)
+    assert _has(_run(tmp_path, m), ">= 2 atletas")
 
 
 def test_rejects_size_mismatch(tmp_path):
-    assert _run(tmp_path, cell={**CELL, "tamanho": "grande"})
+    assert _has(_run(tmp_path, cell={**CELL, "tamanho": "grande"}), "tamanho pequeno != grande")
 
 
 def test_rejects_dup_ids(tmp_path):
-    assert _run(tmp_path, lambda d: d["timeLogs"][1].update(id="t1"))
-    assert _run(tmp_path, lambda d: d["athletes"][1].update(id="a1"))
-    assert _run(tmp_path, lambda d: d["workouts"].append(copy.deepcopy(d["workouts"][0])))
+    assert _has(_run(tmp_path, lambda d: d["timeLogs"][1].update(id="t1")), "ids duplicados em timeLogs")
+    assert _has(_run(tmp_path, lambda d: d["athletes"][1].update(id="a1")), "ids duplicados em atletas")
+    assert _has(_run(tmp_path, lambda d: d["workouts"].append(copy.deepcopy(d["workouts"][0]))), "ids duplicados em workouts")
 
 
 def test_rejects_long_season(tmp_path):
@@ -68,12 +72,13 @@ def test_rejects_long_season(tmp_path):
         w = copy.deepcopy(d["workouts"][0])
         w.update(id="w2", date="2026-12-01")
         d["workouts"].append(w)
-    assert _run(tmp_path, m)
+    assert _has(_run(tmp_path, m), "época de")
 
 
 def test_rejects_bad_gymwhen(tmp_path):
-    assert _run(tmp_path, lambda d: d["athletes"][0]["wellness"].append(
+    v = _run(tmp_path, lambda d: d["athletes"][0]["wellness"].append(
         {"date": "2026-01-01", "sleepHours": 8, "gym": True, "gymWhen": "during"}))
+    assert _has(v, "gymWhen inválido")
 
 
 def test_size_label():
