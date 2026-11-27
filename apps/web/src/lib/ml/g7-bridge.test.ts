@@ -1,0 +1,64 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { before, describe, it } from "node:test";
+import { G6_FIXTURE } from "./g6-bridge.fixture";
+import { CONTEXT_COLUMNS } from "./v4/features";
+import { PRED_COLUMNS, REP_COLUMNS } from "./ml-export";
+
+// Corre a ponte como processo: o clube é o da ponte g6 (formato observável: sem truth), numa pasta temporária;
+// a pasta "selada" é falsa e o runs.jsonl é de rascunho (nunca o real).
+const tmp = mkdtempSync(join(tmpdir(), "g7-ponte-"));
+const obs = join(tmp, "obs");
+const selado = join(tmp, "selado");
+const sha = join(tmp, "gerador-7.sha256");
+const runs = join(tmp, "runs.jsonl");
+const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
+
+const run = (extra: string[], conjunto = "tune7", seeds = "20001-20001") =>
+  execFileSync(process.execPath, ["--import", "tsx", "scripts/ml-g7-ponte.ts", "--conjunto", conjunto, "--sementes", seeds, "--dir", obs, "--selado", selado, "--sha-file", sha, "--runs", runs, ...extra], { encoding: "utf8", stdio: "pipe" });
+const csv = (name: string) => readFileSync(join(obs, "tune7", name), "utf8").trim().split("\n");
+
+before(() => {
+  mkdirSync(join(obs, "tune7"), { recursive: true });
+  mkdirSync(selado);
+  writeFileSync(join(selado, "gerador7.py"), "# falso\n");
+  writeFileSync(sha, `${sha256("# falso\n")}  gerador7.py\n`);
+  writeFileSync(join(obs, "tune7", "20001.json"), JSON.stringify(G6_FIXTURE));
+});
+
+describe("ponte gerador 7 (Task 8)", () => {
+  it("escreve as três tabelas com as colunas certas", () => {
+    run(["--preditores", "ultimo,v4"]);
+    assert.equal(csv("20001_reps.csv")[0], REP_COLUMNS.join(","));
+    assert.equal(csv("20001_pred.csv")[0], PRED_COLUMNS.join(","));
+    assert.equal(csv("20001_ctx.csv")[0], ["id", "sessao", "serie", "posicao", "turno", "tipoSessao", "grupoTreino", "groupLoad7", ...CONTEXT_COLUMNS].join(","));
+    const preds = new Set(csv("20001_pred.csv").slice(1).map((l) => l.split(",")[1]));
+    assert.deepEqual([...preds].sort(), ["v4.0", "último valor"]);
+    const manifest = JSON.parse(readFileSync(join(obs, "tune7", "manifest_20001-20001.json"), "utf8"));
+    assert.deepEqual(Object.keys(manifest.perSeed[0].preditores).sort(), ["v4.0", "último valor"]);
+    assert.equal(manifest.perSeed[0].preditores["v4.0"].fugasTempo, 0);
+    assert.equal(manifest.perSeed[0].preditores["v4.0"].fugasAtletas.rep, 0);
+    const lines = readFileSync(runs, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    assert.deepEqual([lines[0].generator, lines[0].seedSet, lines[0].experiment], ["7.0", "g7tune7", "ponte"]);
+  });
+
+  it("ctx tem uma linha por rep de reps.csv", () => {
+    const ids = (name: string) => csv(name).slice(1).map((l) => l.split(",")[0]);
+    assert.ok(ids("20001_reps.csv").length > 0);
+    assert.deepEqual(ids("20001_ctx.csv"), ids("20001_reps.csv"));
+  });
+
+  it("recusa confirm7 sem token", () => {
+    assert.throws(() => run([], "confirm7", "23001-23001"), /confirmacao-unica/);
+  });
+
+  it("recusa SHA diferente", () => {
+    writeFileSync(join(selado, "gerador7.py"), "# alterado\n");
+    assert.throws(() => run(["--preditores", "ultimo"]), /SHA/);
+    writeFileSync(join(selado, "gerador7.py"), "# falso\n");
+  });
+});
