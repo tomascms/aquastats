@@ -60,6 +60,7 @@ export type TrainingRep = {
   timeS: number;
   workoutId: string;
   workoutTitle: string;
+  focus: string;
   date: string;
   month: number;
   weekday: number;
@@ -446,6 +447,7 @@ export function annotateTrainingReps(
         timeS: toCentiseconds(log.mm, log.ss, log.cc) / 100,
         workoutId: workout.id,
         workoutTitle: workout.title,
+        focus: workout.focus ?? "",
         date: workout.date,
         month: date.getMonth() + 1,
         weekday,

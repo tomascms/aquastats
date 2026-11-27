@@ -845,3 +845,58 @@ export function checkCausality(predictor: Predictor, team: TeamData, horizon: Ho
   }
   return violations;
 }
+
+export const sessionKey = (row: TrainingRep) => `${row.workoutId}|${row.date}|${row.shift}`;
+
+/**
+ * Teammates' times must not move an athlete's prediction unless they were already swum.
+ * - rep: teammates' reps in series >= j and the athlete's own in series > j change; the athlete's reps in series j must not move;
+ * - day: every rep of the session and of later dates changes, except the athlete's; the athlete's reps in the session must not move.
+ * A series is `blockId|round|segmentIndex`, ordered by where its first rep falls in the session.
+ */
+export function checkSessionLeak(predictor: Predictor, team: TeamData, horizon: Horizon, sessions = 3, seed = 7): CausalityViolation[] {
+  if (horizon.kind !== "rep" && horizon.kind !== "day") return [];
+  const serieKey = (row: TrainingRep) => `${row.blockId}|${row.round}|${row.segmentIndex}`;
+  const bySession = new Map<string, Map<string, number>>(); // session -> series key -> order
+  const athletesOf = new Map<string, Set<string>>();
+  for (const [athleteId, list] of team.rows) {
+    const seen = new Map<string, number>();
+    for (const row of list) {
+      const key = sessionKey(row);
+      const position = seen.get(key) ?? 0;
+      seen.set(key, position + 1);
+      const order = bySession.get(key) ?? new Map<string, number>();
+      order.set(serieKey(row), Math.min(order.get(serieKey(row)) ?? Infinity, position));
+      bySession.set(key, order);
+      athletesOf.set(key, (athletesOf.get(key) ?? new Set()).add(athleteId));
+    }
+  }
+  const candidates = [...bySession.keys()].filter((key) => (athletesOf.get(key)?.size ?? 0) >= 2 && bySession.get(key)!.size >= 2).sort();
+  const rng = createRng(seed);
+  const original = predictor.predict(team, horizon);
+  const violations: CausalityViolation[] = [];
+  for (let n = 0; n < sessions && candidates.length; n += 1) {
+    const session = candidates.splice(rng.int(0, candidates.length - 1), 1)[0];
+    const series = [...bySession.get(session)!.entries()].sort((a, b) => a[1] - b[1] || (a[0] < b[0] ? -1 : 1)).map(([key]) => key);
+    const serieOf = (row: TrainingRep) => series.indexOf(serieKey(row));
+    const date = session.split("|")[1];
+    for (let j = 0; j < series.length; j += 1) {
+      for (const athleteId of athletesOf.get(session)!) {
+        const move = (row: TrainingRep, own: boolean) => {
+          if (horizon.kind === "day") return !own && (sessionKey(row) === session || row.date > date);
+          return sessionKey(row) === session && (own ? serieOf(row) > j : serieOf(row) >= j);
+        };
+        const rows = new Map<string, TrainingRep[]>();
+        for (const [id, list] of team.rows) rows.set(id, list.map((row) => (move(row, id === athleteId) ? { ...row, timeS: row.timeS * 1.3 } : row)));
+        const after = predictor.predict({ ...team, rows }, horizon);
+        for (const row of team.rows.get(athleteId)!) {
+          if (sessionKey(row) !== session || (horizon.kind === "rep" && serieOf(row) !== j)) continue;
+          const a = original.get(row.log.id);
+          const b = after.get(row.log.id);
+          if (!samePrediction(a, b)) violations.push({ logId: row.log.id, date: row.date, cutoff: `${session}#${j}`, before: a?.mean ?? NaN, after: b?.mean ?? NaN });
+        }
+      }
+    }
+  }
+  return violations;
+}
