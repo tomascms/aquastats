@@ -1,6 +1,7 @@
 import json
 
 import numpy as np
+import pytest
 import pandas as pd
 
 from aquastats_ml import v4_eval as ev
@@ -52,14 +53,26 @@ def test_coverage_bound():
     assert ev.criteria(club_frame(cov=0.77, n=100), T, leaks=0)["c4"]
 
 
-def test_leak_fails(tmp_path):
-    m = {"perSeed": [{"seed": 1, "preditores": {"v4.0": {"fugasTempo": 0, "fugasAtletas": {"rep": 1, "dia": 0}}}},
-                     {"seed": 2, "preditores": {"v4.0": {"fugasTempo": 0, "fugasAtletas": {"rep": 0, "dia": 0}}}}]}
+def _manifest(seed, tempo=0, rep=0, dia=0):
+    return {"seed": seed, "preditores": {"v4.0": {"fugasTempo": tempo, "fugasAtletas": {"rep": rep, "dia": dia}}}}
+
+
+@pytest.mark.parametrize("termo", ["tempo", "rep", "dia"])
+def test_leak_fails(tmp_path, termo):
+    """Cada um dos 3 termos, sozinho, faz (0) falhar."""
+    m = {"perSeed": [_manifest(1, **{termo: 1}), _manifest(2)]}
     (tmp_path / "manifest_1-2.json").write_text(json.dumps(m), encoding="utf-8")
     leaks = ev.leaks_from_manifests(tmp_path, [1, 2], "v4.0")
     assert leaks == 1
     r = ev.criteria(club_frame(), T, leaks=leaks)
     assert not r["c0"] and not ev.decide({T: r})[T]["ganho"]
+
+
+def test_leaks_semente_em_dois_manifests(tmp_path):
+    for nome in ("manifest_1-2.json", "manifest_2-3.json"):  # semente 2 repetida, mesmos valores
+        (tmp_path / nome).write_text(json.dumps({"perSeed": [_manifest(2)]}), encoding="utf-8")
+    with pytest.raises(ValueError):
+        ev.leaks_from_manifests(tmp_path, [2], "v4.0")
 
 
 def _res(p, stat=-2.0):
@@ -71,25 +84,45 @@ def test_holm_two():
     assert d["a"]["criteria"]["c2"] and d["b"]["criteria"]["c2"]
     d = ev.decide({"a": _res(0.02), "b": _res(0.06)})
     assert d["a"]["criteria"]["c2"] and not d["b"]["criteria"]["c2"]
+    d = ev.decide({"a": _res(0.03), "b": _res(0.04)})  # brutos < 0,05, mas Holm dá 0,06 aos dois
+    assert not d["a"]["criteria"]["c2"] and not d["b"]["criteria"]["c2"]
 
 
 def test_holm_single():
     assert ev.decide({"a": _res(0.04)})["a"]["criteria"]["c2"]
 
 
+def _write_club(d, seed, cell):
+    """6 reps: ids 0, 1 no 1.º dia da equipa (sem passado), as outras em semanas distintas. v4.0 sem previsão nas
+    reps 0 e 1 (fallback vazio); v3.0 e B com previsão. predB baralhado em relação às reps."""
+    dias = ["2025-09-01", "2025-09-01", "2025-09-08", "2025-09-15", "2025-09-22", "2025-09-29"]
+    reps = pd.DataFrame({"id": range(6), "data": dias, "atleta": "a", "sexo": "M", "escalão": "x", "grupo": "g",
+                         "distância": 100, "estilo": "livres", "piscina": 25, "intensidade": "z",
+                         "timeS": 70.0 + np.arange(6), "plausible": True})
+    pred = [{"rep": i, "preditor": p, "horizonte": "dia", "mean": base + i if not (p == "v4.0" and i < 2) else np.nan,
+             "lo": 60.0, "hi": 80.0} for i in range(6) for p, base in (("v3.0", 70.0), ("v4.0", 71.0))]
+    pb = pd.DataFrame({"rep": range(6), "horizonte": "dia", "mean": 100.0 + np.arange(6), "lo": 90.0, "hi": 110.0})
+    reps.to_csv(d / f"{seed}_reps.csv", index=False, encoding="utf-8")
+    pd.DataFrame(pred).to_csv(d / f"{seed}_pred.csv", index=False, encoding="utf-8")
+    pb.sample(frac=1, random_state=1).to_csv(d / f"{seed}_predB.csv", index=False, encoding="utf-8")
+    return {"seed": seed, "filosofia": cell[0], "tamanho": cell[1], "densidade": cell[2]}
+
+
 def test_load_club_fallback_vazio(tmp_path):
-    n = 3
-    reps = pd.DataFrame({"id": range(n), "data": ["2025-09-01", "2025-09-01", "2025-09-02"], "atleta": "a", "sexo": "M",
-                         "escalão": "x", "grupo": "g", "distância": 100, "estilo": "livres", "piscina": 25,
-                         "intensidade": "z", "timeS": 70.0, "plausible": True})
-    rows = [{"rep": i, "preditor": p, "horizonte": "dia", "mean": 70.0, "lo": 60.0, "hi": 80.0, "sd": 5.0, "df": 5.0}
-            for i in range(n) for p in ("v3.0", "v4.0")]
-    reps.to_csv(tmp_path / "7_reps.csv", index=False, encoding="utf-8")
-    pd.DataFrame(rows).to_csv(tmp_path / "7_pred.csv", index=False, encoding="utf-8")
-    pd.DataFrame({"rep": range(n), "horizonte": "dia", "mean": 71.0, "lo": 61.0, "hi": 81.0}).to_csv(
-        tmp_path / "7_predB.csv", index=False, encoding="utf-8")
-    pd.DataFrame([{"seed": 7, "filosofia": CELL_ORDER[0][0], "tamanho": CELL_ORDER[0][1], "densidade": CELL_ORDER[0][2]}]).to_csv(
-        tmp_path / "cells.csv", index=False, encoding="utf-8")
-    f = ev.load_club(tmp_path, 7, "dia", ["v3.0", "v4.0", ev.B])
-    assert len(f) == n and f["cell"].iloc[0] == CELL_ORDER[0]
-    assert {"v3.0_mean", "v4.0_lo", "B_hi"} <= set(f.columns)
+    c = _write_club(tmp_path, 7, CELL_ORDER[0])
+    pd.DataFrame([c]).to_csv(tmp_path / "cells.csv", index=False, encoding="utf-8")
+    f = ev.load_club(tmp_path, 7, "dia", ["v3.0", "v4.0", ev.B]).set_index("id")
+    assert len(f) == 6 and list(f["cell"].unique()) == [CELL_ORDER[0]]
+    assert f["vazia"].tolist() == [True, True, False, False, False, False]
+    assert f.loc[[0, 1], ["v3.0_mean", "v4.0_mean", "B_mean"]].isna().all().all()  # vazia: médias NaN em todos
+    assert f.loc[2:, "B_mean"].tolist() == [102.0, 103.0, 104.0, 105.0]  # alinhado por id apesar do baralhado
+    assert f.loc[2:, "v3.0_mean"].tolist() == [72.0, 73.0, 74.0, 75.0]
+    assert ev.pair(f.reset_index(), "v4.0", "v3.0").shape[0] == 4  # vazias fora do par
+
+
+def test_vazias_somam_no_concat(tmp_path):
+    cs = [_write_club(tmp_path, s, CELL_ORDER[0]) for s in (7, 8)]
+    pd.DataFrame(cs).to_csv(tmp_path / "cells.csv", index=False, encoding="utf-8")
+    f = pd.concat([ev.load_club(tmp_path, s, "dia", ["v3.0", "v4.0"]) for s in (7, 8)], ignore_index=True)
+    r = ev.criteria(f, "v4.0", leaks=0)
+    assert r["vazias"] == 4 and r["vaziasPorCelula"][CELL_ORDER[0]] == 4 and r["n"] == 8

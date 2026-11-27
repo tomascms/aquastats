@@ -21,8 +21,8 @@ EPS = 1e-12  # só erro de vírgula flutuante nas fronteiras inclusivas da cober
 
 def load_club(dir: Path, seed: int, horizon: str, models: list[str]) -> pd.DataFrame:
     """Reps plausíveis do clube `seed` com `cell`, `seed`, `data`, `timeS`, `horizon` e, por modelo m, `m_mean`, `m_lo`,
-    `m_hi` (fallback de `fallback.with_fallback`). Rep com fallback vazio em qualquer modelo sai e conta em
-    `attrs["vazias"]`."""
+    `m_hi` (fallback de `fallback.with_fallback`). Rep com fallback vazio em qualquer modelo fica com
+    `vazia = True` e as médias de todos os modelos a NaN (`pair` exclui-a, `criteria` conta-a)."""
     dir = Path(dir)
     df = pd.read_csv(dir / f"{seed}_reps.csv", encoding="utf-8").fillna({"sexo": "?", "escalão": "?"})
     pred = pd.read_csv(dir / f"{seed}_pred.csv", encoding="utf-8", usecols=["rep", "preditor", "horizonte", "mean", "lo", "hi"])
@@ -44,10 +44,11 @@ def load_club(dir: Path, seed: int, horizon: str, models: list[str]) -> pd.DataF
         drop |= set(df.loc[out.index[out["link"] == -1], "id"])
         cols = out[["mean", "lo", "hi"]].add_prefix(f"{m}_")
         f = pd.concat([df.loc[out.index, ["id", "data", "timeS"]], cols], axis=1) if f is None else f.join(cols)
-    f = f[~f["id"].isin(drop)].reset_index(drop=True)
+    f = f.reset_index(drop=True)
+    f["vazia"] = f["id"].isin(drop)  # as vazias ficam como linhas (médias NaN), contadas por `criteria`
+    f.loc[f["vazia"], [c for c in f.columns if c.endswith(("_mean", "_lo", "_hi"))]] = np.nan
     f["seed"], f["horizon"] = seed, horizon
     f["cell"] = pd.Series([cell] * len(f), dtype=object)
-    f.attrs["vazias"] = len(drop)
     return f
 
 
@@ -57,6 +58,8 @@ def leaks_from_manifests(dir: Path, seeds, label: str) -> int:
     got = {}
     for p in sorted(Path(dir).glob("manifest_*.json")):
         for e in json.loads(p.read_text(encoding="utf-8")).get("perSeed", []):
+            if e["seed"] in got:
+                raise ValueError(f"semente {e['seed']} em mais de um manifest (último: {p.name})")
             got[e["seed"]] = e["preditores"][label]
     falta = [s for s in seeds if s not in got]
     if falta:
@@ -66,7 +69,10 @@ def leaks_from_manifests(dir: Path, seeds, label: str) -> int:
 
 def pair(f: pd.DataFrame, test: str, ref: str, horizon: str = DECIDE_H) -> pd.DataFrame:
     """Reps do par (teste, referência) com `ape`, `ape_b` (%) e `cluster = seed` (o clube), como em `h1.pair`."""
-    k = f[f["horizon"] == horizon].dropna(subset=[f"{test}_mean", f"{ref}_mean"]).copy() if "horizon" in f else f.dropna(subset=[f"{test}_mean", f"{ref}_mean"]).copy()
+    k = f[f["horizon"] == horizon] if "horizon" in f else f
+    if "vazia" in k:
+        k = k[~k["vazia"].astype(bool)]
+    k = k.dropna(subset=[f"{test}_mean", f"{ref}_mean"]).copy()
     y = k["timeS"].to_numpy(float)
     k["ape"] = (k[f"{test}_mean"] - y).abs() / y * 100
     k["ape_b"] = (k[f"{ref}_mean"] - y).abs() / y * 100
@@ -95,6 +101,9 @@ def criteria(f: pd.DataFrame, test: str, leaks: int, ref: str = "v3.0") -> dict:
         if not cells[c] < CELL_TOL:
             failed.append(c)
     cov = _cov(k, test)
+    fd = f[f["horizon"] == DECIDE_H] if "horizon" in f else f
+    vz = fd[fd["vazia"].astype(bool)] if "vazia" in fd else fd.iloc[:0]
+    vazias = {c: int(n) for c, n in vz.groupby("cell").size().items()}
     outros = {}
     for h in OTHER_H:
         kh = pair(f, test, ref, h)
@@ -106,7 +115,7 @@ def criteria(f: pd.DataFrame, test: str, leaks: int, ref: str = "v3.0") -> dict:
             "dm": {"stat": stat, "p": p},
             "cells": cells, "falhadas": failed, "c3": not failed,
             "cobertura": cov, "c4": bool(COV_LO - EPS <= cov <= COV_HI + EPS),
-            "n": len(k), "clusters": int(k["cluster"].nunique()), "outros": outros}
+            "vazias": len(vz), "vaziasPorCelula": vazias, "n": len(k), "clusters": int(k["cluster"].nunique()), "outros": outros}
 
 
 def decide(results: dict[str, dict]) -> dict:
