@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from aquastats_ml.seeds import SEED_SETS, resolve
+from aquastats_ml.seeds import SEED_SETS, check_dev_once, resolve
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -53,7 +53,7 @@ def test_export_prefix_is_exact(tmp_path, guards_before_close):
 def test_seed_sets_match_ts():
     src = (ROOT / "apps/web/src/lib/ml/runs.ts").read_text(encoding="utf-8")
     ts = {}
-    for name in ("V2_SEED_SETS", "V3_SEED_SETS"):
+    for name in ("V2_SEED_SETS", "V3_SEED_SETS", "V4_SEED_SETS"):
         body = re.search(name + r" = \{(.*?)\} as const", src).group(1)
         ts |= {k: (int(a), int(b)) for k, a, b in re.findall(r"(\w+): \[(\d+), (\d+)\]", body)}
     assert ts == {k: (r.start, r.stop - 1) for k, r in SEED_SETS.items()}
@@ -98,3 +98,28 @@ def test_v3_sets_dev5_once_and_confirm5_spent(tmp_path):
         check_dev_once("P1", [5115], runs)
     check_dev_once("P2", [5101], runs)
     check_dev_once("P1", [5001], runs)
+
+
+def test_v4_sets():
+    assert len(resolve("tune7")) == 200
+    d = resolve("dev7")
+    assert d[0] == 21001 and d[-1] == 22000
+
+
+def test_confirm7_fresh(tmp_path):
+    assert len(resolve("confirm7", tmp_path / "runs.jsonl")) == 1000
+
+
+def test_confirm7_once(tmp_path):
+    runs = tmp_path / "runs.jsonl"
+    runs.write_text(json.dumps({"seedSet": "g7confirm7", "seeds": [23005], "status": "aborted"}) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="confirm7"):
+        resolve("confirm7", runs)
+
+
+def test_dev7_once(tmp_path):
+    runs = tmp_path / "runs.jsonl"
+    runs.write_text(json.dumps({"seedSet": "g7dev7", "experiment": "v4-v4", "seeds": [21001]}) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError):
+        check_dev_once("v4-v4", [21001], runs)
+    check_dev_once("v4-B", [21001], runs)

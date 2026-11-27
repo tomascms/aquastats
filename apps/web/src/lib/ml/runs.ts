@@ -13,6 +13,9 @@ export const V2_SEED_SETS = { tune: [7001, 7005], dev: [7101, 7115], confirm: [8
 /** v3 seed ranges (generator 6.0, docs/ml/pre-registo-v3.md §2); confirm5 spent (SPENT_SEED_SETS). Mirrored by SEED_SETS in ml/src/aquastats_ml/seeds.py. */
 export const V3_SEED_SETS = { tune5: [5001, 5005], dev5: [5101, 5115], confirm5: [5201, 5215] } as const;
 
+/** v4 seed ranges (tournament in simulated clubs, approved by the owner 2026-11-27); confirm7 is single-use. Mirrored by SEED_SETS in seeds.py. */
+export const V4_SEED_SETS = { tune7: [20001, 20200], dev7: [21001, 22000], confirm7: [23001, 24000] } as const;
+
 /** Spent seeds never decide anything; re-running them needs `--spent-ok "<reason>"` (≥ 10 characters). */
 export function assertSeedsAllowed(seedSet: string, spentOk: string | null): void {
   const spent = SPENT_SEED_SETS[seedSet];

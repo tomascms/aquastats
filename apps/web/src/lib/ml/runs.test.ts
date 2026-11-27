@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { assertSeedsAllowed, assertSingleConfirmation, runRecord, SPENT_SEED_SETS, V2_SEED_SETS, V3_SEED_SETS } from "./runs";
+import { assertSeedsAllowed, assertSingleConfirmation, runRecord, SPENT_SEED_SETS, V2_SEED_SETS, V3_SEED_SETS, V4_SEED_SETS } from "./runs";
 
 const expand = ([a, b]: readonly [number, number]) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 
@@ -60,5 +60,11 @@ describe("runs", () => {
   it("keeps the dirty flag it is given", () => {
     const r = runRecord({ commit: "abc", dirty: true, generator: "4.0", generatorSha256: "f".repeat(64), seedSet: "tune", seeds: [1], node: "v24", args: [], save: "x" });
     assert.equal(r.dirty, true);
+  });
+});
+
+describe("v4", () => {
+  it("pins confirm7", () => {
+    assert.deepEqual(V4_SEED_SETS.confirm7, [23001, 24000]);
   });
 });
