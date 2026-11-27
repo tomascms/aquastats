@@ -77,3 +77,23 @@ def test_learns_session_effect():
     for h in ("dia", "próxima rep"):
         out = predict_b(reps, ctx, v3, h, seed=1).set_index("id")
         assert mape(out["mean"]) < 0.5 * mape(m3)
+
+
+def test_conformal_com_residuos_do_b():
+    # o B corrige o efeito de sessão: as meias-larguras do B ficam mais estreitas que as do v3
+    reps, ctx, v3 = _club(n_days=150)
+    out = predict_b(reps, ctx, v3, "dia", seed=1).set_index("id")
+    tarde = reps[reps.data >= "2026-03-15"].id
+    v = v3.set_index("rep").loc[tarde]
+    o = out.loc[tarde]
+    assert ((o.hi - o.lo) / o["mean"]).mean() < 0.3 * ((v.hi - v.lo) / v["mean"]).mean()
+
+
+def test_rep_sem_ctx_devolve_v3():
+    reps, ctx, v3 = _club(n_days=150)
+    alvo = reps.id.iloc[-3]
+    for h in ("dia", "próxima rep"):
+        out = predict_b(reps, ctx[ctx.id != alvo], v3, h, seed=1).set_index("id")
+        assert len(out) == len(v3)
+        w = v3.set_index("rep").loc[alvo]
+        assert out.loc[alvo, ["mean", "lo", "hi"]].tolist() == [w["mean"], w["lo"], w["hi"]]

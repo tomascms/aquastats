@@ -87,10 +87,11 @@ def predict_b(reps: pd.DataFrame, ctx: pd.DataFrame, v3_pred: pd.DataFrame, hori
     """`id, mean, lo, hi`. `v3_pred`: colunas `rep, mean, lo, hi, factors` do v3 para `horizon`."""
     if horizon not in CORRIGE:
         return v3_pred.rename(columns={"rep": "id"})[["id", "mean", "lo", "hi"]].reset_index(drop=True)
-    f = features(reps, ctx, v3_pred, horizon)
-    v = v3_pred.set_index("rep").loc[f["id"]]
-    m3, lo3, hi3 = (v[c].to_numpy(float) for c in ("mean", "lo", "hi"))
-    out = pd.DataFrame({"id": f["id"].to_numpy(), "mean": m3.copy(), "lo": lo3.copy(), "hi": hi3.copy()})
+    base = v3_pred.rename(columns={"rep": "id"})[["id", "mean", "lo", "hi"]].reset_index(drop=True)
+    f = features(reps, ctx, v3_pred, horizon)  # só as reps com ctx; as restantes ficam com o v3
+    pos = pd.Series(np.arange(len(base)), index=base["id"]).loc[f["id"]].to_numpy()
+    out = base.copy()
+    m3, lo3, hi3 = (base[c].to_numpy(float)[pos] for c in ("mean", "lo", "hi"))
     with np.errstate(invalid="ignore", divide="ignore"):
         esq, dir_ = np.log(m3 / lo3), np.log(hi3 / m3)  # meias-larguras (log) do v3
     hw = (esq + dir_) / 2
@@ -98,6 +99,7 @@ def predict_b(reps: pd.DataFrame, ctx: pd.DataFrame, v3_pred: pd.DataFrame, hori
     y = f["y"].to_numpy()
     X = f.drop(columns=["id", "data", "y"])
     ok = np.isfinite(y)
+    resb = y.copy()  # resíduo do B fora da amostra (o do v3 onde o B devolveu o v3)
     for o in range(0, int(dia.max()) + 1, PASSO_DIAS):
         te = (dia >= o) & (dia < o + PASSO_DIAS)
         tr = (dia < o) & ok
@@ -105,12 +107,20 @@ def predict_b(reps: pd.DataFrame, ctx: pd.DataFrame, v3_pred: pd.DataFrame, hori
             continue
         mdl = lgb.LGBMRegressor(random_state=seed, **LGB_PARAMS).fit(X[tr], y[tr])
         yh = mdl.predict(X[te])
-        cal = tr & (dia >= o - JANELA_CONFORMAL) & (hw > 0)
-        fator = float(np.quantile(np.abs(y[cal]) / hw[cal], QUANTIL_CONFORMAL)) if cal.sum() >= MIN_CONFORMAL else 1.0
+        # calibra com os resíduos que o próprio B teve nos 56 dias anteriores (cada rep prevista por um modelo
+        # treinado antes da sua origem); janelas anteriores já foram preenchidas em `resb`
+        cal = ok & (dia < o) & (dia >= o - JANELA_CONFORMAL) & (hw > 0)
+        fator = float(np.quantile(np.abs(resb[cal]) / hw[cal], QUANTIL_CONFORMAL)) if cal.sum() >= MIN_CONFORMAL else 1.0
         mean = m3[te] * np.exp(yh)
-        out.loc[te, "mean"] = mean
-        out.loc[te, "lo"] = mean * np.exp(-fator * esq[te])
-        out.loc[te, "hi"] = mean * np.exp(fator * dir_[te])
+        lo, hi = mean * np.exp(-fator * esq[te]), mean * np.exp(fator * dir_[te])
+        v = np.isfinite(mean) & np.isfinite(lo) & np.isfinite(hi)  # senão fica o v3
+        idx = pos[te][v]
+        out.iloc[idx, out.columns.get_loc("mean")] = mean[v]
+        out.iloc[idx, out.columns.get_loc("lo")] = lo[v]
+        out.iloc[idx, out.columns.get_loc("hi")] = hi[v]
+        r = resb[te]
+        r[v] = y[te][v] - yh[v]
+        resb[te] = r
     return out
 
 
