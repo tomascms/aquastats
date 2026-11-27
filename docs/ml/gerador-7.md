@@ -4,7 +4,7 @@ Estado: gamas e critérios escritos **antes** de gerar qualquer clube e antes de
 Requisito: design v4 §7.1 (colado no brief do agente do gerador). Formato observável: `ml/src/aquastats_ml/g7_formato.py`.
 
 Isolamento:
-- O código (`gerador7.py`, `gerar7.py`, `bateria7.py`), o datasheet com as formas funcionais (`datasheet-g7.md`) e a verdade (`verdade/<conjunto>/<semente>.json`) ficam na pasta selada `$AQUASTATS_G7_SELADO` (por omissão `%USERPROFILE%\Documents\aquastats-g7-selado\`), fora do repositório.
+- O código (`gerador7.py`, `gerar7.py`, `bateria7.py`), o datasheet com as formas funcionais (`datasheet-g7.md`) e a verdade (`verdade/<conjunto>/<semente>.json`) ficam na pasta selada `$AQUASTATS_G7_SELADO`, fora do repositório.
 - No repositório ficam só: este ficheiro, `gerador-7.sha256` (um SHA-256 por `.py` selado), `gerador-7-realismo.txt` (bateria com números) e as linhas de `runs.jsonl`.
 - Este ficheiro **não** descreve formas funcionais nem tamanhos de efeitos. Quem escreve os modelos lê só os dados observáveis e as gamas daqui.
 
@@ -121,3 +121,5 @@ UV_NATIVE_TLS=1 uv run python "$AQUASTATS_G7_SELADO/bateria7.py" --obs ../.local
 - Sem sexo; sem pausa de verão no horizonte; o plano dos treinos é observável, por isso R1, R2 e N3 medem o plano e não o nadado.
 
 congelado em 2026-11-27
+
+bateria7.py recongelado em 2026-11-27, antes de qualquer métrica de modelo: retirada a opção `--sem-registo` (cada corrida fica no registo); gerador7.py, gerar7.py e os dados de tune7 não mudaram. As 2 corridas sem linha (ensaio de fumo e tentativa 1) ficaram registadas depois em `runs.jsonl` (`kind` `nota`).
