@@ -278,3 +278,208 @@ Hashes copiados de `docs/ml/gerador-7.sha256` (o executor e a ponte verificam-no
 
 Gerador versão 7.0. A pasta selada só se passa pela variável de ambiente `AQUASTATS_G7_SELADO`; nunca se lê nem se
 lista, só se calcula o hash dos bytes e se executa.
+
+## Adenda 2026-11-28 (antes de dev7)
+
+Corrige um defeito do v4 antes de qualquer dado dev7. Para o v4, substitui a secção 8 (incluindo a frase da 8.1 de que
+o código não muda) e acrescenta linhas à tabela da secção 9. O resto do pré-registo fica como estava. O B não muda
+(`v4_b.py` e `LGB_PARAMS` iguais).
+
+### A.1 Defeito, causa e correção
+
+**Defeito.** Com os valores da secção 8, o v4.0 dava previsões explosivas no arranque a frio. Os números são de tune7
+20001–20048, horizonte dia, reps plausíveis sem fallback vazio do v4.0:
+
+- 1389 reps com previsão > 3× ou < 1/3 do tempo real; o v3.0 tem 53 nas mesmas reps;
+- 177 reps > 10× ou < 1/10; o v3.0 tem 0;
+- 92 % destas reps são da primeira semana da época.
+
+A secção 8.1 só contava o lado de cima (> 3×).
+
+**Causa 1: o declive do perfil**, em `apps/web/src/lib/ml/v4/model.ts`, `fitCore` → `offsetStep` (WLS do perfil
+intercepto + γ·ld + intensidade + estilo).
+
+- Um clube que só nadou uma distância não identifica γ.
+- O ridge proporcional de 1e-9 reparte então o nível m entre o intercepto e o declive (γ ≈ m/(2·ld)).
+- A extrapolação a distâncias nunca vistas explode.
+
+Caso traçado: semente 20011, a003, 2025-09-05, 25 m costas, 17,07 s.
+
+- O único grupo visto era scm|200|free|A1 (ld 0,693, c 5,120).
+- O perfil ficou 2,562 + 3,691·ld.
+- Para 25 m (ld −1,386) isto dá −2,554 em log, isto é 0,08 s (razão 0,005).
+
+Esta causa explica 1294 das 1389 reps > 3× e 170 das 177 > 10×.
+
+**Causa 2: colunas de contexto raras**, em `betaStep`, `level`.
+
+- Os desvios grupo de treino → clube e atleta → grupo só tinham a variância de `ebTau2`.
+- Com 5 grupos e estimativas brutas dispersas, essa variância não encolhe nada.
+- Uma coluna rara constante num grupo sem eventos absorve o resíduo médio do grupo, amplificado por 1/(p·isd).
+- No dia em que a coluna dispara, a previsão explode.
+
+Caso traçado: semente 20023, a050, 2025-11-01, 50 m livres, 39,29 s, previsto 1501,6 s (38×).
+
+- `sleepBelow` padronizado valia 20,52.
+- O β do atleta era 0,173 (o do clube, 1,3e-4).
+- Somava +3,55 em log.
+- No dia do ajuste, os β brutos dos 5 grupos eram 0,0003, −0,017, −0,189, 0,008 e 0,208, com τ² = 0,019.
+- O grupo de a050 nunca tinha tido o evento.
+
+Esta causa explica 53 das 1389 reps (7 das > 10×). As restantes 42 são tempos mal registados (p. ex. 25 m em cerca
+de 51 s), que o v3.0 também falha.
+
+**Correção**, no mesmo sítio por onde passam todos os caminhos de previsão. Sem clamp e sem guarda defensiva:
+
+1. **`offsetStep`**: prior γ ~ N(1, 0,1²) no declive do perfil. A priori, o tempo cresce em proporção à distância
+   (ritmo constante). A média 1 e o desvio 0,1 são constantes do modelo, não afinadas.
+2. **`betaStep`, `level`**: a variância de cada nível passa a 1/(1/τ²_EB + λ/σ̄²). O desvio face ao pai também leva o
+   prior do ridge do clube, N(0, σ̄²/λ), e `lambdaClub` passa a governar os três níveis.
+
+**Teste** (`apps/web/src/lib/ml/v4.test.ts`, "arranque a frio…"): num clube sintético, o 1.º dia tem só reps de 200 m e
+o 2.º as outras distâncias. A pior razão previsto/real no 2.º dia era 0,0157 antes da correção e passou a 0,651.
+
+**Diagnóstico** (proxy do horizonte dia com os valores da secção 8, 20001–20048; reproduz exatamente o ponto 68 da 8.2):
+
+| Variante | > 3× ou < 1/3 | > 10× ou < 1/10 | MAPE (%) |
+|---|---|---|---|
+| sem correção | 1389 | 177 | 2,9363 |
+| só 1 | 102 | 7 | 2,7889 |
+| só 2 | 1336 | 170 | 2,9039 |
+| **1 + 2** | **49** | **0** | **2,7565** |
+| 1 + 2, desvio de γ 0,0316 | 48 | 0 | 2,7512 |
+| 1 + 2, desvio de γ 0,316 | 49 | 0 | 2,7559 |
+| 1 + 2, média de γ 1,05 | 49 | 0 | 2,7424 |
+
+As constantes do prior de γ não se afinam: a sensibilidade é ≤ 0,014 pp.
+
+Três outras correções foram testadas e ficaram de fora, porque 1 + 2 chega e é a mais simples:
+
+- centrar as colunas dentro do atleta;
+- efeito de sessão aleatório por bloco atleta-sessão;
+- `ebTau2` sem o teto da variância amostral.
+
+### A.2 Contagens antes e depois
+
+Reps: tune7 20001–20048, horizonte dia, reps plausíveis sem fallback vazio do v4.0 (1 630 780 reps, as do MAPE do
+torneio).
+
+| | v3.0 | v4.0, secção 8 | v4.0, esta adenda |
+|---|---|---|---|
+| > 3× ou < 1/3 | 53 | 1389 (251 acima, 1138 abaixo) | **53** (0 acima, 53 abaixo) |
+| > 10× ou < 1/10 | 0 | 177 | **0** |
+| > 100× ou < 1/100 | 0 | 76 | 0 |
+| MAPE (%) | 3,1692 | 2,9363 | **2,6483** |
+
+O v3.0 nas suas próprias reps (1 637 837) dá 54, 0 e 3,1871 %.
+
+As 53 reps que ficam são todas < 1/3 (a pior é 0,184), em 53 sessões de 19 clubes, 2 % na primeira semana. O v4 prevê
+o tempo habitual e o tempo registado é cerca de 3× maior (p. ex. 50 m em 106 s). O v3.0 também falha por mais de 3× em
+44 delas.
+
+Aceitação, verificada nestas reps:
+
+- 0 reps > 10× ou < 1/10;
+- 53 ≤ 53 reps > 3× ou < 1/3 (v4.0 face ao v3.0);
+- MAPE 2,6483 % < 3,1692 %.
+
+### A.3 Reafinação
+
+- Só tune7 20001–20048 e só o v4.0 (`--preditores v4 --workers 12`).
+- Cada ponto numa pasta própria em `.local/ml/g7/afinar/`, com a sua linha `torneio_v4:afinar` em `docs/ml/runs.jsonl`.
+- Ponto de partida: os valores da secção 8 com a correção.
+- Busca por coordenadas só em `lambdaClub` (a correção põe-no a governar os três níveis de β) e em `iterations`.
+- Relógio: 07:42–12:25 UTC, 4 h 43 min, abaixo do teto de 6 h.
+- Escolha: o menor MAPE com razão de tempo v4/v1.0.1 ≤ 2 (`ml-v4-tempo.ts`).
+
+Razões de tempo medidas:
+
+- {iterations 5, lambdaClub 100}: 2,39, fora;
+- {iterations 3, lambdaClub 100}: 1,97, medida para saber se a ronda 3 devia ficar em `iterations` 3;
+- ponto escolhido: 1,89.
+
+`iterations` 4 não se mediu: o tempo cresce com as iterações, e o ponto 9 já perdia para o ponto 7 em MAPE.
+
+| # | Pasta | Sementes | Mudança face aos valores da secção 8 (com a correção) | MAPE do v4.0 (%) | Ponte por clube (s) |
+|---|---|---|---|---|---|
+| 1 | v4-b94754b5e9 | 20001–20048 | `{}` | 2.7565 | 15.20 |
+| 2 | v4-faed53890a | 20001–20048 | `{"lambdaClub": 1}` | 2.7653 | 15.28 |
+| 3 | v4-48e3e8d30d | 20001–20048 | `{"lambdaClub": 3}` | 2.7599 | 14.74 |
+| 4 | v4-0624550ce1 | 20001–20048 | `{"lambdaClub": 30}` | 2.7539 | 15.24 |
+| 5 | v4-576cc54df1 | 20001–20048 | `{"lambdaClub": 100}` | 2.7508 | 14.95 |
+| 6 | v4-ce7f1c6990 | 20001–20048 | `{"iterations": 2}` | 2.7104 | 17.35 |
+| 7 | v4-71dd0ecf29 | 20001–20048 | `{"iterations": 3}` | 2.6692 | 19.80 |
+| 8 | v4-c062ec2c66 | 20001–20048 | `{"iterations": 5}` | 2.6667 | 23.55 |
+| 9 | v4-fb5c8c0b36 | 20001–20048 | `{"iterations": 4}` | 2.6710 | 20.83 |
+| 10 | v4-e6219f3658 | 20001–20048 | `{"iterations": 5, "lambdaClub": 100}` | 2.6525 | 23.95 |
+| 11 | v4-297b9628d5 | 20001–20048 | `{"iterations": 3, "lambdaClub": 100}` | 2.6548 | 19.01 |
+| 12 | v4-ff4c772a03 | 20001–20048 | `{"iterations": 2, "lambdaClub": 100}` | 2.6959 | 18.03 |
+| 13 | v4-2fde0e3777 | 20001–20048 | `{"lambdaClub": 300}` | 2.7477 | 15.92 |
+| 14 | v4-946f23b8e3 | 20001–20048 | `{"lambdaClub": 1000}` | 2.7455 | 15.82 |
+| 15 | v4-cf846ce729 | 20001–20048 | `{"iterations": 3, "lambdaClub": 300}` | 2.6507 | 20.40 |
+| 16 | **v4-a185fa6dcc** | 20001–20048 | **`{"iterations": 3, "lambdaClub": 1000}`** | **2.6483** | 20.41 |
+| 17 | v4-4e969abe63 | 20001–20048 | `{"iterations": 3, "lambdaClub": 3000}` | 2.6488 | 20.46 |
+| 18 | v4-357f332289 | 20001–20048 | `{"iterations": 3, "lambdaClub": 10000}` | 2.6509 | 20.65 |
+
+Rondas: 1 = pontos 1–8, 2 = 9–14, 3 = 15–16, 4 = 17–18. O ponto 16 é o menor MAPE de toda a busca e cumpre a razão de
+tempo.
+
+### A.4 Valores congelados do v4 (substituem a secção 8)
+
+São os de `V4_DEFAULT_HYPER` em `apps/web/src/lib/ml/v4/model.ts`.
+
+| Chave | Secção 8 | Congelado nesta adenda |
+|---|---|---|
+| form.qLevel | 1e-6 | 1e-6 |
+| form.qTrend | 1e-10 | 1e-10 |
+| form.phi | 0,98 | 0,98 |
+| form.p0Level | 2,5e-3 | 2,5e-3 |
+| form.p0Trend | 1e-7 | 1e-7 |
+| nu | 8 | 8 |
+| refitDays | 14 | 14 |
+| iterations | 1 | **3** |
+| kappaScale | 80 | 80 |
+| lambdaClub | 10 | **1000** |
+
+Constantes novas do modelo, não afinadas: prior do declive do perfil γ ~ N(1, 0,1²).
+
+Resultados em tune7 20001–20048:
+
+- MAPE do horizonte dia: 2,6483 % (v3.0: 3,1692 % nas mesmas reps).
+- Razão de tempo v4/v1.0.1: **1,89** (`ml-v4-tempo.ts`: v1 36,63 s, v4 69,34 s).
+
+### A.5 dev7: processos e N
+
+- dev7 e confirm7 correm com `--workers 12`. A projeção estratificada da secção 5 dava cerca de 60 h com P = 6.
+
+  ```
+  uv run python scripts/torneio_v4.py --fase dev7 --concorrente v4 --workers 12
+  uv run python scripts/torneio_v4.py --fase dev7 --concorrente B --workers 12
+  uv run python scripts/torneio_v4.py --fase decidir-dev7
+  uv run python scripts/torneio_v4.py --fase confirm7 --concorrente <v4|B> --workers 12
+  ```
+
+- O tempo da ponte do v4 por clube (só o v4.0, 12 processos, 20001–20048) passa de 15,34 s (ponto 68 da 8.2) para
+  20,41 s (ponto 16 acima): +33 %, acima dos 10 %. Por isso se refaz a conta da secção 5.
+- **Conta**, por excesso: supõe-se que todo o t_eff da secção 5 (129,4 s, os 4 preditores, P = 6) cresce 33 %, embora
+  o v1, o v3, o último valor e o B não mudem.
+  - t_eff ≤ 129,4 × 20,41 / 15,34 = 172,2 s.
+  - ⌊172 800 / 172,2⌋ = 1003 → min(1000, 1003) = 1000 → 984.
+  - 480 × 172,2 s = 23,0 h ≤ 48 h.
+- **N = 984** em dev7 e em confirm7, com as mesmas sementes da secção 5.
+- Pela mesma conta por excesso, a projeção estratificada sobe de cerca de 60 h para cerca de 80 h com P = 6. Com
+  P = 12 o relógio desce, mas não se mediu.
+
+### A.6 SHA-256 do código congelado (substituem as linhas da secção 9 dos mesmos ficheiros)
+
+Bytes do blob commitado (`git show HEAD:<caminho> | sha256sum`, LF). Para cada ficheiro, `congelado()` usa a última
+linha do pré-registo; o teste é `test_congelado_adenda_substitui_a_linha_antiga`.
+
+| Ficheiro | SHA-256 |
+|---|---|
+| `apps/web/src/lib/ml/v4/model.ts` | `ae9d72a2fcdb9f5812b251856d68c8cc3339ec6694d62a40c325b3084b32d02d` |
+| `ml/scripts/torneio_v4.py` | `d1f09a513d3f50cee20bff9026cb763ecf11732bdec5123594c31906f6e3a0b6` |
+
+Os outros ficheiros da secção 9 não mudaram.
+
+Nenhum dado dev7 ou confirm7 foi gerado ou visto antes desta adenda.

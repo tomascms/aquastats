@@ -151,14 +151,15 @@ def _head(p: str) -> str:
 
 def congelado() -> dict:
     """Recusa a menos que o pré-registo esteja commitado e cada ficheiro da sua tabela tenha, em HEAD e em disco (o código que
-    corre), o SHA-256 lá escrito: nem código mudado depois, nem alterações por commitar."""
-    tabela = re.findall(r"^\| `([^`]+/[^`]+)` \| `([0-9a-f]{64})` \|", (ROOT / PRE_REGISTO).read_text(encoding="utf-8"), re.M)
+    corre), o SHA-256 lá escrito: nem código mudado depois, nem alterações por commitar. Um ficheiro em várias linhas vale
+    pela última (uma adenda substitui a tabela da §9)."""
+    tabela = dict(re.findall(r"^\| `([^`]+/[^`]+)` \| `([0-9a-f]{64})` \|", (ROOT / PRE_REGISTO).read_text(encoding="utf-8"), re.M))
     if not tabela:
         raise ValueError("pré-registo sem a tabela de SHA-256")
     sha = {PRE_REGISTO: _head(PRE_REGISTO)}
     if _disco(PRE_REGISTO) != sha[PRE_REGISTO]:
         raise ValueError(f"{PRE_REGISTO} em disco difere de HEAD (alterado e por commitar)")
-    for p, s in tabela:
+    for p, s in tabela.items():
         if _head(p) != s:
             raise ValueError(f"{p} mudou desde o pré-registo")
         if _disco(p) != s:

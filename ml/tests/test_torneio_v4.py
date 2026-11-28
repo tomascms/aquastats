@@ -195,6 +195,21 @@ def test_congelado_recusa_codigo_mudado_e_commitado_depois(repo):
         repo.m.congelado()
 
 
+def test_congelado_adenda_substitui_a_linha_antiga(repo):
+    antigo = repo.sha
+    (repo.r / "x" / "a.py").write_bytes(b"print(2)\n")
+    novo = hashlib.sha256(b"print(2)\n").hexdigest()
+    repo.pre(antigo)
+    with (repo.r / repo.m.PRE_REGISTO).open("ab") as f:
+        f.write(f"\n## Adenda\n\n| Ficheiro | SHA-256 |\n|---|---|\n| `x/a.py` | `{novo}` |\n".encode())
+    repo.commit()
+    assert repo.m.congelado()["x/a.py"] == novo
+    (repo.r / "x" / "a.py").write_bytes(b"print(1)\n")  # de volta ao código da §9: já não é o congelado
+    repo.commit()
+    with pytest.raises(ValueError, match="x/a.py mudou desde o pré-registo"):
+        repo.m.congelado()
+
+
 def test_congelado_recusa_sem_tabela(repo):
     repo.pre(repo.sha, tabela=False)
     repo.commit()
