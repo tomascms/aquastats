@@ -139,6 +139,19 @@ describe("v4.0", () => {
     assert.ok(width(p) > median(others.map(width)), `largura ${width(p).toFixed(4)} vs mediana ${median(others.map(width)).toFixed(4)}`);
   });
 
+  it("arranque a frio: um clube que só nadou 200 m no 1.º dia não explode nas outras distâncias no 2.º", () => {
+    const [d1, d2] = [...new Set([...team.rows.values()].flat().map((row) => row.date))].sort();
+    const cold: TeamData = {
+      ...team,
+      rows: new Map([...team.rows].map(([id, rows]) => [id, rows.filter((row) => (row.date === d1 && row.distanceM === 200) || (row.date === d2 && row.distanceM !== 200))])),
+    };
+    const out = V4.predict(cold, HORIZONS.day);
+    const ratios = [...cold.rows.values()].flat().filter((row) => row.date === d2 && isPlausibleRep(row)).map((row) => out.get(row.log.id)!.mean / row.timeS);
+    assert.ok(ratios.length > 50, `${ratios.length} reps no 2.º dia`);
+    const worst = ratios.reduce((w, r) => (Math.abs(Math.log(r)) > Math.abs(Math.log(w)) ? r : w), 1);
+    assert.ok(worst > 1 / 3 && worst < 3, `pior razão previsto/real ${worst.toFixed(4)}`);
+  });
+
   it("cobertura plausível", () => {
     const { report } = runBacktest(V4, dataset, HORIZONS.day, team);
     const coverage = report.overall.coverage!;

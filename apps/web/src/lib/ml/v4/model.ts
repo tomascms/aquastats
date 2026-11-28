@@ -22,9 +22,9 @@ export const V4_DEFAULT_HYPER: V4Hyper = {
   form: { qLevel: 1e-6, qTrend: 1e-10, phi: 0.98, p0Level: 2.5e-3, p0Trend: 1e-7 },
   nu: 8,
   refitDays: 14,
-  iterations: 1,
+  iterations: 3,
   kappaScale: 80,
-  lambdaClub: 10,
+  lambdaClub: 1000,
 };
 
 /** O ajuste do v4 até um dia (inclusive). β em unidades das colunas de `CONTEXT_COLUMNS`, contribuição Σ β_j·(x_j − center_j). */
@@ -431,6 +431,10 @@ function fitCore(pr: Prep, D: number, h: V4Hyper) {
       }
     }
     for (let j = 0; j < nProf; j += 1) A[j * nProf + j] += 1e-9 * (1 + A[j * nProf + j]) + (j >= 2 ? 1 : 0);
+    // γ ~ N(1, 0,1²): a priori o tempo cresce em proporção à distância (ritmo constante). Sem este prior, um clube que só
+    // nadou uma distância não identifica γ, o ridge ínfimo dá γ ≈ m/(2·ld) e a extrapolação a outras distâncias explode.
+    A[nProf + 1] += 1 / 0.01;
+    r[1] += 1 / 0.01;
     chol(A, nProf);
     prof = cholSolve(A, r, nProf);
     const devs: { mean: number; n: number }[] = [];
@@ -455,7 +459,7 @@ function fitCore(pr: Prep, D: number, h: V4Hyper) {
   const profile = (g: number) => prof[0] + prof[1] * pr.groupLd[g] + profCols(g).reduce((s, j) => s + prof[j], 0);
   const priorOf = (q: number) => c[pr.pairGrp[q]] + b[pr.pairAthlete[q]] * pr.groupLd[pr.pairGrp[q]];
 
-  // 3. β: ridge pesado em três níveis, clube → grupo de treino → atleta; variâncias da diagonal por ebTau2.
+  // 3. β: ridge pesado em três níveis, clube → grupo de treino → atleta; variâncias por ebTau2 e pelo ridge do clube.
   const betaStep = () => {
     const AA = new Float64Array(nA * P * P);
     const bb = new Float64Array(nA * P);
@@ -492,6 +496,9 @@ function fitCore(pr: Prep, D: number, h: V4Hyper) {
     const level = (units: { A: Float64Array; r: Float64Array; parent: Float64Array }[]) => {
       const raws = units.map((unit) => rawSolve(unit.A, unit.r, P));
       const tau2 = Float64Array.from({ length: P }, (_, j) => ebTau2(raws.map((raw) => ({ mean: raw.est[j], n: 1 / raw.vars[j] })), 1));
+      // O desvio de cada nível face ao pai também tem o prior do clube, N(0, meanSig/λ): sem ele, uma coluna rara constante
+      // num grupo absorve o resíduo médio do grupo amplificado por 1/(p·isd) e explode no dia em que dispara.
+      for (let j = 0; j < P; j += 1) tau2[j] = 1 / (1 / tau2[j] + 1 / ridge[j]);
       return units.map((unit) => posteriorSolve(unit.A, unit.r, tau2, unit.parent, P));
     };
     const groupUnits = tgs.map((g) => ({ ...sum(trained.filter((a) => tg[a] === g)), parent: betaC }));
