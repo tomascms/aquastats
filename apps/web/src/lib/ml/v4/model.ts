@@ -19,12 +19,12 @@ import { fitSessionPrior, normalizeFocus, sessionPosterior, sessionPriorMean, ty
 export type V4Hyper = { form: FormParams; nu: number; refitDays: number; iterations: number; kappaScale: number; lambdaClub: number };
 
 export const V4_DEFAULT_HYPER: V4Hyper = {
-  form: { qLevel: 1e-6, qTrend: 1e-9, phi: 0.98, p0Level: 2.5e-3, p0Trend: 1e-7 },
-  nu: 4,
-  refitDays: 28,
-  iterations: 3,
-  kappaScale: 20,
-  lambdaClub: 100,
+  form: { qLevel: 1e-6, qTrend: 1e-10, phi: 0.98, p0Level: 2.5e-3, p0Trend: 1e-7 },
+  nu: 8,
+  refitDays: 14,
+  iterations: 1,
+  kappaScale: 80,
+  lambdaClub: 10,
 };
 
 /** O ajuste do v4 até um dia (inclusive). β em unidades das colunas de `CONTEXT_COLUMNS`, contribuição Σ β_j·(x_j − center_j). */

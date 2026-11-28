@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { before, describe, it } from "node:test";
 import { G6_FIXTURE } from "./g6-bridge.fixture";
 import { CONTEXT_COLUMNS } from "./v4/features";
+import { V4_DEFAULT_HYPER } from "./v4/model";
 import { PRED_COLUMNS, REP_COLUMNS } from "./ml-export";
 
 // Corre a ponte como processo: o clube é o da ponte g6 (formato observável: sem truth), numa pasta temporária;
@@ -84,7 +85,7 @@ describe("ponte gerador 7 (Task 8)", () => {
   it("--hyper válido junta-se aos valores por omissão e fica no manifest", () => {
     run(["--preditores", "ultimo", "--hyper", '{"nu":5,"form":{"phi":0.9}}']);
     const { hyper } = JSON.parse(readFileSync(join(obs, "tune7", "manifest_20001-20001.json"), "utf8"));
-    assert.deepEqual([hyper.nu, hyper.form.phi, hyper.form.qLevel, hyper.lambdaClub], [5, 0.9, 1e-6, 100]);
+    assert.deepEqual([hyper.nu, hyper.form.phi, hyper.form.qLevel, hyper.lambdaClub], [5, 0.9, V4_DEFAULT_HYPER.form.qLevel, V4_DEFAULT_HYPER.lambdaClub]);
   });
 
   it("um .py em falta na pasta selada deixa aborted sem o caminho da pasta (nem em --selado nem no ambiente)", () => {
