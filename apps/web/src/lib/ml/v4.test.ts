@@ -6,7 +6,7 @@ import { checkCausality, checkSessionLeak, dayNumber, HORIZONS, runBacktest, ses
 import { createRng } from "./rng";
 import { generateDataset, SCENARIOS } from "./synthetic";
 import { V4 } from "./v4";
-import { fitV4, repSessionPosterior } from "./v4/model";
+import { fitV4, repSessionPosterior, V4_DEFAULT_HYPER } from "./v4/model";
 import type { SessionPrior } from "./v4/session";
 
 const dataset = generateDataset({ ...SCENARIOS.multiano, athletes: 6, seasons: 1, firstSeason: 2025, arrivals: 0 }, 3) as unknown as Dataset;
@@ -150,6 +150,18 @@ describe("v4.0", () => {
     assert.ok(ratios.length > 50, `${ratios.length} reps no 2.º dia`);
     const worst = ratios.reduce((w, r) => (Math.abs(Math.log(r)) > Math.abs(Math.log(w)) ? r : w), 1);
     assert.ok(worst > 1 / 3 && worst < 3, `pior razão previsto/real ${worst.toFixed(4)}`);
+  });
+
+  it("lambdaClub prende os três níveis de β: com λ enorme, grupo e atleta não se afastam do pai", () => {
+    const fit = fitV4(team, team.anchorDay + 200, { ...V4_DEFAULT_HYPER, lambdaClub: 1e12 });
+    const groupOf = new Map(dataset.athletes.map((info) => [info.id, info.group]));
+    const gap = (beta: number[], parent: number[]) => Math.max(...beta.map((b, j) => Math.abs(b - parent[j])));
+    const gaps = [
+      ...[...fit.beta.group.values()].map((beta) => gap(beta, fit.beta.club)),
+      ...[...fit.beta.athlete].map(([id, beta]) => gap(beta, fit.beta.group.get(groupOf.get(id)!)!)),
+    ];
+    assert.ok(gaps.length >= 6, `${gaps.length} grupos e atletas`);
+    assert.ok(Math.max(...gaps) < 1e-4, `maior desvio face ao pai ${Math.max(...gaps)}`);
   });
 
   it("cobertura plausível", () => {
