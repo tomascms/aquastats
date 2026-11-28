@@ -332,7 +332,8 @@ de 51 s), que o v3.0 também falha.
 **Correção**, no mesmo sítio por onde passam todos os caminhos de previsão. Sem clamp e sem guarda defensiva:
 
 1. **`offsetStep`**: prior γ ~ N(1, 0,1²) no declive do perfil. A priori, o tempo cresce em proporção à distância
-   (ritmo constante). A média 1 e o desvio 0,1 são constantes do modelo, não afinadas.
+   (ritmo constante). A média 1 e o desvio 0,1 são constantes do modelo: três alternativas foram avaliadas em tune7
+   (tabela abaixo) e não foram adotadas.
 2. **`betaStep`, `level`**: a variância de cada nível passa a 1/(1/τ²_EB + λ/σ̄²). O desvio face ao pai também leva o
    prior do ridge do clube, N(0, σ̄²/λ), e `lambdaClub` passa a governar os três níveis.
 
@@ -351,7 +352,15 @@ o 2.º as outras distâncias. A pior razão previsto/real no 2.º dia era 0,0157
 | 1 + 2, desvio de γ 0,316 | 49 | 0 | 2,7559 |
 | 1 + 2, média de γ 1,05 | 49 | 0 | 2,7424 |
 
-As constantes do prior de γ não se afinam: a sensibilidade é ≤ 0,014 pp.
+As constantes do prior de γ foram avaliadas e não foram adotadas. A maior diferença de MAPE face a 1 + 2 é 0,0141 pp
+(2,7565 − 2,7424 com os valores da tabela).
+
+Proxy: `apps/web/scripts/ml-v4-variantes.ts`, com `apps/web/scripts/ml-v4-variantes-modelo.ts` (o `model.ts` de 26f7218
+com cada variante ligável). Há uma linha `ml-v4-variantes` em `docs/ml/runs.jsonl` por variante, as 15 que correram
+(as da tabela e B, 1 + B, 1 + C, 1 + D, 1 + B + C, 1 + B + D, 1 + B + C + D e 1 + B + 2). As variantes correram em
+rascunho antes de os scripts estarem no repositório. As linhas foram registadas depois (`"registadoDepois":
+"2026-11-28"`), com o SHA-256 dos dois scripts commitados e os números do rascunho. Os scripts commitados reproduzem
+byte a byte as linhas por semente de "sem correção" (20001, 20002) e de 1 + 2 (20023).
 
 Três outras correções foram testadas e ficaram de fora, porque 1 + 2 chega e é a mais simples:
 
@@ -364,14 +373,19 @@ Três outras correções foram testadas e ficaram de fora, porque 1 + 2 chega e 
 Reps: tune7 20001–20048, horizonte dia, reps plausíveis sem fallback vazio do v4.0 (1 630 780 reps, as do MAPE do
 torneio).
 
-| | v3.0 | v4.0, secção 8 | v4.0, esta adenda |
-|---|---|---|---|
-| > 3× ou < 1/3 | 53 | 1389 (251 acima, 1138 abaixo) | **53** (0 acima, 53 abaixo) |
-| > 10× ou < 1/10 | 0 | 177 | **0** |
-| > 100× ou < 1/100 | 0 | 76 | 0 |
-| MAPE (%) | 3,1692 | 2,9363 | **2,6483** |
+| | v3.0 | v4.0, constantes iniciais (`v4-22ba79a77e`) | v4.0, secção 8 (`v4-0b5a251145`) | v4.0, esta adenda (`v4-a185fa6dcc`) |
+|---|---|---|---|---|
+| > 3× ou < 1/3 | 53 | 1510 (345 acima, 1165 abaixo) | 1389 (251 acima, 1138 abaixo) | **53** (0 acima, 53 abaixo) |
+| > 10× ou < 1/10 | 0 | 217 | 177 | **0** |
+| > 100× ou < 1/100 | 0 | 113 | 76 | 0 |
+| MAPE (%) | 3,1692 | 75,4784 | 2,9363 | **2,6483** |
 
 O v3.0 nas suas próprias reps (1 637 837) dá 54, 0 e 3,1871 %.
+
+Contagens de `ml/scripts/contar_explosoes_v4.py`, uma linha `contar_explosoes_v4` em `docs/ml/runs.jsonl` por coluna do
+v4.0. Nas três, o v3.0 conta-se nas mesmas reps do v4.0 (`"mesmasReps": true`, 1 630 780 reps) e sai da pasta
+`v4-22ba79a77e`. Os números refeitos com o script do repositório são iguais aos desta adenda antes da refeitura. As três
+linhas correram com o script em disco antes do commit; o commit 48875ba guarda-o sem mudanças.
 
 As 53 reps que ficam são todas < 1/3 (a pior é 0,184), em 53 sessões de 19 clubes, 2 % na primeira semana. O v4 prevê
 o tempo habitual e o tempo registado é cerca de 3× maior (p. ex. 50 m em 106 s). O v3.0 também falha por mais de 3× em
@@ -424,6 +438,18 @@ Razões de tempo medidas:
 Rondas: 1 = pontos 1–8, 2 = 9–14, 3 = 15–16, 4 = 17–18. O ponto 16 é o menor MAPE de toda a busca e cumpre a razão de
 tempo.
 
+Código da reafinação. As linhas `torneio_v4:afinar` dizem commit 26f7218 e `"dirty": true`, porque a correção ainda não
+estava commitada. O código que correu é o `model.ts` de cdef094 com duas diferenças:
+
+- `V4_DEFAULT_HYPER` ainda com `iterations` 1 e `lambdaClub` 10, os valores da secção 8. Cada ponto sobrepõe-lhes a sua
+  mudança.
+- Dois comentários com o texto anterior: "γ = m/(2·ld)" e "variâncias da diagonal por ebTau2, combinadas com o ridge
+  do clube".
+
+Os outros ficheiros de `CODIGO_V4` são iguais em 26f7218 e em cdef094. Com esse código, `chave_v4` dá de novo as
+pastas dos pontos 1, 7, 14, 15, 16 e 18 (uma ou duas de cada ronda). A chave inclui o SHA-256 de cada ficheiro de
+`CODIGO_V4`.
+
 ### A.4 Valores congelados do v4 (substituem a secção 8)
 
 São os de `V4_DEFAULT_HYPER` em `apps/web/src/lib/ml/v4/model.ts`.
@@ -441,7 +467,46 @@ São os de `V4_DEFAULT_HYPER` em `apps/web/src/lib/ml/v4/model.ts`.
 | kappaScale | 80 | 80 |
 | lambdaClub | 10 | **1000** |
 
-Constantes novas do modelo, não afinadas: prior do declive do perfil γ ~ N(1, 0,1²).
+Constantes novas do modelo, avaliadas e não adotadas (A.1): prior do declive do perfil γ ~ N(1, 0,1²).
+
+**Puxamento de β, medido.** A secção 7.2 do desenho diz que o puxamento de β é aprendido com os dados. Com os valores
+congelados, não é bem assim.
+
+- Medição: tune7 20001–20012, horizonte dia, última iteração de cada ajuste, 12 colunas de contexto padronizadas.
+- Instrumento: uma cópia de rascunho do `model.ts` com uma linha de registo em `level`. O `model.ts` não mudou.
+- Registo: linha `medir-puxamento-beta` em `docs/ml/runs.jsonl`.
+- "1.ª quinzena" são os ajustes dos primeiros 14 dias de dados do clube. "Último terço" é o último terço dos dias de
+  ajuste.
+
+Ordens de grandeza (mediana, e entre parênteses os quantis de 10 % e 90 %):
+
+- σ̄², a média de σ² dos atletas treinados: 2,95e-4 (2,4e-4 a 4,3e-4).
+- Precisão do prior do ridge, λ/σ̄²: 3,4e6 (2,4e6 a 4,1e6).
+
+Qual dos dois termos de 1/τ² = 1/τ²_EB + λ/σ̄² manda, por coluna e ajuste:
+
+- **O chão do EB manda.** 1/τ²_EB está no chão de `ebTau2` (τ² = 1e-8, precisão 1e8) em 79 % das colunas dos grupos e
+  68 % das dos atletas. Na 1.ª quinzena, 89 % e 97 %. Aí o β fica preso ao do pai e λ quase não conta.
+- **O ridge manda** (λ/σ̄² > 10 × 1/τ²_EB) em 7 % das colunas dos grupos e 11 % das dos atletas.
+  - Nessas colunas o EB vê dispersão entre unidades. O puxamento é, na prática, um ridge de força fixada por λ.
+  - É o caso da causa 2: 1/τ²_EB ≈ 53 (τ² = 0,019) contra λ/σ̄² da ordem de 10⁶.
+  - O menor 1/τ²_EB medido é 0,49 (atletas, 1.ª quinzena).
+- **Os dois contam** (mesma ordem de grandeza) nas restantes: 14 % das colunas dos grupos e 21 % das dos atletas.
+
+Peso dos dados no β, A_jj/(A_jj + 1/τ²). São medianas por unidade e coluna com dados:
+
+| | 1.ª quinzena, grupos | 1.ª quinzena, atletas | último terço, grupos | último terço, atletas |
+|---|---|---|---|---|
+| com o ridge (congelado) | 0,014 | 0,0007 | 0,46 | 0,28 |
+| só com o EB | 0,015 | 0,0007 | 0,50 | 0,62 |
+
+No arranque da época, os β de grupo e de atleta ficam quase nos do pai. Isso vem sobretudo do chão do EB, não de λ.
+Mais tarde, o ridge corta para menos de metade o peso dos dados no β do atleta.
+
+Em suma, o puxamento de β não é aprendido com os dados no sentido da 7.2:
+
+- na maioria das colunas é o chão do EB (β igual ao do pai);
+- onde o EB vê dispersão, é um ridge cuja força λ fixa, e λ foi afinado em tune7 (A.3).
 
 Resultados em tune7 20001–20048:
 
