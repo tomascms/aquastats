@@ -4,6 +4,7 @@ nem em dados reais de dev7/confirm7."""
 import hashlib
 import importlib.util
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -64,11 +65,16 @@ def _crit(dmape=-0.3, p=0.01, passa=True):
             "outros": {}}
 
 
-@pytest.fixture
-def env(tmp_path, monkeypatch):
+def _modulo():
     spec = importlib.util.spec_from_file_location("torneio_v4", SCRIPT)
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
+    return m
+
+
+@pytest.fixture
+def env(tmp_path, monkeypatch):
+    m = _modulo()
     sel = tmp_path / "selado"
     sel.mkdir()
     linhas = []
@@ -138,6 +144,116 @@ def test_grelha_invalida(env, ponto):
 
 def test_grelha_valida(env):
     env.m.validar_grelha([{}, {"form": {"qTrend": 1e-8, "phi": 0.95}, "refitDays": 7, "nu": 6, "iterations": 5}])
+
+
+# ---------- congelado (o código que corre é o do pré-registo) ----------
+
+@pytest.fixture
+def repo(tmp_path, monkeypatch):
+    """Repositório git temporário: um ficheiro de código x/a.py e o pré-registo com a tabela de SHA-256."""
+    m = _modulo()
+    r = tmp_path / "repo"
+    (r / "x").mkdir(parents=True)
+    (r / "docs" / "ml").mkdir(parents=True)
+
+    def git(*a):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.autocrlf=false", *a], cwd=r,
+                       check=True, capture_output=True)
+
+    def pre(sha, tabela=True):
+        linha = f"| `x/a.py` | `{sha}` |\n" if tabela else ""
+        (r / m.PRE_REGISTO).write_bytes(("# pré-registo\n\n| Ficheiro | SHA-256 |\n|---|---|\n" + linha).encode())  # blob LF
+
+    def commit():
+        git("add", "-A")
+        git("commit", "-q", "-m", "c")
+
+    git("init", "-q")
+    codigo = b"print(1)\n"
+    (r / "x" / "a.py").write_bytes(codigo)
+    monkeypatch.setattr(m, "ROOT", r)
+    ns = type("R", (), {})()
+    ns.m, ns.r, ns.pre, ns.commit, ns.sha = m, r, pre, commit, hashlib.sha256(codigo).hexdigest()
+    return ns
+
+
+def test_congelado_passa_com_tabela_e_disco_iguais_a_head(repo):
+    repo.pre(repo.sha)
+    repo.commit()
+    out = repo.m.congelado()
+    assert out["x/a.py"] == repo.sha and set(out) == {repo.m.PRE_REGISTO, "x/a.py"}
+    (repo.r / "x" / "a.py").write_bytes(b"print(1)\r\n")  # só o fim de linha (checkout com CRLF): é o mesmo código
+    assert repo.m.congelado()["x/a.py"] == repo.sha
+
+
+def test_congelado_recusa_codigo_mudado_e_commitado_depois(repo):
+    repo.pre(repo.sha)
+    repo.commit()
+    (repo.r / "x" / "a.py").write_bytes(b"print(2)\n")
+    repo.commit()
+    with pytest.raises(ValueError, match="x/a.py mudou desde o pré-registo"):
+        repo.m.congelado()
+
+
+def test_congelado_recusa_sem_tabela(repo):
+    repo.pre(repo.sha, tabela=False)
+    repo.commit()
+    with pytest.raises(ValueError, match="sem a tabela"):
+        repo.m.congelado()
+
+
+def test_congelado_recusa_codigo_por_commitar(repo):
+    repo.pre(repo.sha)
+    repo.commit()
+    (repo.r / "x" / "a.py").write_bytes(b"print(2)\n")  # HEAD bate com a tabela, mas o que correria é outro
+    with pytest.raises(ValueError, match="x/a.py em disco"):
+        repo.m.congelado()
+
+
+def test_congelado_recusa_pre_registo_por_commitar(repo):
+    repo.pre(repo.sha)
+    repo.commit()
+    repo.pre("0" * 64)
+    with pytest.raises(ValueError, match="pre-registo-v4.md em disco"):
+        repo.m.congelado()
+
+
+# ---------- chave da cache da afinação ----------
+
+def test_chave_v4_muda_com_o_codigo(env, monkeypatch):
+    m = env.m
+    assert "apps/web/src/lib/ml/v4/model.ts" in m.CODIGO_V4  # onde vivem os valores por omissão (V4_DEFAULT_HYPER)
+    assert not any(p.endswith(".test.ts") for p in m.CODIGO_V4)
+    k = m.chave_v4({"iterations": 2}, [20001, 20048], "v4")
+    assert k == m.chave_v4({"iterations": 2}, [20001, 20048], "v4")
+    assert k != m.chave_v4({"iterations": 3}, [20001, 20048], "v4") != m.chave_v4({"iterations": 2}, [20001, 20024], "v4")
+    monkeypatch.setattr(m, "_sha_codigo", lambda paths: "outro")
+    assert m.chave_v4({"iterations": 2}, [20001, 20048], "v4") != k
+
+
+def test_chave_b_muda_com_os_valores_por_omissao_e_o_codigo(env, monkeypatch):
+    m = env.m
+    assert "ml/src/aquastats_ml/v4_b.py" in m.CODIGO_B
+    k = m.chave_b({}, [20001, 20048], "t")
+    assert k == m.chave_b({"learning_rate": v4_b.LGB_PARAMS["learning_rate"]}, [20001, 20048], "t")  # o ponto efetivo
+    monkeypatch.setitem(v4_b.LGB_PARAMS, "learning_rate", 0.5)
+    k2 = m.chave_b({}, [20001, 20048], "t")
+    assert k2 != k
+    monkeypatch.setattr(m, "_sha_codigo", lambda paths: "outro")
+    assert m.chave_b({}, [20001, 20048], "t") != k2
+
+
+def test_sha_codigo_muda_com_os_bytes_e_ignora_o_fim_de_linha(env, monkeypatch, tmp_path):
+    m = env.m
+    (tmp_path / "x").mkdir()
+    f = tmp_path / "x" / "a.ts"
+    f.write_bytes(b"export const A = 1;\n")
+    monkeypatch.setattr(m, "ROOT", tmp_path)
+    s = m._sha_codigo(["x/a.ts"])
+    f.write_bytes(b"export const A = 1;\r\n")
+    assert m._sha_codigo(["x/a.ts"]) == s
+    f.write_bytes(b"export const A = 2;\n")
+    assert m._sha_codigo(["x/a.ts"]) != s
 
 
 def test_afinar_so_tune7(env):

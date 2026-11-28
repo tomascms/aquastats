@@ -33,7 +33,6 @@ import pandas as pd
 from aquastats_ml import runlog, v4_b
 from aquastats_ml import v4_eval as ev
 from aquastats_ml.seeds import SEED_SETS, check_confirm7, check_dev_once, resolve
-from aquastats_ml.v3_eval import _committed_sha
 
 ROOT = Path(__file__).resolve().parents[2]
 WEB = ROOT / "apps" / "web"
@@ -140,15 +139,30 @@ def sha_gerador() -> None:
             raise ValueError("SHA do gerador 7 não bate com docs/ml/gerador-7.sha256")
 
 
+def _disco(p: str) -> str:
+    """SHA-256 dos bytes em disco com LF (o código que de facto corre), comparável ao blob commitado (eol=lf)."""
+    return hashlib.sha256((ROOT / p).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
+def _head(p: str) -> str:
+    """SHA-256 do blob de p em HEAD."""
+    return hashlib.sha256(subprocess.run(["git", "show", f"HEAD:{p}"], cwd=ROOT, capture_output=True, check=True).stdout).hexdigest()
+
+
 def congelado() -> dict:
-    """SHA-256 em HEAD dos ficheiros da tabela do pré-registo (commitado); recusa se algum mudou desde então."""
-    sha = {PRE_REGISTO: _committed_sha(ROOT, PRE_REGISTO)}
+    """Recusa a menos que o pré-registo esteja commitado e cada ficheiro da sua tabela tenha, em HEAD e em disco (o código que
+    corre), o SHA-256 lá escrito: nem código mudado depois, nem alterações por commitar."""
     tabela = re.findall(r"^\| `([^`]+/[^`]+)` \| `([0-9a-f]{64})` \|", (ROOT / PRE_REGISTO).read_text(encoding="utf-8"), re.M)
     if not tabela:
         raise ValueError("pré-registo sem a tabela de SHA-256")
+    sha = {PRE_REGISTO: _head(PRE_REGISTO)}
+    if _disco(PRE_REGISTO) != sha[PRE_REGISTO]:
+        raise ValueError(f"{PRE_REGISTO} em disco difere de HEAD (alterado e por commitar)")
     for p, s in tabela:
-        if _committed_sha(ROOT, p) != s:
+        if _head(p) != s:
             raise ValueError(f"{p} mudou desde o pré-registo")
+        if _disco(p) != s:
+            raise ValueError(f"{p} em disco difere do pré-registo (alterado e por commitar)")
         sha[p] = s
     return sha
 
@@ -266,6 +280,28 @@ def _chave(obj) -> str:
     return hashlib.sha256(json.dumps(obj, sort_keys=True).encode()).hexdigest()[:10]
 
 
+# O código que um ponto da afinação corre entra na chave da cache: mudar o modelo ou os valores por omissão
+# (V4_DEFAULT_HYPER em v4/model.ts, LGB_PARAMS em v4_b.py) dá uma pasta nova em vez de reaproveitar um resultado antigo.
+CODIGO_B = ["ml/src/aquastats_ml/v4_b.py", "ml/src/aquastats_ml/v4_eval.py", "ml/src/aquastats_ml/stats.py",
+            "ml/src/aquastats_ml/fallback.py"]
+CODIGO_V4 = sorted([*(p.relative_to(ROOT).as_posix() for p in (WEB / "src" / "lib" / "ml" / "v4").glob("*.ts")
+                      if not p.name.endswith(".test.ts")),
+                    "apps/web/src/lib/ml/v4.ts", "apps/web/scripts/ml-g7-ponte.ts", *CODIGO_B])
+
+
+def _sha_codigo(paths: list[str]) -> str:
+    return _chave({p: _disco(p) for p in paths})
+
+
+def chave_v4(hyper: dict, seeds: list[int], preditores: str) -> str:
+    return _chave({"hyper": hyper, "sementes": [seeds[0], seeds[-1]], "preditores": preditores, "codigo": _sha_codigo(CODIGO_V4)})
+
+
+def chave_b(params: dict, seeds: list[int], tabelas: str) -> str:
+    return _chave({"params": {**v4_b.LGB_PARAMS, **params}, "sementes": [seeds[0], seeds[-1]], "tabelas": tabelas,
+                   "codigo": _sha_codigo(CODIGO_B)})
+
+
 def _s(t0: float) -> float:
     return round(time.time() - t0, 1)
 
@@ -275,7 +311,7 @@ def _s(t0: float) -> float:
 def ponto_v4(hyper: dict, seeds: list[int], a) -> dict:
     """Um ponto da grelha do v4 numa pasta própria (reaproveitado se já correu). Com o v3.0 nos preditores corre também o
     B e os critérios dos dois concorrentes, tal como em dev7: é o que mede o tempo por clube."""
-    d = AFINAR / f"v4-{_chave({'hyper': hyper, 'sementes': [seeds[0], seeds[-1]], 'preditores': a.preditores})}"
+    d = AFINAR / f"v4-{chave_v4(hyper, seeds, a.preditores)}"
     if (d / "resultado.json").exists():
         return json.loads((d / "resultado.json").read_text(encoding="utf-8"))
     t = d / "tune7"
@@ -319,7 +355,7 @@ def ponto_v4(hyper: dict, seeds: list[int], a) -> dict:
 def ponto_b(params: dict, seeds: list[int], a) -> dict:
     """Um ponto da grelha do B sobre as tabelas v3.0 de --tabelas (ligadas, nunca reescritas), numa pasta própria."""
     src = a.tabelas
-    d = AFINAR / f"B-{_chave({'params': params, 'sementes': [seeds[0], seeds[-1]], 'tabelas': src.relative_to(ROOT).as_posix()})}"
+    d = AFINAR / f"B-{chave_b(params, seeds, src.relative_to(ROOT).as_posix())}"
     if (d / "resultado.json").exists():
         return json.loads((d / "resultado.json").read_text(encoding="utf-8"))
     t = d / "tune7"
