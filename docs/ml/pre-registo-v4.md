@@ -259,7 +259,7 @@ e confirm7 se algum mudar.
 | `apps/web/src/lib/ml/v4/session.ts` | `aff154a9370251050885e46399d493654830cced3794cb523a5cc79a3c1fc467` |
 | `apps/web/src/lib/ml/v4.ts` | `dcd8a06ea80dc0bf0296405dd7c16b749397a2084a39d1806e7a75bd1ef025b8` |
 | `ml/src/aquastats_ml/v4_b.py` | `3c7e451dda5b77919f987e3e203b06145554412b296c9507d30d693cdf77d66a` |
-| `ml/src/aquastats_ml/v4_eval.py` | `de371d0f2a4ad38071f42b4658c52b8e9757ae96a7506abdfb31a895e50a6f91` |
+| `ml/src/aquastats_ml/v4_eval.py` | `7a008e570371f3dfaaed3a2e190396afd0a66e94507ae5cef883c0fdccb0843e` |
 | `apps/web/scripts/ml-g7-ponte.ts` | `2662e453f3a903b991a14b4550dad77b968e6342fa4ec54da5be3a4628551e48` |
 | `ml/scripts/torneio_v4.py` | `c97d9daee714fb435789d7b9cbcf7f0337b9b3f54ae24692d4e9b0062b500967` |
 | `ml/src/aquastats_ml/stats.py` | `694a2931c583f762441165a54bc1e188b2c4eb1cc782fd7bef0037925d948b56` |
