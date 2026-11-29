@@ -548,3 +548,40 @@ linha do pré-registo; o teste é `test_congelado_adenda_substitui_a_linha_antig
 Os outros ficheiros da secção 9 não mudaram.
 
 Nenhum dado dev7 ou confirm7 foi gerado ou visto antes desta adenda.
+
+## Adenda 2026-11-29 (interrupção de dev7)
+
+**O que aconteceu.** `fase_dev7 --concorrente v4` arrancou em 2026-11-28T13:08Z (linha `inicio` de `v4-v4`). A geração
+acabou (984 `<semente>.json`). A ponte corria em 12 processos de 82 sementes quando o PC se desligou, por volta de
+2026-11-29 06:10Z. Há 963 de 984 trios `<semente>_{reps,pred,ctx}.csv` e 8 gamas com `manifest_<de>-<até>.json`. Sem
+manifest ficaram as gamas 21083-21164, 21247-21328, 21329-21410 e 21821-21902 (328 sementes).
+
+**Nada foi calculado nem visto.** Não existia nenhum critério nem nenhum `docs/ml/results/v4-dev7-*.json`: o `avaliar`
+só corre depois de a ponte acabar. Não há linha `feito` nem `aborted` de `v4-v4`.
+
+**Porque é a mesma corrida.** As mesmas 984 sementes, o código congelado (`congelado()` passa, com a tabela abaixo) e
+uma ponte determinística para cada semente. Não se escolhe nada: refaz-se o que faltava com a ferramenta congelada.
+A retoma não é uma segunda corrida de dev7 e não gasta a regra de uma corrida por concorrente.
+
+**Procedimento** (`ml/scripts/retomar_dev7_v4.py`, que reutiliza o `torneio_v4.py` sem o mudar):
+
+1. Recusa, antes de escrever qualquer linha, se `congelado()` ou `sha_gerador()` falham; se `runs.jsonl` não tem
+   exatamente uma linha de `v4-v4` e essa o `inicio`; se existe `v4-dev7-v4.json`, `v4-dev7-B.json` ou
+   `v4-dev7-decisao.json`; se faltam `<semente>.json`; ou se as sementes sem manifest não são gamas inteiras de
+   `np.array_split(dev7, 12)`.
+2. Guarda o SHA-256 dos três CSV de cada semente por cobrir que tenha a linha `{"seed": …}` no log da sua gama (essas
+   acabaram de escrever; as outras podem estar a meio). Só bytes, nunca valores.
+3. Escreve uma linha `retoma` com `experiment: "v4-v4"`, o motivo e as gamas.
+4. Refaz as 4 gamas inteiras com a ponte congelada, cada uma em 3 partes contíguas (12 processos em paralelo, log em
+   `ponte_<a>-<b>.log`); a ponte escreve os manifests. Falha de um processo dá `aborted`.
+5. Compara os hashes com os novos; qualquer diferença dá `aborted` com "ponte não determinística".
+6. Fecha como o `fase_dev7` do v4: `avaliar`, `v4-dev7-v4.json` (com `retoma: {gamas, iguais, comparadas}`) e a linha
+   `feito` com `retomado: true`.
+
+### SHA-256 do código novo (blob commitado, LF)
+
+| Ficheiro | SHA-256 |
+|---|---|
+| `ml/scripts/retomar_dev7_v4.py` | `3b969cc7a28d3b7e0bee22d31f56b31df82148693b203483b189492f53d5466c` |
+
+Nenhum resultado de dev7 foi calculado ou visto antes desta adenda.
