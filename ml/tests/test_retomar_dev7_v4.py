@@ -43,12 +43,17 @@ def test_partes_contiguas_sem_buracos_nem_sobreposicao():
 
 def _runs(tmp_path, *estados):
     p = tmp_path / "runs.jsonl"
-    p.write_text("".join(json.dumps({"experiment": e, "status": s}) + "\n" for e, s in estados), encoding="utf-8")
+    p.write_text("".join(json.dumps({"experiment": e, "status": s, "fase": (f[0] if f else "dev7")}) + "\n"
+                         for e, s, *f in estados), encoding="utf-8")
     return p
 
 
 def test_checar_runs_aceita_so_o_inicio(tmp_path):
     r.checar_runs(_runs(tmp_path, ("ponte", "inicio"), ("v4-v4", "inicio"), ("ponte", "feito")))
+
+
+def test_checar_runs_ignora_as_linhas_de_afinar(tmp_path):
+    r.checar_runs(_runs(tmp_path, ("v4-v4", "feito", "afinar"), ("v4-v4", "aborted", "afinar"), ("v4-v4", "inicio")))
 
 
 @pytest.mark.parametrize("extra", ["feito", "aborted", "retoma"])

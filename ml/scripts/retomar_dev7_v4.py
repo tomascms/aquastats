@@ -51,7 +51,8 @@ def partes(a: int, b: int, n: int = 3) -> list[tuple[int, int]]:
 def checar_runs(runs: Path) -> None:
     """Exatamente uma linha de v4-v4 e é o `inicio`: nem `feito`, nem `aborted`, nem uma retoma anterior."""
     linhas = [json.loads(x) for x in runs.read_text(encoding="utf-8").splitlines() if x.strip()]
-    estados = [r.get("status") for r in linhas if r.get("experiment") == EXP]
+    estados = [r.get("status") for r in linhas
+               if r.get("experiment") == EXP and (r.get("fase") == "dev7" or r.get("seedSet") == "g7dev7")]
     if estados != ["inicio"]:
         raise ValueError(f"runs.jsonl: v4-v4 tem de ter só a linha inicio (tem {estados})")
 
