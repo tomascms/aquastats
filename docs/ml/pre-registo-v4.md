@@ -585,3 +585,15 @@ A retoma não é uma segunda corrida de dev7 e não gasta a regra de uma corrida
 | `ml/scripts/retomar_dev7_v4.py` | `3b969cc7a28d3b7e0bee22d31f56b31df82148693b203483b189492f53d5466c` |
 
 Nenhum resultado de dev7 foi calculado ou visto antes desta adenda.
+
+**Correção antes de retomar (revisão).** Três mudanças ao script, antes de correr: (1) uma semente em dois manifests
+recusa-se antes de qualquer linha em `runs.jsonl`; (2) exige-se o `ponte_<a>-<b>.log` original de cada gama e pelo menos
+uma semente comparável por gama; (3) como a falta de energia pode deixar a linha do log no disco sem os dados (não há
+fsync), só se comparam as sementes com linha JSON no log cujos três CSV estão intactos (existem e têm cabeçalho mais
+`reps` linhas em `reps` e `ctx`, mais `predictions` em `pred`, contadas em bytes). As outras refazem-se na mesma e ficam
+registadas como `incompletas` na linha `retoma` e em `v4-dev7-v4.json`. O SHA do script passa a ser o da linha seguinte
+(a última linha vale em `congelado()`). Nenhum resultado de dev7 foi calculado ou visto.
+
+| Ficheiro | SHA-256 |
+|---|---|
+| `ml/scripts/retomar_dev7_v4.py` | `46292bcce973d9ccea6d8b7bcc98bfbeb27a7a1467d1d79414c6e8ff476d4d2c` |
