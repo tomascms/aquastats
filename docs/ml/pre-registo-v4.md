@@ -597,3 +597,9 @@ registadas como `incompletas` na linha `retoma` e em `v4-dev7-v4.json`. O SHA do
 | Ficheiro | SHA-256 |
 |---|---|
 | `ml/scripts/retomar_dev7_v4.py` | `46292bcce973d9ccea6d8b7bcc98bfbeb27a7a1467d1d79414c6e8ff476d4d2c` |
+
+**Correção do filtro.** `checar_runs` só conta as linhas de `v4-v4` da fase dev7 (`fase == "dev7"` ou `seedSet == "g7dev7"`): a afinação também regista como `v4-v4` (60 `feito` e 1 `aborted`) e a recusa disparou sem escrever nada. A última linha da tabela vale.
+
+| Ficheiro | SHA-256 |
+|---|---|
+| `ml/scripts/retomar_dev7_v4.py` | `6b79e008368b6a556b61460db571a27aa2e52765b721558d38e2fb7a1b5a795f` |
