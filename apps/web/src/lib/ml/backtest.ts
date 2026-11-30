@@ -850,7 +850,9 @@ export const sessionKey = (row: TrainingRep) => `${row.workoutId}|${row.date}|${
 
 /**
  * Teammates' times must not move an athlete's prediction unless they were already swum.
- * - rep: teammates' reps in series >= j and the athlete's own in series > j change; the athlete's reps in series j must not move;
+ * - rep: teammates' reps in series >= j (session order) and the athlete's own reps in series after j (the athlete's own order,
+ *   first occurrence of each series in their list) change; the athlete's reps in series j must not move. Own series already swum
+ *   before j are never touched, even if the session order (minimum position over athletes) puts them after j;
  * - day: every rep of the session and of later dates changes, except the athlete's; the athlete's reps in the session must not move.
  * A series is `blockId|round|segmentIndex`, ordered by where its first rep falls in the session.
  */
@@ -880,12 +882,18 @@ export function checkSessionLeak(predictor: Predictor, team: TeamData, horizon: 
     const series = [...bySession.get(session)!.entries()].sort((a, b) => a[1] - b[1] || (a[0] < b[0] ? -1 : 1)).map(([key]) => key);
     const serieOf = (row: TrainingRep) => series.indexOf(serieKey(row));
     const date = session.split("|")[1];
+    // Own order: first occurrence of each series in the athlete's list for this session.
+    const ownOrder = new Map<string, string[]>();
+    for (const athleteId of athletesOf.get(session)!) ownOrder.set(athleteId, [...new Set(team.rows.get(athleteId)!.filter((row) => sessionKey(row) === session).map(serieKey))]);
     // The day perturbation does not depend on the series, so it runs once (cutoff `#dia`); rep runs per series (`#j`).
     for (let j = 0; j < (horizon.kind === "day" ? 1 : series.length); j += 1) {
       for (const athleteId of athletesOf.get(session)!) {
+        const mine = ownOrder.get(athleteId)!;
+        if (horizon.kind === "rep" && !mine.includes(series[j])) continue;
         const move = (row: TrainingRep, own: boolean) => {
           if (horizon.kind === "day") return !own && (sessionKey(row) === session || row.date > date);
-          return sessionKey(row) === session && (own ? serieOf(row) > j : serieOf(row) >= j);
+          if (sessionKey(row) !== session) return false;
+          return own ? mine.indexOf(serieKey(row)) > mine.indexOf(series[j]) : serieOf(row) >= j;
         };
         const rows = new Map<string, TrainingRep[]>();
         for (const [id, list] of team.rows) rows.set(id, list.map((row) => (move(row, id === athleteId) ? { ...row, timeS: row.timeS * 1.3 } : row)));

@@ -399,6 +399,56 @@ describe("session leak check", () => {
     assert.deepEqual(checkSessionLeak(ownLater, team, HORIZONS.day), []);
   });
 
+  // Equipa em que a ordem da sessão (s1, s3, s2) difere da do atleta A (s1, s2, s3): o colega B só nada s3.
+  describe("ordem das séries da sessão diferente da do atleta", () => {
+    const base = rows.find(isPlausibleRep)!;
+    const rep = (id: string, serie: number, timeS: number): TrainingRep => ({ ...base, blockId: `b${serie}`, round: 1, segmentIndex: 0, timeS, log: { ...base.log, id } });
+    const mixed: TeamData = {
+      ...team,
+      rows: new Map([
+        ["A", [rep("a1", 1, base.timeS), rep("a2", 2, base.timeS + 1), rep("a3", 3, base.timeS + 2)]],
+        ["B", [rep("b3", 3, base.timeS + 3)]],
+      ]),
+    };
+    const own = (r: TrainingRep, list: TrainingRep[]) => {
+      const order = [...new Set(list.map((x) => x.blockId))];
+      return order.indexOf(r.blockId);
+    };
+
+    it("lastValuePredictor não é apanhado por mexer em reps próprias já nadadas", () => {
+      assert.deepEqual(checkSessionLeak(lastValuePredictor, mixed, HORIZONS.rep), []);
+    });
+
+    it("continua a apanhar quem espreita a rep seguinte do próprio atleta", () => {
+      const peekOwn: Predictor = {
+        name: "peek-own-next",
+        description: "next rep of the athlete in the athlete's own order",
+        predict(input: TeamData) {
+          const out = new Map();
+          for (const list of input.rows.values()) list.forEach((row) => { const next = list.find((r) => own(r, list) === own(row, list) + 1); if (next) out.set(row.log.id, { mean: next.timeS }); });
+          return out;
+        },
+      };
+      assert.ok(checkSessionLeak(peekOwn, mixed, HORIZONS.rep).length > 0);
+    });
+
+    it("continua a apanhar quem espreita os colegas na série j", () => {
+      const peekMates: Predictor = {
+        name: "peek-mates",
+        description: "teammates' time in the same series",
+        predict(input: TeamData) {
+          const out = new Map();
+          for (const [id, list] of input.rows) for (const row of list) {
+            const mate = [...input.rows].filter(([other]) => other !== id).flatMap(([, l]) => l).find((r) => r.blockId === row.blockId);
+            if (mate) out.set(row.log.id, { mean: mate.timeS });
+          }
+          return out;
+        },
+      };
+      assert.ok(checkSessionLeak(peekMates, mixed, HORIZONS.rep).length > 0);
+    });
+  });
+
   it("devolve [] para horizontes que não são rep nem dia", () => {
     assert.deepEqual(checkSessionLeak(sessionPeek, team, HORIZONS.semana), []);
   });
