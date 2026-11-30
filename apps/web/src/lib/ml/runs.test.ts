@@ -51,6 +51,17 @@ describe("runs", () => {
     assert.throws(() => assertSingleConfirmation([inicio, JSON.stringify({ seedSet: "x", seeds: [5209] })], "confirm5", seeds, "t1"), /uma vez/);
     assert.throws(() => assertSingleConfirmation([JSON.stringify({ seedSet: "confirm5", seeds, kind: "confirmacao", status: "aborted", token: "t1" })], "confirm5", seeds, "t1"), /uma vez/);
   });
+  it("confirm7: the voided 2026-11-30 attempt does not count, any other extra line does", () => {
+    const seeds = expand(V4_SEED_SETS.confirm7);
+    const base = { experiment: "v4-B", fase: "confirm7", seedSet: "g7confirm7", seeds: [23001], kind: "confirmacao" };
+    const voided = [
+      JSON.stringify({ ...base, date: "2026-11-30T21:29:31.940Z", status: "inicio", token: "73c10ebfafe812ef76cd3c91bf9c2459" }),
+      JSON.stringify({ ...base, date: "2026-11-30T21:29:33.452Z", status: "aborted", token: "73c10ebfafe812ef76cd3c91bf9c2459" }),
+    ];
+    const inicio = JSON.stringify({ ...base, date: "2026-12-01T10:00:00.000Z", status: "inicio", token: "t1" });
+    assert.doesNotThrow(() => assertSingleConfirmation([...voided, inicio], "g7confirm7", seeds, "t1"));
+    assert.throws(() => assertSingleConfirmation([...voided, inicio, JSON.stringify({ ...base, date: "2026-12-01T10:00:01.000Z", status: "aborted", token: "t1" })], "g7confirm7", seeds, "t1"), /uma vez/);
+  });
   it("a run record carries what reproduces it", () => {
     const r = runRecord({ commit: "abc", dirty: false, generator: "4.0", generatorSha256: "f".repeat(64), seedSet: "tune", seeds: [1, 2], node: "v24.0.0", args: ["--save", "x"], save: "x" }, new Date("2026-11-09T10:00:00Z"));
     assert.equal(r.date, "2026-11-09T10:00:00.000Z");

@@ -1,5 +1,6 @@
 """Conjuntos de sementes v2 (espelham V2_SEED_SETS em apps/web/src/lib/ml/runs.ts) e recusa de sementes gastas."""
 import json
+import os
 from pathlib import Path
 
 SEED_SETS = {"tune": range(7001, 7006), "dev": range(7101, 7116), "confirm": range(8001, 8016),
@@ -11,6 +12,9 @@ SEED_SETS = {"tune": range(7001, 7006), "dev": range(7101, 7116), "confirm": ran
 # Desenvolvimento e confirmação fechados (2026-11-11): gastas por pertença, seja qual for o spec (nome, "7101-7114"…).
 # confirm5 (5201–5215) gasta na confirmação única do v3.0 (2026-11-19, ml/scripts/confirmar_v3.py).
 SPENT = {*range(2001, 2016), *range(4001, 4016), *range(6201, 6216), *range(7101, 7116), *range(8001, 8016), *range(5201, 5216)}
+# Tentativa de confirm7 anulada (abortou 1,5 s depois, sem gerar dados): docs/ml/pre-registo-v4.md, adenda 2026-11-30.
+# Espelha CONFIRM7_ANULADAS em apps/web/src/lib/ml/runs.ts.
+CONFIRM7_ANULADAS = {("2026-11-30T21:29:31.940Z", "inicio"), ("2026-11-30T21:29:33.452Z", "aborted")}
 DEFAULT_RUNS = Path(__file__).resolve().parents[3] / "docs" / "ml" / "runs.jsonl"
 
 
@@ -38,7 +42,17 @@ def check_confirm7(runs_path: Path = DEFAULT_RUNS) -> None:
         return
     rows = (json.loads(x) for x in runs_path.read_text(encoding="utf-8").splitlines() if x.strip())
     conf = set(SEED_SETS["confirm7"])
-    if any(r.get("seedSet") == "g7confirm7" or conf & set(r.get("seeds", [])) for r in rows):
+    token = os.environ.get("AQUASTATS_CONFIRM7_TOKEN")
+
+    def gasta(r: dict) -> bool:
+        if not (r.get("seedSet") == "g7confirm7" or conf & set(r.get("seeds", []))):
+            return False
+        if (r.get("date"), r.get("status")) in CONFIRM7_ANULADAS and r.get("experiment") == "v4-B" and r.get("fase") == "confirm7":
+            return False
+        # o gerador selado corre dentro da corrida: só o `inicio` desta corrida (mesmo token) passa
+        return not (token and r.get("status") == "inicio" and r.get("kind") == "confirmacao" and r.get("token") == token)
+
+    if any(gasta(r) for r in rows):
         raise ValueError("Sementes 23001-24000 (confirm7) são de uso único e já há uma linha no registo (também se abortada).")
 
 

@@ -430,3 +430,22 @@ def test_confirm7_inicio_passa_a_guarda_da_ponte_real(env, monkeypatch):
     assert [(r["seeds"][0], r["status"], r["reason"]) for r in ponte if "status" in r] == [(23001, "aborted", "Error"), (23025, "aborted", "Error")]
     assert linhas[-1]["status"] == "aborted" and linhas[-1]["experiment"] == "v4-v4"
     assert str(env.tmp / "selado") not in env.runs.read_text(encoding="utf-8")
+
+
+def test_gerar_passa_o_token_ao_gerador(env, monkeypatch):
+    m, vistos = env.m, []
+
+    class Parou(Exception):
+        pass
+
+    def falso(cmd, **kw):
+        vistos.append(kw.get("env"))
+        raise Parou
+
+    monkeypatch.setattr(m.subprocess, "run", falso)
+    monkeypatch.delenv("AQUASTATS_CONFIRM7_TOKEN", raising=False)
+    for token in ("T", None):
+        with pytest.raises(Parou):
+            m._gerar("confirm7", [23001, 23002], env.dados, token)
+    assert vistos[0]["AQUASTATS_CONFIRM7_TOKEN"] == "T"
+    assert vistos[1] is None

@@ -168,9 +168,11 @@ def congelado() -> dict:
     return sha
 
 
-def _gerar(conjunto: str, seeds: list[int], dados: Path) -> None:
-    """Gera com o CLI selado e aborta se o g7_formato (estratificado desde a 1.ª semente do conjunto) der violações."""
-    if subprocess.run(gen_cmd(conjunto, seeds[0], seeds[-1], dados), cwd=ROOT / "ml").returncode:
+def _gerar(conjunto: str, seeds: list[int], dados: Path, token: str | None = None) -> None:
+    """Gera com o CLI selado e aborta se o g7_formato (estratificado desde a 1.ª semente do conjunto) der violações.
+    Com `token` (confirm7), o gerador vê o `inicio` desta corrida em check_confirm7."""
+    env = {**os.environ, "AQUASTATS_CONFIRM7_TOKEN": token} if token else None
+    if subprocess.run(gen_cmd(conjunto, seeds[0], seeds[-1], dados), cwd=ROOT / "ml", env=env).returncode:
         raise RuntimeError("o gerador falhou")
     pasta = dados / conjunto
     if sorted(pd.read_csv(pasta / "cells.csv")["seed"]) != seeds:
@@ -472,7 +474,7 @@ def fase_confirm7(a) -> None:
     _linha(a.runs, "confirm7", seeds, save, status="inicio", token=token, **info)
     seg, t0 = {}, time.time()
     try:
-        _gerar("confirm7", seeds, a.dados)
+        _gerar("confirm7", seeds, a.dados, token)
         seg["gerar"] = _s(t0)
         ponte("confirm7", seeds, a.dados, a.runs, a.workers, token=token)
         if c == "B":

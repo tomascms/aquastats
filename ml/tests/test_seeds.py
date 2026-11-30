@@ -110,6 +110,59 @@ def test_confirm7_fresh(tmp_path):
     assert len(resolve("confirm7", tmp_path / "runs.jsonl")) == 1000
 
 
+def _anuladas():
+    base = {"experiment": "v4-B", "fase": "confirm7", "seedSet": "g7confirm7", "seeds": [23001, 23002]}
+    return [{**base, "date": "2026-11-30T21:29:31.940Z", "status": "inicio", "kind": "confirmacao", "token": "73c10ebfafe812ef76cd3c91bf9c2459"},
+            {**base, "date": "2026-11-30T21:29:33.452Z", "status": "aborted", "kind": "confirmacao", "token": "73c10ebfafe812ef76cd3c91bf9c2459"}]
+
+
+def _escrever(p, rows):
+    p.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    return p
+
+
+def _inicio(token):
+    return {"experiment": "v4-B", "fase": "confirm7", "seedSet": "g7confirm7", "seeds": [23001], "date": "2026-12-01T10:00:00.000Z",
+            "status": "inicio", "kind": "confirmacao", "token": token}
+
+
+def test_confirm7_anuladas_nao_contam(tmp_path):
+    assert len(resolve("confirm7", _escrever(tmp_path / "r.jsonl", _anuladas()))) == 1000
+
+
+def test_confirm7_aborted_com_outra_data_conta(tmp_path):
+    rows = _anuladas()[:1] + [{**_anuladas()[1], "date": "2026-11-30T21:29:33.453Z"}]
+    with pytest.raises(ValueError, match="confirm7"):
+        resolve("confirm7", _escrever(tmp_path / "r.jsonl", rows))
+
+
+def test_confirm7_token_da_corrida(tmp_path, monkeypatch):
+    monkeypatch.delenv("AQUASTATS_CONFIRM7_TOKEN", raising=False)
+    runs = _escrever(tmp_path / "r.jsonl", _anuladas() + [_inicio("T")])
+    with pytest.raises(ValueError, match="confirm7"):
+        resolve("confirm7", runs)  # sem a variável, o inicio gasta
+    monkeypatch.setenv("AQUASTATS_CONFIRM7_TOKEN", "T")
+    assert len(resolve("confirm7", runs)) == 1000
+    monkeypatch.setenv("AQUASTATS_CONFIRM7_TOKEN", "outro")
+    with pytest.raises(ValueError, match="confirm7"):
+        resolve("confirm7", runs)
+    monkeypatch.setenv("AQUASTATS_CONFIRM7_TOKEN", "T")
+    with pytest.raises(ValueError, match="confirm7"):  # qualquer outra linha continua a gastar
+        resolve("confirm7", _escrever(tmp_path / "r2.jsonl", _anuladas() + [_inicio("T"), {**_inicio("T"), "status": "aborted"}]))
+
+
+def test_confirm7_gerador_em_subprocesso_com_token(tmp_path):
+    """Reprodução do erro de 2026-11-30: o gerador (outro processo) chama check_confirm7 depois do inicio da corrida."""
+    import os
+    import subprocess
+    import sys
+    runs = _escrever(tmp_path / "r.jsonl", _anuladas() + [_inicio("T")])
+    code = "import sys; from pathlib import Path; from aquastats_ml.seeds import check_confirm7; check_confirm7(Path(sys.argv[1]))"
+    env = {k: v for k, v in os.environ.items() if k != "AQUASTATS_CONFIRM7_TOKEN"}
+    assert subprocess.run([sys.executable, "-c", code, str(runs)], env={**env, "AQUASTATS_CONFIRM7_TOKEN": "T"}).returncode == 0
+    assert subprocess.run([sys.executable, "-c", code, str(runs)], env=env).returncode != 0
+
+
 def test_confirm7_once(tmp_path):
     runs = tmp_path / "runs.jsonl"
     runs.write_text(json.dumps({"seedSet": "g7confirm7", "seeds": [23005], "status": "aborted"}) + "\n", encoding="utf-8")

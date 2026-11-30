@@ -24,6 +24,9 @@ export function assertSeedsAllowed(seedSet: string, spentOk: string | null): voi
   if (spentOk.trim().length < 10) throw new Error(`--spent-ok exige um motivo com pelo menos 10 caracteres (${seedSet}).`);
 }
 
+/** Voided confirm7 attempt ("date|status"), docs/ml/pre-registo-v4.md addendum 2026-11-30. Mirrors CONFIRM7_ANULADAS in seeds.py. */
+const CONFIRM7_ANULADAS: ReadonlySet<string> = new Set(["2026-11-30T21:29:31.940Z|inicio", "2026-11-30T21:29:33.452Z|aborted"]);
+
 /**
  * Single confirmation (pre-registration v3 §8, F18): the bridge runs `seedSet` in `--confirmacao-unica` mode only when
  * the log (`lines` of runs.jsonl) has exactly one line touching those seeds, the `inicio` that ml/scripts/confirmar_v3.py
@@ -32,7 +35,8 @@ export function assertSeedsAllowed(seedSet: string, spentOk: string | null): voi
 export function assertSingleConfirmation(lines: string[], seedSet: string, seeds: number[], token: string): void {
   const touching = lines
     .filter((l) => l.trim())
-    .map((l) => JSON.parse(l) as { seedSet?: string; seeds?: number[]; kind?: string; status?: string; token?: string })
+    .map((l) => JSON.parse(l) as { seedSet?: string; seeds?: number[]; kind?: string; status?: string; token?: string; date?: string; experiment?: string; fase?: string })
+    .filter((r) => !(r.experiment === "v4-B" && r.fase === "confirm7" && CONFIRM7_ANULADAS.has(`${r.date}|${r.status}`)))
     .filter((r) => r.seedSet === seedSet || (r.seeds ?? []).some((s) => seeds.includes(s)));
   const [r] = touching;
   if (touching.length !== 1 || r.kind !== "confirmacao" || r.status !== "inicio" || r.token !== token)
