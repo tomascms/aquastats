@@ -603,3 +603,56 @@ registadas como `incompletas` na linha `retoma` e em `v4-dev7-v4.json`. O SHA do
 | Ficheiro | SHA-256 |
 |---|---|
 | `ml/scripts/retomar_dev7_v4.py` | `6b79e008368b6a556b61460db571a27aa2e52765b721558d38e2fb7a1b5a795f` |
+
+## Adenda 2026-11-30 (falso positivo no teste de fugas entre atletas)
+
+**O que aconteceu.** Depois da decisão de dev7 (commit `4a4ab9c`, `docs/ml/results/v4-dev7-decisao.json`), com as métricas
+(1)–(4) já conhecidas, o dono pediu para investigar as 161 fugas do B. A decisão original diz que ninguém ganha: o v4
+falha (3) em 5 células e o B falha (0) com 161 fugas. Essas 161 são as fugas do `v3.0` (a entrada do B), todas em
+`fugasAtletas.rep`, em 13 clubes. No horizonte rep o `v3.0` devolve o `v1.0.1` sem alteração, e o `v1.0.1` tem as mesmas 161.
+
+**Diagnóstico.** As 161 são falsos positivos do teste, não fugas dos modelos. O `checkSessionLeak` ordena as séries da
+sessão pela posição mínima entre atletas. Quando os atletas nadam conjuntos de séries diferentes, uma série que o próprio
+atleta já nadou pode ficar depois de `j` nessa ordem, e o teste mexia-lhe (`own ? serieOf(row) > j`). Exemplo: o atleta nada
+b3 > b4 > b5 e um colega só nada b5; a ordem da sessão fica b3, b5, b4 e, ao testar a b5, o teste mexe na b4 do próprio
+atleta, já nadada. A previsão do alvo move-se legitimamente. Mexer só nas reps próprias já nadadas antes do alvo move a
+previsão em 161 de 161 casos; mexer nos colegas (série ≥ `j`) não move nenhuma. O `último valor` tem 1 do mesmo tipo.
+
+**Decisão do dono (2026-11-30) e correção.** Corrigir o teste com esta adenda, recontar e voltar a decidir. No horizonte
+rep, as reps próprias que mudam passam a ser as das séries depois de `j` na ordem do próprio atleta (a ordem da primeira
+ocorrência de cada série na sua lista dessa sessão); os colegas ficam como estavam (série ≥ `j` na ordem da sessão). O
+horizonte dia, a escolha das sessões e a lista de séries não mudam. Um atleta sem reps na série `j` salta-se. Testes novos
+em `backtest.test.ts` (o do `último valor` falhava com o código anterior; quem espreita a rep seguinte do próprio atleta
+ou os colegas na série `j` continua a ser apanhado).
+
+**Procedimento** (`ml/scripts/adenda_fugas_dev7_v4.py`, que reutiliza o `torneio_v4.py` sem o mudar; corre uma só vez):
+
+1. Recusa, antes de escrever qualquer linha, se `congelado()` falha; se `runs.jsonl` já tem uma linha `v4-fugas`; se
+   `v4-dev7-decisao.json` falta, já tem `adenda` ou tem `confirm7` não nulo; se faltam `v4-dev7-v4.json`, `v4-dev7-B.json` ou
+   algum dos 984 `<semente>.json`; se uma semente não está em exatamente um `manifest_*.json`; ou se já existe um `fugas-rep_*.json`.
+2. Escreve a linha `inicio` (`experiment: "v4-fugas"`).
+3. Corre 12 processos de `apps/web/scripts/ml-g7-fugas.ts` em gamas contíguas de `np.array_split` das 984 sementes. Cada um
+   recusa se o `hyper` da recontagem não for igual ao dos manifests, corre o `checkSessionLeak` corrigido (rep) sobre `v3.0` e
+   `v4.0` e escreve `fugas-rep_<a>-<b>.json`.
+4. Soma, por concorrente (`v4` com o `v4.0`, `B` com o `v3.0`): `fugasTempo` e `fugasAtletas.dia` dos manifests originais, e
+   `rep` dos `fugas-rep_*.json`, com exatamente uma entrada por semente. `fugasTempo` e `dia` não mudam porque esse código
+   não usa a ordem das séries.
+5. Copia `criteria` de `v4-dev7-v4.json` e `v4-dev7-B.json`, trocando só `leaks` e `c0`; decide com `v4_eval.decide`, e o
+   `vai` escolhe-se como em `fase_decidir` (o ΔMAPE mais negativo entre os que passam).
+6. Reescreve `v4-dev7-decisao.json` com a chave `adenda` (fugas antes e depois, e o resultado original) e acrescenta uma
+   linha `feito`; é assim que `fase_confirm7` vê a decisão nova sem mudar o `torneio_v4.py`.
+
+**O que não muda.** Os dados, as previsões, os critérios (1)–(4) e os seus números, os limites, as regras de paragem e de
+confirm7. A ponte de confirm7 usa o `backtest.ts` corrigido, agora na tabela SHA. confirm7 continua intocado e é o teste
+limpo para o concorrente que a decisão nova escolher.
+
+As métricas (1)–(4) de dev7 já eram conhecidas quando esta adenda foi escrita; esta adenda só corrige a contagem de (0).
+
+### SHA-256 do código novo e mudado (blob commitado, LF)
+
+| Ficheiro | SHA-256 |
+|---|---|
+| `apps/web/src/lib/ml/backtest.ts` | `377cfcc34fdc04fca9a24f457425ade6e2dc485822fb8ac57ff424391dd68ff4` |
+| `apps/web/src/lib/ml/backtest.test.ts` | `1b6e6daede9e0fd6ece6e93596238797c25a57e3baca94b0c8c66b656cfe6326` |
+| `apps/web/scripts/ml-g7-fugas.ts` | `90c91172c64030acf67ff67fb9d9d428a8067b84b5a76d82b9c63929a58e87cd` |
+| `ml/scripts/adenda_fugas_dev7_v4.py` | `cc481951b732060d6eb0c6e87efcff26f42c91a8a07facad982deb24c5f4576f` |
