@@ -656,3 +656,43 @@ As métricas (1)–(4) de dev7 já eram conhecidas quando esta adenda foi escrit
 | `apps/web/src/lib/ml/backtest.test.ts` | `1b6e6daede9e0fd6ece6e93596238797c25a57e3baca94b0c8c66b656cfe6326` |
 | `apps/web/scripts/ml-g7-fugas.ts` | `90c91172c64030acf67ff67fb9d9d428a8067b84b5a76d82b9c63929a58e87cd` |
 | `ml/scripts/adenda_fugas_dev7_v4.py` | `cc481951b732060d6eb0c6e87efcff26f42c91a8a07facad982deb24c5f4576f` |
+
+## Adenda 2026-11-30 (tentativa de confirm7 anulada)
+
+**O que aconteceu.** `torneio_v4.py --fase confirm7 --concorrente B` escreveu duas linhas em `docs/ml/runs.jsonl` e abortou
+1,5 s depois:
+
+| Data | Estado | Token (8 primeiros) |
+|---|---|---|
+| `2026-11-30T21:29:31.940Z` | `inicio` | `73c10ebf` |
+| `2026-11-30T21:29:33.452Z` | `aborted` (`RuntimeError`) | `73c10ebf` |
+
+**Causa.** `fase_confirm7` escreve a linha `inicio` antes de `_gerar`. O CLI selado `gerar7.py` chama
+`aquastats_ml.seeds.check_confirm7()` no seu `main`, que recusa qualquer linha do registo que toque confirm7, incluindo o
+`inicio` acabado de escrever. O gerador saiu com erro e `_gerar` lançou `RuntimeError("o gerador falhou")`. Era um defeito
+da proteção, não um uso de confirm7.
+
+**Porque a anulação respeita o uso único.** O objetivo do uso único é não ver confirm7 duas vezes. Nenhum clube foi gerado
+(`.local/ml/g7/torneio/confirm7/` não existe), o gerador não escreve no registo e nenhum dado nem métrica de confirm7
+existe. Nada foi visto, por isso nada pode ter influenciado a segunda tentativa. Nenhum dado de confirm7 foi gerado ou visto
+antes desta adenda.
+
+**Decisão do dono (2026-11-30):** anular esta tentativa com uma adenda, corrigir a proteção e correr o confirm7 uma vez.
+
+**Correção.**
+- `seeds.py` e `runs.ts` ignoram exatamente estas duas linhas (`date` + `estado`, com `experiment == "v4-B"` e
+  `fase == "confirm7"`), numa constante `CONFIRM7_ANULADAS` de cada lado.
+- `torneio_v4.py` passa o `token` da corrida ao gerador na variável `AQUASTATS_CONFIRM7_TOKEN`; com ela definida,
+  `check_confirm7` deixa passar só o `inicio` (`kind == "confirmacao"`) com esse token.
+- Nada mais muda: a ponte, o gerador selado, os critérios e as sementes ficam como estavam.
+
+**confirm7 continua de uso único.** Qualquer outra linha que toque confirm7 o gasta, incluindo a próxima `inicio` (fora do
+gerador, sem o token) e qualquer `aborted`, mesmo com outra data.
+
+### SHA-256 do código mudado (blob commitado, LF)
+
+| Ficheiro | SHA-256 |
+|---|---|
+| `ml/scripts/torneio_v4.py` | `dbe3268808e3a7062044b3dbcaa36a691a32427b5569969e177fb1a956373972` |
+| `ml/src/aquastats_ml/seeds.py` | `7855b1a482acf66587231f5bd15af9df327a84718dac63213e9cdfb268953fd9` |
+| `apps/web/src/lib/ml/runs.ts` | `1b58a137dc35833417dba9c88ce1b2bc2c76025d368aaf25e93a2200de94ad05` |
