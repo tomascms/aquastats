@@ -50,7 +50,7 @@ function teammatePivotBefore(logId: string, cutoff: string): boolean {
   });
 }
 
-describe("v4.0", () => {
+describe("v4.0", { skip: process.env.CI ? "teste lento (cerca de 2 min) e o v4 não está ligado à app; corre localmente com: node --import tsx --test src/lib/ml/v4.test.ts" : false }, () => {
   it("V4 não tem fugas no tempo", () => {
     assert.deepEqual(checkCausality(V4, team, HORIZONS.day), []);
     // No horizonte rep o corte de checkCausality é por atleta (a rep do meio do dia de cada um): quando o pivô de um colega

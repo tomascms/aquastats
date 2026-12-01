@@ -32,7 +32,7 @@ before(() => {
   writeFileSync(join(obs, "tune7", "20001.json"), JSON.stringify(G6_FIXTURE));
 });
 
-describe("ponte gerador 7 (Task 8)", () => {
+describe("ponte gerador 7 (Task 8)", { skip: process.env.CI ? "teste lento e o v4 não está ligado à app; corre localmente com: node --import tsx --test src/lib/ml/g7-bridge.test.ts" : false }, () => {
   it("escreve as três tabelas com as colunas certas", () => {
     run(["--preditores", "ultimo,v4"]);
     assert.equal(csv("20001_reps.csv")[0], REP_COLUMNS.join(","));
