@@ -75,6 +75,9 @@ def _modulo():
 @pytest.fixture
 def env(tmp_path, monkeypatch):
     m = _modulo()
+    # confirm7 real já gasto (2026-12-01): os testes ensaiam o runner com registo temporário, por isso levantam só aqui o SPENT
+    from aquastats_ml import seeds as seeds_mod
+    monkeypatch.setattr(seeds_mod, "SPENT", {s for s in seeds_mod.SPENT if not 23001 <= s <= 24000})
     sel = tmp_path / "selado"
     sel.mkdir()
     linhas = []

@@ -11,7 +11,9 @@ SEED_SETS = {"tune": range(7001, 7006), "dev": range(7101, 7116), "confirm": ran
              "tune7": range(20001, 20201), "dev7": range(21001, 22001), "confirm7": range(23001, 24001)}
 # Desenvolvimento e confirmação fechados (2026-11-11): gastas por pertença, seja qual for o spec (nome, "7101-7114"…).
 # confirm5 (5201–5215) gasta na confirmação única do v3.0 (2026-11-19, ml/scripts/confirmar_v3.py).
-SPENT = {*range(2001, 2016), *range(4001, 4016), *range(6201, 6216), *range(7101, 7116), *range(8001, 8016), *range(5201, 5216)}
+SPENT = {*range(2001, 2016), *range(4001, 4016), *range(6201, 6216), *range(7101, 7116), *range(8001, 8016), *range(5201, 5216),
+         # confirm7 gasto em 2026-12-01 (docs/ml/v4-resultados.md)
+         *range(23001, 24001)}
 # Tentativa de confirm7 anulada (abortou 1,5 s depois, sem gerar dados): docs/ml/pre-registo-v4.md, adenda 2026-11-30.
 # Espelha CONFIRM7_ANULADAS em apps/web/src/lib/ml/runs.ts.
 CONFIRM7_ANULADAS = {("2026-11-30T21:29:31.940Z", "inicio"), ("2026-11-30T21:29:33.452Z", "aborted")}

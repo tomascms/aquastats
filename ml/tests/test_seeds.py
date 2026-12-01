@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from aquastats_ml.seeds import SEED_SETS, check_dev_once, resolve
+from aquastats_ml.seeds import SEED_SETS, check_confirm7, check_dev_once, resolve
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -106,8 +106,14 @@ def test_v4_sets():
     assert d[0] == 21001 and d[-1] == 22000
 
 
+def test_confirm7_gasto_resolve_recusa(tmp_path):
+    for s in ("23001", "24000", "confirm7"):  # confirm7 gasto em 2026-12-01: recusa mesmo com o registo vazio
+        with pytest.raises(ValueError, match="gastas"):
+            resolve(s, tmp_path / "runs.jsonl")
+
+
 def test_confirm7_fresh(tmp_path):
-    assert len(resolve("confirm7", tmp_path / "runs.jsonl")) == 1000
+    check_confirm7(tmp_path / "runs.jsonl")  # a guarda de uso único continua a valer por si
 
 
 def _anuladas():
@@ -127,28 +133,28 @@ def _inicio(token):
 
 
 def test_confirm7_anuladas_nao_contam(tmp_path):
-    assert len(resolve("confirm7", _escrever(tmp_path / "r.jsonl", _anuladas()))) == 1000
+    check_confirm7(_escrever(tmp_path / "r.jsonl", _anuladas()))
 
 
 def test_confirm7_aborted_com_outra_data_conta(tmp_path):
     rows = _anuladas()[:1] + [{**_anuladas()[1], "date": "2026-11-30T21:29:33.453Z"}]
     with pytest.raises(ValueError, match="confirm7"):
-        resolve("confirm7", _escrever(tmp_path / "r.jsonl", rows))
+        check_confirm7(_escrever(tmp_path / "r.jsonl", rows))
 
 
 def test_confirm7_token_da_corrida(tmp_path, monkeypatch):
     monkeypatch.delenv("AQUASTATS_CONFIRM7_TOKEN", raising=False)
     runs = _escrever(tmp_path / "r.jsonl", _anuladas() + [_inicio("T")])
     with pytest.raises(ValueError, match="confirm7"):
-        resolve("confirm7", runs)  # sem a variável, o inicio gasta
+        check_confirm7(runs)  # sem a variável, o inicio gasta
     monkeypatch.setenv("AQUASTATS_CONFIRM7_TOKEN", "T")
-    assert len(resolve("confirm7", runs)) == 1000
+    check_confirm7(runs)
     monkeypatch.setenv("AQUASTATS_CONFIRM7_TOKEN", "outro")
     with pytest.raises(ValueError, match="confirm7"):
-        resolve("confirm7", runs)
+        check_confirm7(runs)
     monkeypatch.setenv("AQUASTATS_CONFIRM7_TOKEN", "T")
     with pytest.raises(ValueError, match="confirm7"):  # qualquer outra linha continua a gastar
-        resolve("confirm7", _escrever(tmp_path / "r2.jsonl", _anuladas() + [_inicio("T"), {**_inicio("T"), "status": "aborted"}]))
+        check_confirm7(_escrever(tmp_path / "r2.jsonl", _anuladas() + [_inicio("T"), {**_inicio("T"), "status": "aborted"}]))
 
 
 def test_confirm7_gerador_em_subprocesso_com_token(tmp_path):
@@ -167,7 +173,7 @@ def test_confirm7_once(tmp_path):
     runs = tmp_path / "runs.jsonl"
     runs.write_text(json.dumps({"seedSet": "g7confirm7", "seeds": [23005], "status": "aborted"}) + "\n", encoding="utf-8")
     with pytest.raises(ValueError, match="confirm7"):
-        resolve("confirm7", runs)
+        check_confirm7(runs)
 
 
 def test_dev7_once(tmp_path):

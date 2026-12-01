@@ -34,6 +34,9 @@ describe("runs", () => {
   it("refuses the v2 confirmation seeds after their single use", () => {
     assert.throws(() => assertSeedsAllowed("v2confirm", null), /gastas/);
   });
+  it("refuses the v4 confirm7 seeds after their single use (2026-12-01)", () => {
+    assert.throws(() => assertSeedsAllowed("confirm7", null), /gastas/);
+  });
   it("refuses the v3 confirmation seeds after their single use", () => {
     assert.throws(() => assertSeedsAllowed("confirm5", null), /gastas/);
     assert.doesNotThrow(() => assertSeedsAllowed("tune5", null));

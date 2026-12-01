@@ -2,6 +2,7 @@
 export const SPENT_SEED_SETS: Readonly<Record<string, string>> = {
   confirm: "4001–4015, confirmação v1",
   confirm5: "5201–5215, confirmação v3",
+  confirm7: "23001–24000, confirmação v4",
   fatigue: "2001–2015",
   g4confirm: "6201–6215",
   v2confirm: "8001–8015, confirmação v2",
