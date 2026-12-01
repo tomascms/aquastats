@@ -4,7 +4,7 @@
 
 Os clubes vêm do gerador 7.0 (dados simulados, nunca atletas reais). Este documento resume o torneio do pré-registo
 `docs/ml/pre-registo-v4.md` (com as suas adendas) e da spec `docs/superpowers/specs/2026-11-26-modelo-v4-torneio-design.md`.
-Resultado curto: em dev7 o v4 falhou o critério (3) em 5 células e o B passou; em confirm7, corrida única, o B passou
+Resultado curto: em dev7 o v4 falhou o critério (3) em 5 células e o B só passou depois da recontagem das fugas (adenda de 2026-11-30); em confirm7, corrida única, o B passou
 os cinco critérios (`ganho = true`, sem razões de falha).
 
 Fontes dos números: `docs/ml/results/v4-dev7-v4.json`, `v4-dev7-B.json`, `v4-dev7-decisao.json`, `v4-confirm7.json`,
@@ -17,7 +17,7 @@ percentagens). Os ΔMAPE são em pontos percentuais (pp), negativos = melhor do 
   entre grupos de rep, desvios do atleta e do clube por grupo, efeitos de contexto e efeito de sessão (spec §7.2).
 - **B** (adversário em Python): LightGBM sobre os resíduos do v3.0, reajuste mensal e intervalo conformal (spec §7.3,
   `ml/src/aquastats_ml/v4_b.py`).
-- **Referência a bater:** o v3.0, como está. O `v1.0.1` e o `último valor` correm na mesma ponte e só são relatados.
+- **Referência a bater:** o v3.0, como está. O `v1.0.1` e o `último valor` correm na mesma ponte e só são relatados (números não registados nos JSON de resultados).
 - **Hiperparâmetros congelados:**
   - v4, pela adenda 2026-11-28 (secção A.4): `iterations` 3 e `lambdaClub` 1000, `nu` 8, `refitDays` 14, `kappaScale` 80,
     `form.qTrend` 1e-10;
@@ -57,7 +57,7 @@ original traz as 161 fugas, a decisão posterior traz a recontagem (ver Históri
 
 ## As 24 células
 
-**B em confirm7**, limite superior (`hi`) do IC 95 % BCa de ΔMAPE por célula, em pp. O critério (3) exige `hi` < +0,05.
+**B em confirm7**, limite superior (`hi`) do IC 95 % BCa de ΔMAPE por célula, em pp. O critério (3) exige `hi` < +0,05. A estimativa por célula não está registada; só o `hi`.
 Passam as 24; o valor mais alto é −0,071 (limiar / pequeno / baixa). Fonte: `v4-confirm7.json`, `cells`.
 
 | Filosofia / tamanho / densidade | `hi` |
@@ -88,7 +88,7 @@ Passam as 24; o valor mais alto é −0,071 (limiar / pequeno / baixa). Fonte: `
 | alta / grande / alta | −0,201 |
 
 **As 5 células em que o v4 falhou em dev7**, com o `hi` de cada uma (fontes: `v4-dev7-v4.json` e
-`v4-dev7-decisao.json`, `reasons`; as colunas do B são do mesmo tipo, dos JSON de B). Em nenhuma `hi` < +0,05.
+`v4-dev7-decisao.json`, `reasons`; as colunas do B são do mesmo tipo, dos JSON de B). Em nenhuma o `hi` do v4 é < +0,05; o B passa nas cinco.
 
 | Célula | `hi` do v4 em dev7 | `hi` do B em dev7 | `hi` do B em confirm7 |
 |---|---|---|---|
@@ -117,8 +117,10 @@ Fonte: `outros` em cada JSON.
 | B confirm7 | semana | 51 059 446 | 0,000 | 79,46 % |
 | B confirm7 | mês | 51 059 446 | 0,000 | 78,50 % |
 
-O B não muda a semana nem o mês: ΔMAPE 0 face ao v3.0 nos dois horizontes. A calibração do mês é a
-cobertura do mês: 78,50 % para o B em confirm7 (o pré-registo cita 70–72 % hoje, spec §7.2).
+O B não muda a semana nem o mês: ΔMAPE 0 face ao v3.0 nos dois horizontes, e não mexe nos intervalos do mês. A calibração
+do mês é a cobertura do mês, e os 78,50 % do B em confirm7 são a cobertura do próprio v3.0 em clubes sintéticos. O gerador
+não reproduz a sub-cobertura real (o pré-registo cita 70–72 % hoje, no v3.0 com dados reais, spec §7.2). Este torneio não
+diz portanto nada sobre o objetivo de calibração do mês da spec. O v4 teve 77,61 % em dev7.
 
 ## O tempo na equipa demo
 
@@ -137,10 +139,11 @@ cobertura do mês: 78,50 % para o B em confirm7 (o pré-registo cita 70–72 % h
   congelada, sem segunda corrida, e comparou os hashes dos três CSV das sementes já escritas: 307 comparadas, 307 iguais.
 - **2026-11-30, decisão de dev7.** O v4 falhou (3) em 5 células. O B falhou (0) com 161 fugas, e portanto ninguém ganhava.
 - **2026-11-30, as 161 fugas do B.** Eram do v3.0 (a entrada do B), em 13 clubes. O dono pediu para investigar. O
-  `checkSessionLeak` ordenava as séries por atletas e, quando os atletas nadam séries diferentes, mexia numa rep própria já
-  nadada. Eram falsos positivos do teste, não fugas dos modelos. Por adenda datada, o teste foi corrigido e as fugas
-  recontadas: B passou de 161 a 0, v4 ficou em 0. Os dados, as previsões e os critérios (1)–(4) não mudaram. Com a
-  recontagem o B ganha dev7 e vai a confirm7.
+  `checkSessionLeak` ordenava as séries da sessão pela posição mínima entre atletas e, quando os atletas nadam séries
+  diferentes, mexia numa rep própria já nadada. Eram falsos positivos do teste, não fugas dos modelos. Por adenda datada,
+  o teste passou a usar a ordem das séries de cada atleta e as fugas foram recontadas: B passou de 161 a 0, v4 ficou em 0.
+  Os dados, as previsões e os critérios (1)–(4) não mudaram. A correção de (0) foi feita quando (1)–(4) já eram
+  conhecidos (pré-registo, adenda de 2026-11-30). Só com a recontagem o B passa dev7 e vai a confirm7.
 - **2026-11-30, tentativa de confirm7 anulada.** A primeira tentativa abortou 1,5 s depois, sem gerar dados: o gerador
   selado recusou a linha `inicio` que o próprio runner acabara de escrever. Nada foi gerado nem visto, por isso, por
   adenda e decisão do dono, a tentativa foi anulada, a proteção corrigida e o confirm7 ficou para uma só corrida.
