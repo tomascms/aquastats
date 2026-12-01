@@ -37,6 +37,9 @@ Cada semente é um clube simulado. Em dev7 e em confirm7 contaram 984 clubes (N 
 
 O registo de sementes gastas (`SPENT` em `ml/src/aquastats_ml/seeds.py` e `SPENT_SEED_SETS` em
 `apps/web/src/lib/ml/runs.ts`) passou a incluir 23001–24000 em 2026-12-01: confirm7 já não decide mais nada.
+As linhas SHA de 2026-11-30 para `seeds.py` e `runs.ts` (pré-registo) descrevem os ficheiros que correram. Depois do
+confirm7, o commit f0fa75a mudou só `SPENT` nesses ficheiros, e por isso `congelado()` passa a recusar qualquer fase nova,
+o que é intencional.
 
 ## Concorrente × critério
 
@@ -156,7 +159,19 @@ diz portanto nada sobre o objetivo de calibração do mês da spec. O v4 teve 77
 - Tudo é sintético. O gerador foi escrito às cegas, sem ver os dados reais do piloto, mas é um modelo do mundo e não o
   mundo.
 - Ganhar contra o v3.0 em clubes simulados não diz quanto se ganha em clubes reais. O veredicto real é o piloto.
-- Os números aplicam-se ao horizonte dia e à rep. O B não muda semana nem mês.
+- Os números aplicam-se ao horizonte dia; o horizonte rep tem a ressalva abaixo. O B não muda semana nem mês.
+- **Ressalva do horizonte rep.**
+  - Os números do horizonte "próxima rep" só são relatados, não decidem nada, e as fugas neste horizonte não estão provadas.
+  - A variável `sess_proprio` do B (`ml/src/aquastats_ml/v4_b.py:79-83`) ordena as reps do próprio atleta pela ordem das
+    séries da sessão (`posicao`, escrita pela ponte), e não pela ordem do atleta. Quando os atletas nadam subconjuntos
+    diferentes de séries, pode ler reps do próprio atleta nadadas depois. Por isso os números rep do B (ΔMAPE −0,476 pp em
+    dev7 e −0,452 pp em confirm7) podem ser ligeiramente otimistas. O efeito não foi medido.
+  - A regra dos colegas, nos modelos e no teste de fugas, usa a mesma heurística de ordem da sessão. Por isso "0 fugas" no
+    horizonte rep quer dizer "nenhuma fuga sob essa mesma ordem".
+  - O horizonte dia, o único que decide, não depende da ordem das séries. O B não constrói variáveis de sessão nesse
+    horizonte, e `grp_prev` usa só dias anteriores.
+  - O teste de fugas corre em todos os 984 clubes, mas dentro de cada clube só verifica 3 sessões por horizonte
+    (`checkSessionLeak`) e 3 cortes (`checkCausality`). "0 fugas" quer dizer "nenhuma encontrada nas sessões verificadas".
 
 ## Próximas decisões
 
