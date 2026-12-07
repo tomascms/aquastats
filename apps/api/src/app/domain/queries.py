@@ -33,7 +33,7 @@ _TIME_LOGS_JSON = text(
     """
     select coalesce(json_agg(json_build_object(
              'id', t.id, 'workoutId', t.workout_id, 'blockId', t.block_id, 'athleteId', t.athlete_id,
-             'repNumber', t.rep_number, 'mm', t.mm, 'ss', t.ss, 'cc', t.cc, 'splits', t.splits,
+             'repNumber', t.rep_number, 'mm', t.mm, 'ss', t.ss, 'cc', t.cc, 'precisionCs', t.precision_cs, 'splits', t.splits,
              'stroke', t.stroke, 'pending', false,
              'skipped', jsonb_path_exists(t.splits, '$[*] ? (@.skipped == true)'),
              'recordedAt', t.recorded_at)), '[]')::text,

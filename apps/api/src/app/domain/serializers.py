@@ -87,6 +87,7 @@ def time_log_out(row: TimeLog) -> dict:
         "mm": row.mm,
         "ss": row.ss,
         "cc": row.cc,
+        "precisionCs": row.precision_cs,
         "splits": splits,
         "stroke": row.stroke or "",
         "pending": False,

@@ -5,6 +5,7 @@ from __future__ import annotations
 import threading
 import uuid
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 from sqlalchemy import text
@@ -39,6 +40,41 @@ def test_new_time_and_skipped_rep(setup, admin_engine):
     assert (out["mm"], out["ss"], out["cc"], out["skipped"]) == (0, 30, 45, False)
     out = coach.put("/api/v1/times", json={**cell, "repNumber": 8, "skipped": True}, headers=key()).json()
     assert out["skipped"] is True and out["splits"] == [{"skipped": True}]
+
+
+def snapshot_precision(coach, cell):
+    snap = coach.get("/api/v1/snapshot").json()
+    return [t["precisionCs"] for t in snap["timeLogs"] if t["blockId"] == cell["blockId"] and t["repNumber"] == cell["repNumber"]]
+
+
+def test_save_time_keeps_precision(setup):
+    _, coach, cell = setup
+    out = coach.put("/api/v1/times", json={**cell, "mm": 1, "ss": 13, "cc": 0, "precisionCs": 100, "clientUpdatedAt": iso(-2)}, headers=key()).json()
+    assert out["precisionCs"] == 100 and snapshot_precision(coach, cell) == [100]
+    out = coach.put("/api/v1/times", json={**cell, "mm": 1, "ss": 13, "cc": 40, "precisionCs": 10, "clientUpdatedAt": iso(-1)}, headers=key()).json()
+    assert out["precisionCs"] == 10 and snapshot_precision(coach, cell) == [10]
+
+
+def test_save_time_precision_default_and_invalid(setup):
+    _, coach, cell = setup
+    out = coach.put("/api/v1/times", json={**cell, "ss": 31, "cc": 42}, headers=key()).json()
+    assert out["precisionCs"] == 1
+    assert coach.put("/api/v1/times", json={**cell, "ss": 31, "precisionCs": 5}, headers=key()).status_code == 400
+
+
+def test_migration_020_backfill(setup, admin_engine):
+    team, _, cell = setup
+    migration = (Path(__file__).resolve().parents[2] / "db" / "migrations" / "020_precisao_tempo.sql").read_text(encoding="utf-8")
+    with admin_engine.begin() as conn:
+        conn.execute(text("alter table time_logs drop column precision_cs"))  # the state before 020
+        for rep, cc in ((1, 0), (2, 40), (3, 47)):
+            conn.execute(text(
+                "insert into time_logs (workout_id, block_id, athlete_id, rep_number, mm, ss, cc, recorded_by) "
+                "values (:w, 'b20', :a, :r, 0, 31, :cc, :u)"),
+                {"w": cell["workoutId"], "a": cell["athleteId"], "r": rep, "cc": cc, "u": str(team.coach)})
+        conn.connection.cursor().execute(migration)  # raw: the file has several statements and a "%"
+        got = conn.execute(text("select rep_number, precision_cs from time_logs where block_id = 'b20' order by rep_number")).all()
+    assert [tuple(r) for r in got] == [(1, 100), (2, 10), (3, 1)]
 
 
 def test_two_coaches_saving_the_same_cell_at_once_never_fail(setup, admin_engine, api_engine, client_for):

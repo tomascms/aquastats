@@ -189,6 +189,8 @@ class TimeLog(Base):
     mm: Mapped[int] = mapped_column(SmallInteger, default=0)
     ss: Mapped[int] = mapped_column(SmallInteger, default=0)
     cc: Mapped[int] = mapped_column(SmallInteger, default=0)
+    # How precisely the time was written, in centiseconds (migration 020): 1 hundredths, 10 tenths, 100 seconds.
+    precision_cs: Mapped[int] = mapped_column(SmallInteger, default=1, server_default="1")
     splits: Mapped[list] = mapped_column(JSONB, default=list)
     stroke: Mapped[str] = mapped_column(Text, default="free")
     recorded_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
