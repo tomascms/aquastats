@@ -24,13 +24,13 @@ import {
 import { actions, emptyParts, useAppState } from "@/lib/store";
 import { useRecordPredictions } from "@/lib/ml/use-record-predictions";
 import { sessionFor } from "@/lib/heart-rate";
-import { isTimeComplete } from "@/lib/time-save";
+import { isTimeComplete, isTimeConfirmed } from "@/lib/time-save";
 import { pushToast } from "@/lib/toast";
 import {
   canAcceptSecondsDigit,
   clockStartField,
   commitClockParts,
-  formatTime,
+  formatTimeAsWritten,
   hasClockTime,
   isEmptyParts,
   isSubMinuteDistance,
@@ -212,7 +212,7 @@ export function MatrixScreen() {
       ? flattenInner(block)[splitRepNumber(currentCell.repNumber, innerCount(block)).innerRep - 1]?.distanceM
       : undefined;
     if (!isEmptyParts(currentParts) && !logHasTime(existing)) {
-      const complete = isTimeComplete(currentParts, distanceM);
+      const complete = isTimeConfirmed(raw, distanceM);
       if (!complete) return saveChain.current;
     }
     return queueSave(currentWorkoutId, currentCell, currentParts, splitAtRef.current, strokeRef.current, true);
@@ -434,7 +434,7 @@ export function MatrixScreen() {
         const nextParts = commitActive();
         if (field < 2) setField((current) => (current + 1) as Field);
         else {
-          if (workout && cell && isTimeComplete(nextParts, activeRepDistance())) {
+          if (workout && cell && isTimeConfirmed(nextParts, activeRepDistance())) {
             queueSave(workout.id, cell, nextParts, splitAt, stroke, true);
           }
           move(1, 0);
@@ -870,7 +870,7 @@ function Row({
             }`}
           >
             {hasFinal ? (
-              <span className={log?.pending ? "text-sand" : "text-mist"}>{formatTime(log!.mm, log!.ss, log!.cc)}</span>
+              <span className={log?.pending ? "text-sand" : "text-mist"}>{formatTimeAsWritten(log!)}</span>
             ) : splits ? (
               <span className="text-sand">{t("{count} parc.", { count: splits })}</span>
             ) : (

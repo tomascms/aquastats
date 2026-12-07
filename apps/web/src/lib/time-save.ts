@@ -63,6 +63,15 @@ export function isTimeComplete(parts: TimeParts, distanceM?: number | null): boo
   return next.ss.length === 2 && next.cc.length === 2;
 }
 
+/**
+ * Enter or moving to another cell confirms the time once the seconds are typed: the hundredths may be left out
+ * (whole seconds). isTimeComplete stays the rule for saving while typing. Raw parts: a 1-digit ss is still half-typed.
+ */
+export function isTimeConfirmed(parts: TimeParts, distanceM?: number | null): boolean {
+  if (isTimeComplete(parts, distanceM)) return true;
+  return parts.ss.length === 2 && !isEmptyParts(parts) && isValidSeconds(parts.ss);
+}
+
 export function buildTimeDraft(
   workoutId: string,
   cell: CellRef,

@@ -24,6 +24,12 @@ export function formatTime(mm: number, ss: number, cc: number): string {
   return `${padLeft(mm)}'${padLeft(ss)}"${padLeft(cc)}`;
 }
 
+/** formatTime with the precision it was written in: whole seconds 01'13", tenths 01'13"4, hundredths 01'13"47. */
+export function formatTimeAsWritten(log: Pick<TimeLog, "mm" | "ss" | "cc" | "precisionCs">): string {
+  const full = formatTime(log.mm, log.ss, log.cc);
+  return log.precisionCs === 100 ? full.slice(0, -2) : log.precisionCs === 10 ? full.slice(0, -1) : full;
+}
+
 export function formatDraft(parts: TimeParts, field: 0 | 1 | 2): {
   mm: string;
   ss: string;
