@@ -125,6 +125,22 @@ def test_time_logs_built_by_postgres_match_the_python_serializer(world, admin_en
     assert built and norm(built) == norm(expected)
 
 
+def test_workouts_in_the_snapshot_body_match_the_python_serializer(world, admin_engine):
+    """Workout blocks are spliced from Postgres text (performance); the JSON the app reads must not change."""
+    from sqlalchemy import select
+
+    from app.domain.models import Workout
+    from app.domain.queries import snapshot_body, team_snapshot
+    from app.domain.serializers import workout_out
+
+    with Session(admin_engine) as session:
+        sent = json.loads(snapshot_body(team_snapshot(session, world.a.team)))
+        expected = [workout_out(row) for row in session.scalars(
+            select(Workout).where(Workout.team_id == world.a.team, Workout.deleted_at.is_(None)))]
+    assert sent["workouts"] and any(item["blocks"] for item in sent["workouts"])
+    assert sorted(sent["workouts"], key=lambda r: r["id"]) == sorted(expected, key=lambda r: r["id"])
+
+
 def test_recent_and_older_windows_add_up_to_the_full_snapshot(world, api_engine, client_for, admin_engine):
     from datetime import date
 
@@ -135,6 +151,10 @@ def test_recent_and_older_windows_add_up_to_the_full_snapshot(world, api_engine,
             {"t": world.a.team, "c": world.a.coach, "a": str(world.a.athletes[0])}).scalar()
         conn.execute(text("insert into time_logs (workout_id, block_id, athlete_id, rep_number, ss, recorded_by) values (:w, 'b1', :a, 1, 40, :c)"),
                      {"w": old, "a": world.a.athletes[0], "c": world.a.coach})
+        old_attendance = conn.execute(text(
+            "insert into attendance_sessions (team_id, workout_id, session_date, marks, created_by) "
+            "values (:t, :w, '2024-01-10', '[]'::jsonb, :c) returning id"),
+            {"t": world.a.team, "w": old, "c": world.a.coach}).scalar()
     client = client_for(api_engine, world.a.coach, "coach", world.a)
     cutoff = date(2025, 1, 1).isoformat()
     full = client.get("/api/v1/snapshot").json()
@@ -145,6 +165,10 @@ def test_recent_and_older_windows_add_up_to_the_full_snapshot(world, api_engine,
     assert ids(recent["workouts"]) | ids(older["workouts"]) == ids(full["workouts"])
     assert ids(recent["timeLogs"]) | ids(older["timeLogs"]) == ids(full["timeLogs"])
     assert str(old) in ids(older["workouts"]) and str(old) not in ids(recent["workouts"])
+    # Attendance follows the same window (all seasons of it made most of the first load).
+    assert ids(recent["attendance"]) & ids(older["attendance"]) == set()
+    assert ids(recent["attendance"]) | ids(older["attendance"]) == ids(full["attendance"])
+    assert str(old_attendance) in ids(older["attendance"]) and str(old_attendance) not in ids(recent["attendance"])
 
 
 def test_race_session_id_of_another_team_is_not_found(world, api_engine, client_for):
