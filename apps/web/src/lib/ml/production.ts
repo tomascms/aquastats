@@ -208,13 +208,14 @@ function sumsBefore(daily: Map<number, Sums>): Map<number, Sums> {
 }
 
 /**
- * v3.0 for the reps still to be swum: `package1` of v3.ts (frozen) with the same arithmetic in the same order, but
+ * v3.0 for the reps `want` picks (planned ones, or swum ones too: a past rep's own time never feeds its own day, the sums
+ * are `sumsBefore`): `package1` of v3.ts (frozen) with the same arithmetic in the same order, but
  * athlete by athlete, keeping only β's sums and the sets that hold a rep to predict. Running `package1` itself copies
  * the whole history (+365 MB of heap on a 32-athlete team). A rep still to be swum has no time (NaN): it gets a
  * plausible placeholder, never read for its own day (only earlier days teach β and the pace). production.test.ts
  * checks it against the confirmed V3.
  */
-function package1Planned(team: TeamData, raw: Map<string, TeamForecast>, calibrated: Map<string, Prediction>): Map<string, Prediction> {
+export function package1For(team: TeamData, raw: Map<string, TeamForecast>, calibrated: Map<string, Prediction>, want: (row: TrainingRep) => boolean): Map<string, Prediction> {
   const out = new Map<string, Prediction>();
   const athleteDaily = new Map<string, Map<number, Sums>>();
   const teamDaily = new Map<number, Sums>();
@@ -229,7 +230,7 @@ function package1Planned(team: TeamData, raw: Map<string, TeamForecast>, calibra
     const sets = new Map<string, P1Item[]>();
     rows.forEach((row, i) => {
       const p = calibrated.get(row.log.id);
-      if (p && isPlanned(list[i])) out.set(row.log.id, p);
+      if (p && want(list[i])) out.set(row.log.id, p);
       const forecast = raw.get(row.log.id);
       if (!p || !forecast || !isPlausibleRep(row)) return;
       const r = rest.get(row.log.id);
@@ -289,7 +290,7 @@ function v3Predictions(team: TeamData): Map<string, AppPrediction> {
   const primary = new Map<string, AppPrediction>();
   try {
     const { raw, calibrated } = runV1Pipeline(team);
-    for (const [id, prediction] of package1Planned(team, raw, calibrated)) {
+    for (const [id, prediction] of package1For(team, raw, calibrated, isPlanned)) {
       const forecast = raw.get(id);
       if (!forecast) continue;
       primary.set(id, { ...prediction, model: "v3", factors: factorsOf(prediction.terms ?? forecast.terms, forecast.newFactors), newKind: forecast.newFactors > 0 });
