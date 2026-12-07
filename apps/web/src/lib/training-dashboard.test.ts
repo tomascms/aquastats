@@ -116,7 +116,7 @@ describe("painéis: sessões", () => {
     const today = workout("w2", "2026-11-10");
     const timeLogs = [...[4, 3, 2, 1].map((k) => log("p1", k, 80 + k)), ...[1, 3, 4].map((k) => log("w2", k, 70 + k))];
     const d = buildDashboard(input({ workouts: [before, today], timeLogs, attendance: [mark(before), mark(today)] }));
-    assert.deepEqual(d.sessions.get(sessionId("a", "w2"))!.sets[0].last!.pairs, [
+    assert.deepEqual(d.sessions.get(sessionId("a", "w2"))!.sets[0].last!.pairs.map(({ rep, before, today }) => ({ rep, before, today })), [
       { rep: 1, before: 81, today: 71 },
       { rep: 3, before: 83, today: 73 },
       { rep: 4, before: 84, today: 74 },
@@ -252,5 +252,28 @@ describe("painéis: histórico, faixa do custo e navegação", () => {
     assert.deepEqual(adjacentWorkouts(list, b1), { prev: null, next: a2 });
     assert.deepEqual(adjacentWorkouts(list, a1), { prev: null, next: a2 });
     assert.deepEqual(adjacentWorkouts(list, none2), { prev: none, next: null });
+  });
+});
+
+describe("comparação com o intervalo na célula", () => {
+  const setup = (patch: Partial<TimeLog>) => {
+    const prior = Array.from({ length: 6 }, (_, k) => workout(`q${k}`, addDays(FROM, -30 + k * 4), "morning", {}, 1, 50));
+    const w = workout("t1", addDays(FROM, 5), "morning", {}, 1, 50);
+    const timeLogs = [...prior.map((p) => log(p.id, 1, 31.2)), { ...log(w.id, 1, 31), ...patch }];
+    const d = buildDashboard(input({ workouts: [...prior, w], timeLogs, attendance: [...prior, w].map((x) => mark(x)) }));
+    return d.sessions.get(sessionId("a", "t1"))!.sets[0].cells[0];
+  };
+  it("\"31\" (segundos inteiros) com habitual 31,2 é normal, mesmo com o ponto médio 31,5 a +1 %", () => {
+    const cell = setup({ precisionCs: 100 });
+    assert.equal(cell.written, "31");
+    assert.equal(cell.state, "normal");
+  });
+  it("corrigir para \"31,4\" (décimas) recalcula written e state", () => {
+    const cell = setup({ precisionCs: 10, cc: 40 });
+    assert.equal(cell.written, "31,4");
+    assert.equal(cell.state, "normal");
+    const slow = setup({ precisionCs: 10, ss: 32, cc: 0 });
+    assert.equal(slow.written, "32,0");
+    assert.equal(slow.state, "slower");
   });
 });

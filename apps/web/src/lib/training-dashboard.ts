@@ -1,5 +1,7 @@
 import { athleteVolumeM } from "./athlete-volume";
-import { stateOf, type RepState } from "./explained-times";
+import { classify, habitualBand } from "./compare";
+import type { RepState } from "./explained-times";
+import { writtenTime } from "./swim-time";
 import { swumShare } from "./load";
 import { outsideNormal, type Flag, type MetricPoint } from "./normal-band";
 import { flattenInner } from "./set";
@@ -12,7 +14,19 @@ import type { Athlete, AttendanceSession, GymType, Intensity, Shift, TimeLog, We
 /* Data behind the training dashboards (spec 6.1, 6.2): one read per athlete × workout, built once per screen. */
 
 /** `rep`: the rep's number in its segment as written (R3 = the third), even when an earlier one has no time. */
-export type RepCell = { logId: string; rep: number; timeS: number; pct: number | null; state: RepState | null; late: boolean };
+export type RepCell = {
+  logId: string;
+  rep: number;
+  /** Midpoint of the written interval (charts, usual, means). */
+  timeS: number;
+  /** The time as written ("31", "1:13,4"); what is shown. */
+  written: string;
+  lowS: number;
+  widthS: number;
+  pct: number | null;
+  state: RepState | null;
+  late: boolean;
+};
 export type SetRead = {
   key: string;
   typeKey: string;
@@ -27,7 +41,7 @@ export type SetRead = {
   /** null: no rep has a usual yet (first time this kind of set). */
   state: RepState | null;
   /** The same rep number (R1 with R1…) last time and today; reps without a time on either day are left out. */
-  last: { date: string; pairs: { rep: number; before: number; today: number }[] } | null;
+  last: { date: string; pairs: { rep: number; before: number; today: number; beforeWritten: string; todayWritten: string; state: RepState }[] } | null;
 };
 export type Session = {
   workout: Workout;
@@ -137,7 +151,17 @@ function setReads(rows: TrainingRep[], usual: Map<string, Usual>, byType: Map<st
     const cells: RepCell[] = list.map((row) => {
       const level = usual.get(row.log.id)?.levelS;
       const pct = level == null ? null : (row.timeS / level - 1) * 100;
-      return { logId: row.log.id, rep: planRep(row, workouts), timeS: row.timeS, pct, state: pct == null ? null : stateOf(pct), late: row.restSeconds != null && row.timeS > row.restSeconds };
+      return {
+        logId: row.log.id,
+        rep: planRep(row, workouts),
+        timeS: row.timeS,
+        written: writtenTime(row.log),
+        lowS: row.lowS,
+        widthS: row.precisionS,
+        pct,
+        state: level == null ? null : classify(row.lowS, row.precisionS, habitualBand(level)),
+        late: row.restSeconds != null && row.timeS > row.restSeconds,
+      };
     });
     const count = (state: RepState) => cells.filter((cell) => cell.state === state).length;
     const state: RepState | null = cells.every((cell) => cell.state == null)
@@ -155,7 +179,10 @@ function setReads(rows: TrainingRep[], usual: Map<string, Usual>, byType: Map<st
       : [];
     const pairs = cells.flatMap((cell) => {
       const was = prevSet.find((p) => planRep(p, workouts) === cell.rep);
-      return was ? [{ rep: cell.rep, before: was.timeS, today: cell.timeS }] : [];
+      // Today against the last time: today's written interval against the band around the previous midpoint.
+      return was
+        ? [{ rep: cell.rep, before: was.timeS, today: cell.timeS, beforeWritten: writtenTime(was.log), todayWritten: cell.written, state: classify(cell.lowS, cell.widthS, habitualBand(was.timeS)) }]
+        : [];
     });
     return {
       key,

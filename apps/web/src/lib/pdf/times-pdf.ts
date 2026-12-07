@@ -1,7 +1,6 @@
 import type { jsPDF } from "jspdf";
 import { tx } from "@/i18n";
 import { readSetBody, setName } from "@/components/paineis/texto";
-import { clock } from "@/lib/race-story";
 import { repColumns, type Session } from "@/lib/training-dashboard";
 import type { Athlete, Workout } from "@/lib/types";
 import { drawHeader, fileName, type Header, MARGIN, newDoc, para, room } from "./plan-pdf";
@@ -44,7 +43,7 @@ export function timesTables(workout: Workout, sessions: Session[], athletes: Ath
         athlete: r.name,
         cells: columns.map((k) => {
           const cell = r.own.cells.find((c) => c.rep === k);
-          return cell ? { text: clock(cell.timeS), mark: cell.state === "faster" || cell.state === "slower" ? cell.state : null, late: cell.late } : null;
+          return cell ? { text: cell.written, mark: cell.state === "faster" || cell.state === "slower" ? cell.state : null, late: cell.late } : null;
         }),
       })),
     };

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { clock } from "@/lib/race-story";
 import { describe, it } from "node:test";
 import { buildDashboard, type RepCell, type Session, type SetRead } from "@/lib/training-dashboard";
 import type { Athlete, AttendanceSession, TimeLog, Workout } from "@/lib/types";
@@ -24,6 +25,9 @@ const rep = (timeS: number, pct: number, late = false, k = 1): RepCell => ({
   logId: `l${timeS}`,
   rep: k,
   timeS,
+  written: clock(timeS),
+  lowS: timeS,
+  widthS: 0,
   pct,
   state: pct < -1 ? "faster" : pct > 1 ? "slower" : "normal",
   late,

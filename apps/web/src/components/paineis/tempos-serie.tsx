@@ -48,7 +48,8 @@ export function TemposSerie({
         </thead>
         <tbody>
           {rows.map(({ a, own }) => {
-            const times = own.cells.map((cell) => cell.timeS);
+            const best = own.cells.reduce((x, y) => (y.timeS < x.timeS ? y : x));
+            const worst = own.cells.reduce((x, y) => (y.timeS > x.timeS ? y : x));
             return (
               <tr key={a.id} className="border-t border-line">
                 <th className="px-2 py-1.5 text-left font-normal">
@@ -59,19 +60,19 @@ export function TemposSerie({
                   const cell = own.cells.find((c) => c.rep === k);
                   if (!cell) return <td key={`gap${k}`} />;
                   const tip = [
-                    `${tenths(cell.timeS)} · R${k} · ${a.name}`,
+                    `${cell.written} · R${k} · ${a.name}`,
                     ...(cell.pct == null ? [] : [t("{pct} face ao que costuma nesta repetição ({time})", { pct: signedPct(cell.pct), time: tenths(cell.timeS / (1 + cell.pct / 100)) })]),
                     ...(cell.late ? [t("saída atrasada")] : []),
                   ];
                   return (
                     <td key={cell.logId} className={`whitespace-nowrap px-2 py-1.5 text-right ${cell.state ? CELL_CLASS[cell.state] : ""}`} title={tip.join("\n")}>
-                      {tenths(cell.timeS)}
+                      {cell.written}
                       {cell.late ? <span className="ml-0.5 text-slower">●</span> : null}
                     </td>
                   );
                 })}
-                <td className="px-2 py-1.5 text-right">{tenths(Math.min(...times))}</td>
-                <td className="px-2 py-1.5 text-right">{tenths(Math.max(...times))}</td>
+                <td className="px-2 py-1.5 text-right">{best.written}</td>
+                <td className="px-2 py-1.5 text-right">{worst.written}</td>
               </tr>
             );
           })}
