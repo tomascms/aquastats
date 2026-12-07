@@ -480,6 +480,7 @@ function applyTimeDraft(draft: TimeSavePayload, nextStroke: string) {
     mm: Number(payload.mm),
     ss: Number(payload.ss),
     cc: Number(payload.cc),
+    precisionCs: (payload.precisionCs as TimeLog["precisionCs"]) ?? 1,
     splits: (payload.splits as SplitTime[]) ?? [],
     stroke: (String(payload.stroke || nextStroke) as TimeLog["stroke"]) || "free",
     pending: true,
@@ -552,7 +553,7 @@ async function retryPendingTimeLogs() {
   await Promise.allSettled(
     pending.map(async (log) => {
       const cell: CellRef = { athleteId: log.athleteId, blockId: log.blockId, repNumber: log.repNumber };
-      const parts = partsFromNumbers(log.mm, log.ss, log.cc);
+      const parts = partsFromNumbers(log.mm, log.ss, log.cc, log.precisionCs);
       const draft = buildTimeDraft(log.workoutId, cell, parts, null, log.stroke, log, Boolean(log.skipped));
       if (!draft) return;
       await persistTimeDraft(draft, log.stroke || "free");
@@ -1005,7 +1006,7 @@ export const actions = {
     // idempotency key (a reused one gets the old reply replayed, not the row back) and a newer edit time, so a
     // clear still queued behind it arrives stale and the API keeps the restored time.
     const stroke = snapshot.stroke || "free";
-    const parts = partsFromNumbers(snapshot.mm, snapshot.ss, snapshot.cc);
+    const parts = partsFromNumbers(snapshot.mm, snapshot.ss, snapshot.cc, snapshot.precisionCs);
     const draft = buildTimeDraft(snapshot.workoutId, cell, parts, null, stroke, snapshot, Boolean(snapshot.skipped));
     if (!draft) return Promise.resolve();
     applyTimeDraft(draft, stroke);

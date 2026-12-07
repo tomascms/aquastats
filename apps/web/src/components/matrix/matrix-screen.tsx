@@ -68,7 +68,7 @@ function partsFromLog(log: TimeLog | undefined, splitAt: number | null): TimePar
   if (!log) return emptyParts();
   if (splitAt == null) {
     if (!hasClockTime(log.mm, log.ss, log.cc)) return emptyParts();
-    return partsFromNumbers(log.mm, log.ss, log.cc);
+    return partsFromNumbers(log.mm, log.ss, log.cc, log.precisionCs);
   }
   const split = (log.splits ?? []).find((item) => sameMeters(item.atM, splitAt));
   if (!split) return emptyParts();
@@ -199,7 +199,8 @@ export function MatrixScreen() {
     const currentWorkoutId = workoutIdRef.current;
     if (!currentCell || !currentWorkoutId || !workout) return saveChain.current;
     const raw = partsRef.current;
-    const currentParts = commitClockParts(raw);
+    // Hundredths stay as typed ("4" is tenths, not "40"): the save reads the precision from them.
+    const currentParts = { ...commitClockParts(raw), cc: raw.cc };
     partsRef.current = currentParts;
     if (raw.mm !== currentParts.mm || raw.ss !== currentParts.ss || raw.cc !== currentParts.cc) {
       setParts(currentParts);
@@ -402,6 +403,8 @@ export function MatrixScreen() {
 
   function commitActive() {
     const key = FIELDS[fieldRef.current];
+    // Hundredths stay as typed: padding "4" to "40" would turn tenths into hundredths.
+    if (key === "cc") return partsRef.current;
     const padded = padClockDigit(key, partsRef.current[key]);
     if (padded === partsRef.current[key]) return partsRef.current;
     const next = { ...partsRef.current, [key]: padded };

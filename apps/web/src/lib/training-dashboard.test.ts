@@ -43,6 +43,19 @@ const log = (workoutId: string, repNumber: number, timeS: number, athleteId = "a
   pending: false,
   recordedAt: "",
 });
+describe("precisão do tempo nas reps", () => {
+  it("\"31\" em segundos inteiros é o intervalo [31, 32): ponto médio 31,5; sem precisão é exato", () => {
+    const w = workout("w1", "2026-11-02", "morning", {}, 2, 50);
+    const [whole, exact] = annotateTrainingReps([w], [{ ...log("w1", 1, 31), precisionCs: 100 }, log("w1", 2, 31)], "a");
+    assert.equal(whole.timeS, 31.5);
+    assert.equal(whole.lowS, 31);
+    assert.equal(whole.precisionS, 1);
+    assert.equal(exact.timeS, 31);
+    assert.equal(exact.lowS, 31);
+    assert.equal(exact.precisionS, 0);
+  });
+});
+
 const mark = (w: Workout, status: AttendanceStatus = "present", athleteId = "a"): AttendanceSession => ({
   id: `att-${w.id}`,
   workoutId: w.id,

@@ -1,4 +1,4 @@
-import type { TimeParts } from "./types";
+import type { TimeLog, TimeParts } from "./types";
 
 export const EMPTY_PARTS: TimeParts = { mm: "", ss: "", cc: "" };
 
@@ -96,12 +96,28 @@ export function canAcceptSecondsDigit(current: string, digit: string): boolean {
   return Number.parseInt(next, 10) <= 59;
 }
 
-export function partsFromNumbers(mm: number, ss: number, cc: number): TimeParts {
+/** With `precisionCs`, the hundredths come back as typed ("31" → cc "", "31,4" → cc "4"), so saving them again keeps the precision. */
+export function partsFromNumbers(mm: number, ss: number, cc: number, precisionCs: TimeLog["precisionCs"] = 1): TimeParts {
+  const typed = precisionCs === 100 && !cc ? "" : precisionCs === 10 && cc % 10 === 0 ? String(cc / 10) : padLeft(cc);
   return {
     mm: padLeft(mm),
     ss: padLeft(ss),
-    cc: padLeft(cc),
+    cc: typed,
   };
+}
+
+/** How precisely a time was typed: no hundredths → whole seconds (100), one digit → tenths (10), two → hundredths (1). Read the raw parts, before commitClockParts pads them. */
+export function precisionOfParts(parts: TimeParts): 1 | 10 | 100 {
+  const digits = String(parts.cc ?? "").replace(/\D/g, "").length;
+  return digits === 0 ? 100 : digits === 1 ? 10 : 1;
+}
+
+/** The time as the coach wrote it: "1:13", "1:13,4", "1:13,47"; under a minute without "0:" ("31", "31,4"). */
+export function writtenTime(log: Pick<TimeLog, "mm" | "ss" | "cc" | "precisionCs">): string {
+  const seconds = log.mm ? `${log.mm}:${padLeft(log.ss)}` : String(log.ss);
+  const precision = log.precisionCs ?? 1;
+  if (precision === 100) return seconds;
+  return `${seconds},${precision === 10 ? padLeft(log.cc)[0] : padLeft(log.cc)}`;
 }
 
 /** 50 m (and shorter) series are always entered in seconds; minutes stay writable. */

@@ -7,6 +7,7 @@ import type { Athlete, Stroke, TimeLog, Workout } from "../types";
 import { dayNumber, entryLoad, isPlanned, plannedSets, setIdOf, type AthleteInfo, type Prediction, type RaceResult, type TeamData } from "./backtest";
 import type { TeamForecast } from "./forecaster";
 import { runV1Pipeline } from "./pipeline";
+import { precisionWeight } from "./precision";
 import type { AthleteFilter } from "./state-model";
 import { type Suspect } from "./quality";
 import { DEFAULT_OPTIONS, type ForecastTerms } from "./state-model";
@@ -191,7 +192,8 @@ export function statePredictions(team: TeamData): Map<string, AppPrediction> {
 }
 
 type Sums = { sxx: number; sxz: number };
-type P1Item = { row: TrainingRep; p: Prediction; terms: ForecastTerms; D: number };
+/** `w`: the rep's weight in β's sums, by the precision of its written time (1 when exact). */
+type P1Item = { row: TrainingRep; p: Prediction; terms: ForecastTerms; D: number; w: number };
 const meanOf = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
 
 /** Each day's sums over the days strictly before it (`before` in v3.ts). */
@@ -228,10 +230,11 @@ function package1Planned(team: TeamData, raw: Map<string, TeamForecast>, calibra
     rows.forEach((row, i) => {
       const p = calibrated.get(row.log.id);
       if (p && isPlanned(list[i])) out.set(row.log.id, p);
-      const terms = raw.get(row.log.id)?.terms;
-      if (!p || !terms || !isPlausibleRep(row)) return;
+      const forecast = raw.get(row.log.id);
+      if (!p || !forecast || !isPlausibleRep(row)) return;
       const r = rest.get(row.log.id);
-      const item = { row, p, terms, D: r == null ? NaN : (row.log.repNumber - 1) * Math.max(0, 1 - r / V3_R) };
+      // s² = the base's own predictive log-variance for this rep: no new constant.
+      const item = { row, p, terms: forecast.terms, D: r == null ? NaN : (row.log.repNumber - 1) * Math.max(0, 1 - r / V3_R), w: precisionWeight(row, forecast.logSd ** 2) };
       const set = sets.get(setIdOf(row));
       if (set) set.push(item);
       else sets.set(setIdOf(row), [item]);
@@ -252,8 +255,8 @@ function package1Planned(team: TeamData, raw: Map<string, TeamForecast>, calibra
       fit.forEach((item, i) => {
         const x = item.D - dBar;
         const y = z[i] - zBar;
-        add(own, day, x * x, x * y);
-        add(teamDaily, day, x * x, x * y);
+        add(own, day, item.w * x * x, item.w * x * y);
+        add(teamDaily, day, item.w * x * x, item.w * x * y);
       });
     }
   }
