@@ -125,15 +125,15 @@ describe("features da rede", () => {
     assert.ok(Number.isNaN(g(b1d2)));
   });
 
-  it("nenhuma feature de uma rep muda quando se acrescentam reps de dias posteriores", () => {
-    const wellness = Array.from({ length: 14 }, (_, i) => ({ date: day(i), sleepHours: 7 + (i % 3) * 0.5, gym: i % 2 ? ("strength" as const) : null, gymWhen: "after" as const, recovery: 3 + (i % 2) }));
-    const athletes = [athlete("a1", "A", wellness), athlete("a2", "A", wellness), { ...athlete("b1", "B"), gender: "M" }];
+  it("nenhuma feature de uma rep muda quando se acrescentam reps, bem-estar e provas de dias posteriores", () => {
+    const wellness: WellnessEntry[] = Array.from({ length: 14 }, (_, i) => ({ date: day(i), sleepHours: 7 + (i % 3) * 0.5, gym: i % 2 ? "strength" : null, gymWhen: "after", recovery: 3 + (i % 2) }));
+    const athletesWith = (w: WellnessEntry[]) => [athlete("a1", "A", w), athlete("a2", "A", w), { ...athlete("b1", "B"), gender: "M" }];
+    const race = (i: number) => ({ id: `x${i}`, athleteId: "a1", date: day(i), officialTimeS: 28 }) as RaceSession;
     const plan: SeasonPlan = {
       id: "p", name: "", description: "", start: day(0), end: day(40), mesos: [], tests: [], weeklyVolumes: [],
       macros: [{ id: "m", type: "general", start: day(0), end: day(40) }],
       competitions: [{ id: "c", name: "", date: day(20) }],
     };
-    const races = [{ id: "x", athleteId: "a1", date: day(1), officialTimeS: 28 } as RaceSession];
     const make = (from: number, to: number) =>
       Array.from({ length: to - from }, (_, k) => from + k).flatMap((i) => [
         rep("a1", i, { timeS: 30 + (i % 3), repInSegment: 1, weeklyLoadM: 1000 * i }),
@@ -143,8 +143,10 @@ describe("features da rede", () => {
       ]);
     const early = make(0, 8);
     const late = make(8, 12);
-    const before = redeFeatures(input(early, athletes, { plans: [plan], races }), all);
-    const after = redeFeatures(input([...early, ...late], athletes, { plans: [plan], races }), all);
+    // Antes do corte (dia 8) só existe o passado; depois chegam reps, bem-estar e provas a partir do dia 8. Os planos ficam
+    // iguais: olham para a frente por desenho.
+    const before = redeFeatures(input(early, athletesWith(wellness.filter((e) => e.date < day(8))), { plans: [plan], races: [race(1)] }), all);
+    const after = redeFeatures(input([...early, ...late], athletesWith(wellness), { plans: [plan], races: [race(1), race(8), race(9)] }), all);
     for (const row of early) assert.deepEqual(redeVector(after.get(row.log.id)!), redeVector(before.get(row.log.id)!), `${row.log.id} ${row.date}`);
     // O teste não é vazio: na última rep antes do corte as features que olham para trás têm valor.
     const x = redeVector(before.get(early.at(-3)!.log.id)!);
