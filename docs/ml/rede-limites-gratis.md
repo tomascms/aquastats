@@ -7,6 +7,11 @@ Data da verificação: 2026-12-07. Orçamento 0 €.
 | Pacote Python da API (Vercel, Linux) | 322 MB | 500 MB (descomprimido) | passa |
 | Crons nos Workers (Cloudflare Free) | 3 atuais + 1 novo = 4 | 5 | passa |
 | Duração máxima da função (Vercel Hobby) | 300 s | precisa de 300 s | passa (no limite) |
+| libgomp no runtime da Vercel (lightgbm precisa de `libgomp.so.1`) | não vem no wheel; presença no runtime não confirmada | tem de existir | **NÃO CONFIRMADO — parar, decisão do dono** |
+
+**Regra de paragem:** se algum limite falhar ou não estiver confirmado, parar e avisar o dono; não passar a plano pago nem contornar. Estado atual: a porta NÃO está aberta, por causa do libgomp (os três limites numéricos passam).
+
+Fontes dos limites (lidas em 2026-12-07): 500 MB descomprimidos para Python — https://vercel.com/docs/functions/limitations (secção "Bundle size limits"); 5 Cron Triggers por conta no Workers Free — https://developers.cloudflare.com/workers/platform/limits/ ; 300 s no Hobby — secção 3 abaixo.
 
 ## 1. Pacote Python
 
@@ -54,4 +59,4 @@ Fonte: https://vercel.com/docs/functions/configuring-functions/duration (última
 ```
 
 - O `apps/api/vercel.json` atual não define `functions`; o valor por omissão (300 s) já é o máximo. Confirmar o ficheiro de entrada real na tarefa que mexer nisto.
-- O treino tem de ficar abaixo de 300 s; não há margem acima.
+- O orçamento efetivo do treino tem de ficar abaixo de 300 s (incluindo arranque, leitura de dados e escrita); não há margem acima, porque 300 s é o máximo do Hobby.
