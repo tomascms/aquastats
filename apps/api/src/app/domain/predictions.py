@@ -23,9 +23,10 @@ from .commands import _now
 from .models import Athlete, PredictionLedger, TimeLog, Workout
 from .serializers import as_uuid
 
-# The models the site runs, by id → version (apps/web/src/lib/ml/models.ts; tests/test_predictions.py checks they
-# match). Anything else is refused, so a hand-made request can't open a series of its own in the ledger.
-MODEL_VERSIONS = {"atual": "1", "estado": "1.0.1", "v3": "3.0"}
+# The model the site runs, by id → version (apps/web/src/lib/ml/models.ts; tests/test_predictions.py checks they
+# match). Anything else is refused, so a hand-made request can't open a series of its own in the ledger. The rows of
+# the retired models (atual, estado, v3) stay as they are.
+MODEL_VERSIONS = {"rede": "1.0"}
 ROLES = {"champion", "challenger"}
 HORIZONS = {"rep", "day", "week", "month", "year"}
 CONFIDENCES = {"alta", "média", "baixa"}

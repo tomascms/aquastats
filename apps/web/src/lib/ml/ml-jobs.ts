@@ -1,7 +1,11 @@
 import type { TrainingRep } from "../training-context";
+import { isPlanned } from "./backtest";
 import { ledgerItems, type LedgerItem } from "./ledger";
-import { appTeam, predictionsFor, timingSuggestions, type ModelId, type TimingSuggestion } from "./production";
+import { appTeam, timingSuggestions, type TimingSuggestion } from "./production";
+import { baseDay } from "./rede/base";
+import { predictRede, withGroupPrev } from "./rede/predict";
 import { redeRows, type RedeRow, type RowsInput } from "./rede/rows";
+import type { RedeModel } from "./rede/trees";
 
 /*
  * The model's heavy work for the screens, as plain data in and out so it can run in a Web Worker
@@ -13,13 +17,14 @@ import { redeRows, type RedeRow, type RowsInput } from "./rede/rows";
 type SessionInput = RowsInput & { workoutId: string };
 
 export type MlJob =
-  | ({ kind: "ledger"; models: [ModelId, "champion" | "challenger"][] } & SessionInput)
+  /** The rede model's predictions to record for the session's reps still to be swum (`enabled`: ML_REDE not off). */
+  | ({ kind: "ledger"; model: RedeModel | null; enabled: boolean } & SessionInput)
   | ({ kind: "hints"; limit: number } & SessionInput)
   /** The network model's training rows not yet sent (`sent`: repId → summary of the row the server has). */
   | ({ kind: "rows"; sent: Record<string, string> } & RowsInput);
 
 export type MlJobResult =
-  | { kind: "ledger"; recordings: { model: ModelId; role: "champion" | "challenger"; items: LedgerItem[] }[] }
+  | { kind: "ledger"; items: LedgerItem[] }
   | { kind: "hints"; hints: TimingSuggestion[] }
   | { kind: "rows"; rows: RedeRow[]; summaries: string[] };
 
@@ -36,10 +41,9 @@ export function runMlJob(job: MlJob): MlJobResult {
   if (job.kind === "hints") {
     return { kind: "hints", hints: prepared ? timingSuggestions(prepared.team, prepared.planned).slice(0, job.limit) : [] };
   }
-  return {
-    kind: "ledger",
-    recordings: prepared
-      ? job.models.map(([model, role]) => ({ model, role, items: ledgerItems(predictionsFor(model, prepared.team), prepared.planned) }))
-      : [],
-  };
+  if (!prepared) return { kind: "ledger", items: [] };
+  const { team } = prepared;
+  const base = baseDay(team, withGroupPrev(team, isPlanned));
+  const predictions = predictRede({ team, plans: job.plans ?? [], races: job.raceSessions ?? [], base }, job.model, job.enabled, isPlanned);
+  return { kind: "ledger", items: ledgerItems(predictions, prepared.planned) };
 }

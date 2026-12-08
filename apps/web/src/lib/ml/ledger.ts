@@ -1,11 +1,12 @@
 import { api } from "../api";
-import { weekStartMonday } from "../dates";
+import { todayIso, weekStartMonday } from "../dates";
 import { hasClockTime } from "../swim-time";
 import type { TrainingRep } from "../training-context";
 import type { TimeLog } from "../types";
 import { bootstrapMean, gaussianCrps } from "./backtest";
 import { MODELS, type ModelId } from "./models";
 import type { AppPrediction } from "./production";
+import type { RedeDetails, RedePrediction } from "./rede/predict";
 
 /*
  * The prediction ledger, client side: record before the outcome exists, read back, reconcile with
@@ -29,7 +30,8 @@ export type LedgerEntry = {
   nominal: number | null;
   sdS: number | null;
   confidence: string | null;
-  details: { factors?: { key: string; pct: number }[]; newKind?: boolean };
+  /** rede@1.0: { camada, modelo, entradas, porque }. Older rows keep what their model wrote. */
+  details: Partial<RedeDetails>;
   predictedAt: string;
 };
 
@@ -37,10 +39,12 @@ export type LedgerItem = Omit<LedgerEntry, "id" | "model" | "modelVersion" | "ro
 
 const BATCH = 500;
 
-/** Predictions for planned reps (no time yet), ready to be recorded. */
-export function ledgerItems(predictions: Map<string, AppPrediction>, planned: TrainingRep[]): LedgerItem[] {
+/** Predictions for planned reps (no time yet) of today's sessions, ready to be recorded. Never a future session: the pilot
+ * measures the day horizon, and a prediction recorded days ahead would stand for it. */
+export function ledgerItems(predictions: Map<string, RedePrediction>, planned: TrainingRep[], today = todayIso()): LedgerItem[] {
   const items: LedgerItem[] = [];
   for (const row of planned) {
+    if (row.date !== today) continue;
     const prediction = predictions.get(row.log.id);
     if (!prediction || !(prediction.mean > 0)) continue;
     const round = (value: number | undefined) => (value == null || !Number.isFinite(value) ? null : Math.round(value * 1000) / 1000);
@@ -56,7 +60,12 @@ export function ledgerItems(predictions: Map<string, AppPrediction>, planned: Tr
       nominal: prediction.nominal ?? null,
       sdS: round(prediction.sd),
       confidence: prediction.confidence ?? null,
-      details: { factors: prediction.factors.map((factor) => ({ key: factor.key, pct: Math.round(factor.pct * 100) / 100 })), newKind: prediction.newKind },
+      details: {
+        camada: prediction.camada,
+        modelo: prediction.modelo,
+        entradas: prediction.entradas,
+        porque: prediction.porque.map((item) => ({ key: item.key, seconds: round(item.seconds)! })),
+      },
     });
   }
   return items;
@@ -330,21 +339,6 @@ export function persistentAlerts(outcomes: Outcome[], nominal: number): HealthAl
   return healthAlerts(outcomes, nominal).filter((alert) => before.has(alert.kind));
 }
 
-/** Cegos até ao veredicto do piloto (docs/ml/piloto-v3-pre-registo.md §3/§6): nenhuma métrica de erro destas chaves sai do relatório semanal; remover só depois do veredicto. */
-export const BLINDED_MODEL_KEYS: readonly string[] = ["v3@3.0"];
-
-/** Separa as entradas das chaves cegas (só se contam) das que podem ter métricas. */
-export function splitBlinded(entries: LedgerEntry[]): { visible: LedgerEntry[]; blindCounts: Map<string, number> } {
-  const blindCounts = new Map<string, number>();
-  const visible = entries.filter((entry) => {
-    const key = modelKeyOf(entry.model, entry.modelVersion);
-    if (!BLINDED_MODEL_KEYS.includes(key)) return true;
-    blindCounts.set(key, (blindCounts.get(key) ?? 0) + 1);
-    return false;
-  });
-  return { visible, blindCounts };
-}
-
 /** The weekly monitoring report (scripts/ml-ledger-report.ts): one row per model@version. */
 export function ledgerReport(entries: LedgerEntry[], timeLogs: TimeLog[]): { modelKey: string; nominal: number | null; record: TrackRecord; alerts: HealthAlert[] }[] {
   const nominals = new Map<string, number>();
@@ -357,7 +351,10 @@ export function ledgerReport(entries: LedgerEntry[], timeLogs: TimeLog[]): { mod
   });
 }
 
-/* ---------- Champion / challenger on real data ---------- */
+/* ---------- Two series on the same real reps (the v3 pilot's, pilot-report.ts) ---------- */
+
+/** A model@version in the ledger and its interval's nominal coverage. */
+export type Series = { key: string; nominal: number };
 
 export type Promotion = {
   paired: number;
@@ -378,10 +375,9 @@ export const PROMOTION_MIN_WEEKS = 6;
  * over ≥ 6 weeks), lower MAPE with the 95 % interval (bootstrap over weeks) below zero, CRPS not
  * worse, and coverage no further from its nominal level.
  */
-export function promotionReport(outcomes: Outcome[], champion: ModelId, challenger: ModelId): Promotion {
-  const keyOf = (id: ModelId) => modelKeyOf(MODELS[id].id, MODELS[id].version);
-  const a = new Map(outcomes.filter((item) => item.modelKey === keyOf(champion)).map((item) => [item.repKey, item]));
-  const pairs = outcomes.filter((item) => item.modelKey === keyOf(challenger) && a.has(item.repKey)).map((item) => ({ a: a.get(item.repKey)!, b: item }));
+export function promotionReport(outcomes: Outcome[], champion: Series, challenger: Series): Promotion {
+  const a = new Map(outcomes.filter((item) => item.modelKey === champion.key).map((item) => [item.repKey, item]));
+  const pairs = outcomes.filter((item) => item.modelKey === challenger.key && a.has(item.repKey)).map((item) => ({ a: a.get(item.repKey)!, b: item }));
   const byWeek = new Map<string, number[]>();
   for (const pair of pairs) byWeek.set(weekStartMonday(pair.b.date), [...(byWeek.get(weekStartMonday(pair.b.date)) ?? []), Math.abs(pair.b.errorPct) - Math.abs(pair.a.errorPct)]);
   const weekly = [...byWeek.values()].map((list) => mean(list));
@@ -397,6 +393,6 @@ export function promotionReport(outcomes: Outcome[], champion: ModelId, challeng
   if (byWeek.size < PROMOTION_MIN_WEEKS) missing.push("weeks");
   if (!(dMape.hi < 0)) missing.push("mape");
   if (champ.crpsPct != null && chall.crpsPct != null && chall.crpsPct > champ.crpsPct) missing.push("crps");
-  if (chall.coverage != null && champ.coverage != null && Math.abs(chall.coverage - MODELS[challenger].nominal) > Math.abs(champ.coverage - MODELS[champion].nominal) + 0.01) missing.push("coverage");
+  if (chall.coverage != null && champ.coverage != null && Math.abs(chall.coverage - challenger.nominal) > Math.abs(champ.coverage - champion.nominal) + 0.01) missing.push("coverage");
   return { paired: pairs.length, weeks: byWeek.size, champion: champ, challenger: chall, dMape, ready: missing.length === 0, missing };
 }

@@ -3,7 +3,6 @@ import { hasClockTime } from "../swim-time";
 import type { Athlete, TimeLog, Workout } from "../types";
 import { dayNumber } from "./backtest";
 import { modelKeyOf, persistentAlerts, PROMOTION_MIN_REPS, PROMOTION_MIN_WEEKS, promotionReport, reconcile, type LedgerEntry, type Outcome } from "./ledger";
-import { MODELS } from "./models";
 import { fpnCategory } from "./realism";
 
 /*
@@ -30,8 +29,11 @@ export const PILOT = {
   coverageSlack: 0.01,
 } as const;
 
-const CHAMPION = modelKeyOf(MODELS.atual.id, MODELS.atual.version);
-const CHALLENGER = modelKeyOf(MODELS.v3.id, MODELS.v3.version);
+/** The pilot's two series as the ledger holds them (no longer in models.ts: neither records any more). */
+const ATUAL = { key: modelKeyOf("atual", "1"), nominal: 0.6826894921370859 };
+const V3 = { key: modelKeyOf("v3", "3.0"), nominal: 0.8 };
+const CHAMPION = ATUAL.key;
+const CHALLENGER = V3.key;
 
 export type PilotInput = {
   /** Monday fixed in the start addendum (§8). */
@@ -166,8 +168,8 @@ export function pilotReport(input: PilotInput): PilotReport {
     const d = (pair: Pair) => Math.abs(pair.v3.errorPct) - Math.abs(pair.atual.errorPct);
     const promotion = promotionReport(
       list.flatMap((pair) => [pair.atual, pair.v3]),
-      "atual",
-      "v3",
+      ATUAL,
+      V3,
     );
     const weekly = new Map<number, number[]>();
     for (const pair of list) weekly.set(pair.week, [...(weekly.get(pair.week) ?? []), d(pair)]);
@@ -179,7 +181,7 @@ export function pilotReport(input: PilotInput): PilotReport {
 
     // C6: every reconciled v3@3.0 rep of the team dated in the period, paired or not.
     const v3InPeriod = outcomes.filter((item) => item.modelKey === CHALLENGER && item.date >= suff.from && item.date <= suff.to);
-    const alerts = persistentAlerts(v3InPeriod, MODELS.v3.nominal).map((alert) => alert.kind);
+    const alerts = persistentAlerts(v3InPeriod, V3.nominal).map((alert) => alert.kind);
 
     const groups = new Map<string, { dimension: Subgroup["dimension"]; value: string; d: number[] }>();
     const add = (dimension: Subgroup["dimension"], value: string, d: number) => {
@@ -216,7 +218,7 @@ export function pilotReport(input: PilotInput): PilotReport {
       c5: {
         v3: covV3,
         atual: covAtual,
-        pass: covV3 != null && covAtual != null && Math.abs(covV3 - MODELS.v3.nominal) <= Math.abs(covAtual - MODELS.atual.nominal) + PILOT.coverageSlack,
+        pass: covV3 != null && covAtual != null && Math.abs(covV3 - V3.nominal) <= Math.abs(covAtual - ATUAL.nominal) + PILOT.coverageSlack,
       },
       c6: { alerts, pass: alerts.length === 0 },
       c7: { subgroups, pass: subgroups.every((group) => !group.judged || group.dMapePp <= PILOT.harmPp) },

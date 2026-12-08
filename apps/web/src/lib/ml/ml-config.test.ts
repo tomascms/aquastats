@@ -1,17 +1,12 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { GET } from "@/app/api/ml-config/route";
-import { challengersOf, fetchMlConfig } from "./ml-config";
+import { fetchMlConfig } from "./ml-config";
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
   globalThis.fetch = realFetch;
   delete process.env.ML_REDE;
-});
-
-test("sombra (spec v3 §11): com o atual campeão só o v3; com o estado, o atual e o v3", () => {
-  assert.deepEqual(challengersOf("atual"), ["v3"]);
-  assert.deepEqual(challengersOf("estado"), ["atual", "v3"]);
 });
 
 test("interruptor da rede: ML_REDE=off → { rede: false }; sem a variável → true", async () => {

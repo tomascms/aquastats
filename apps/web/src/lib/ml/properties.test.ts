@@ -5,8 +5,9 @@ import { dayNumber, HORIZONS, isPlanned, teamData, type Dataset, type TeamData }
 import { FatigueProfile, NO_VOLUME_GRID, simulateSet, type SetPlan } from "./fatigue";
 import { runStateModel } from "./forecaster";
 import { clearPipelineCache } from "./pipeline";
-import { statePredictions } from "./production";
 import { teamSuspects } from "./quality";
+import { baseDay } from "./rede/base";
+import { predictRede, withGroupPrev } from "./rede/predict";
 import { createRng } from "./rng";
 import { generateDataset } from "./synthetic";
 import { V1_OPTIONS } from "./v1";
@@ -81,7 +82,9 @@ describe("v1.0 properties", () => {
     const rng = createRng(3);
     const sparse: TeamData = { ...team, rows: new Map([...team.rows].map(([id, rows]) => [id, rows.filter(() => rng.chance(0.3))])) };
     const { team: withPlan, ids } = plannedSet(sparse, 6, 50);
-    const out = statePredictions(withPlan);
+    // What the app records with no network model: the base, or the habitual where the base has nothing.
+    const want = (row: TrainingRep) => ids.includes(row.log.id);
+    const out = predictRede({ team: withPlan, plans: [], races: [], base: baseDay(withPlan, withGroupPrev(withPlan, want)) }, null, true, want);
     for (const id of ids) {
       const prediction = out.get(id);
       assert.ok(prediction, `no estimate for ${id}`);

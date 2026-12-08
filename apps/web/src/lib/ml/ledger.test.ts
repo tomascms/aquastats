@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { MODELS } from "./production";
-import { MODELS as LIGHT_MODELS } from "./models";
-import { V1_VERSION } from "./v1";
-import { flushQueuedPredictions, healthAlerts, ledgerReport, persistentAlerts, promotionReport, recordOrQueue, splitBlinded, type LedgerEntry, type LedgerItem, type Outcome } from "./ledger";
+import type { TrainingRep } from "../training-context";
 import type { TimeLog } from "../types";
+import { flushQueuedPredictions, healthAlerts, ledgerItems, ledgerReport, persistentAlerts, promotionReport, recordOrQueue, type LedgerEntry, type LedgerItem, type Outcome } from "./ledger";
+import { MODELS as LIGHT_MODELS } from "./models";
+import { MODELS } from "./production";
+import type { RedePrediction } from "./rede/predict";
 
 const item: LedgerItem = {
   athleteId: "a",
@@ -63,26 +64,26 @@ const online = (status = 200) => {
 describe("ledger offline queue", () => {
   it("keeps predictions on the device when the network fails, and sends them later", async () => {
     offline();
-    await recordOrQueue("estado", "challenger", [item]);
+    await recordOrQueue("rede", "champion", [item]);
     assert.ok(storage.getItem("aq_ledger_queue"), "queued");
     online();
     assert.equal(await flushQueuedPredictions(), 1);
     assert.equal(storage.getItem("aq_ledger_queue"), null, "queue emptied");
     assert.equal(calls.length, 1);
-    assert.match(calls[0], /"model":"estado"/);
+    assert.match(calls[0], /"model":"rede","modelVersion":"1.0","role":"champion"/);
   });
 
   it("does not retry what the server already answered, even with a refusal", async () => {
     online(400);
-    await recordOrQueue("estado", "challenger", [item]);
+    await recordOrQueue("rede", "champion", [item]);
     assert.equal(storage.getItem("aq_ledger_queue"), null);
   });
 
   it("sends a queued batch under the version that made it, not the current one", async () => {
     offline();
-    await recordOrQueue("estado", "challenger", [item]);
+    await recordOrQueue("rede", "champion", [item]);
     const queued = JSON.parse(storage.getItem("aq_ledger_queue")!);
-    assert.equal(queued[0].modelVersion, LIGHT_MODELS.estado.version);
+    assert.equal(queued[0].modelVersion, LIGHT_MODELS.rede.version);
     queued[0].modelVersion = "0.9.0"; // as if the app updated while the batch waited
     storage.setItem("aq_ledger_queue", JSON.stringify(queued));
     online();
@@ -92,7 +93,7 @@ describe("ledger offline queue", () => {
 
   it("keeps a batch queued while the network is still down", async () => {
     offline();
-    await recordOrQueue("atual", "champion", [item]);
+    await recordOrQueue("rede", "champion", [item]);
     assert.equal(await flushQueuedPredictions(), 0);
     assert.ok(storage.getItem("aq_ledger_queue"));
   });
@@ -181,24 +182,51 @@ describe("ledger report by model@version", () => {
     assert.ok(r.every((x) => x.record.n === 5 && x.nominal === 0.8));
   });
 
-  it("pilot blind rule: v3@3.0 yields no metrics, only a count", () => {
-    const all = [...entries("atual", "1"), ...entries("v3", "3.0")];
-    const { visible, blindCounts } = splitBlinded(all);
-    assert.deepEqual([...blindCounts], [["v3@3.0", 5]]);
-    assert.deepEqual(ledgerReport(visible, logs).map((x) => x.modelKey), ["atual@1"]);
-  });
-
   it("promotion pairs only the same version", () => {
     const outcome = (modelKey: string, k: number): Outcome => ({ id: `${modelKey}${k}`, athleteId: "a", model: modelKey.split("@")[0], modelKey, date: "2026-01-05", repKey: `k${k}`, meanS: 30, loS: 29, hiS: 31, sdS: 0.5, actualS: 30, errorPct: 1, inside: true, crpsPct: null, logId: `l${k}` });
-    const champion = `${MODELS.atual.id}@${MODELS.atual.version}`;
-    const outcomes = Array.from({ length: 10 }, (_, k) => [outcome(champion, k), outcome("estado@2.0", k)]).flat();
-    assert.equal(promotionReport(outcomes, "atual", "estado").paired, 0);
-    outcomes.push(outcome(`estado@${MODELS.estado.version}`, 0));
-    assert.equal(promotionReport(outcomes, "atual", "estado").paired, 1);
+    const [atual, v3] = [{ key: "atual@1", nominal: 0.68 }, { key: "v3@3.0", nominal: 0.8 }];
+    const outcomes = Array.from({ length: 10 }, (_, k) => [outcome(atual.key, k), outcome("v3@2.0", k)]).flat();
+    assert.equal(promotionReport(outcomes, atual, v3).paired, 0);
+    outcomes.push(outcome(v3.key, 0));
+    assert.equal(promotionReport(outcomes, atual, v3).paired, 1);
   });
 });
 
-it("models.ts keeps the frozen v1 version (it can't import v1.ts without loading the model)", () => {
-  assert.equal(LIGHT_MODELS.estado.version, V1_VERSION);
+describe("ledger items (Task 11)", () => {
+  const TODAY = "2026-12-08";
+  const row = (id: string, date: string) => ({ log: { id, athleteId: "a", repNumber: 1 }, workoutId: `w-${date}`, blockId: "b", date }) as unknown as TrainingRep;
+  const prediction: RedePrediction = {
+    mean: 31.23456,
+    lo: 30.51234,
+    hi: 32.1,
+    nominal: 0.8,
+    model: "rede",
+    factors: [],
+    newKind: false,
+    camada: "rede",
+    modelo: "2026-12-08T03:30:00+00:00",
+    entradas: ["sono", "ginasio"],
+    porque: [{ key: "daysToNextCompetition", seconds: 0.412345 }, { key: "form", seconds: -0.2 }, { key: "clubWeeklyKmPerAthlete28", seconds: 0.1 }],
+  };
+
+  it("details = { camada, modelo, entradas, porque } and fit the API's 4 000 characters", () => {
+    const [item] = ledgerItems(new Map([["r1", prediction]]), [row("r1", TODAY)], TODAY);
+    assert.deepEqual(Object.keys(item.details), ["camada", "modelo", "entradas", "porque"]);
+    assert.deepEqual(item.details, { camada: "rede", modelo: prediction.modelo, entradas: ["sono", "ginasio"], porque: [{ key: "daysToNextCompetition", seconds: 0.412 }, { key: "form", seconds: -0.2 }, { key: "clubWeeklyKmPerAthlete28", seconds: 0.1 }] });
+    assert.ok(JSON.stringify(item.details).length <= 4000);
+    assert.equal(item.meanS, 31.235);
+    assert.equal(item.nominal, 0.8);
+  });
+
+  it("only today's session is recorded, never a future one", () => {
+    const predictions = new Map([["today", prediction], ["tomorrow", prediction]]);
+    const items = ledgerItems(predictions, [row("today", TODAY), row("tomorrow", "2026-12-09")], TODAY);
+    assert.deepEqual(items.map((item) => item.workoutId), [`w-${TODAY}`]);
+  });
+});
+
+it("models.ts: one model, rede 1.0 (the API's MODEL_VERSIONS must say the same)", () => {
+  assert.deepEqual(Object.keys(LIGHT_MODELS), ["rede"]);
+  assert.equal(LIGHT_MODELS.rede.version, "1.0");
   assert.equal(MODELS, LIGHT_MODELS);
 });

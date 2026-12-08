@@ -1336,7 +1336,7 @@ export const en = {
   "Só substitui o atual com pelo menos {reps} reps em {weeks} semanas e uma vantagem clara.": "It only replaces the current one after at least {reps} reps over {weeks} weeks and a clear advantage.",
   "Modelo atual": "Current model",
   "Modelo de estado": "State model",
-  "Modelo de estado: histórico do atleta e da equipa": "State model: the athlete's and the team's history",
+  "Modelo da rede": "Network model",
   "Fator": "Factor",
   "Tempo com ar de erro de digitação": "Time looks like a typing error",
   "Pouca informação (série nova ou muito tempo sem tempos)": "Little information (new kind of set or a long time without times)",

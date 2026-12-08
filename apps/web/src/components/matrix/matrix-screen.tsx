@@ -79,7 +79,7 @@ export function MatrixScreen() {
   const t = useT();
   const params = useParams<{ id: string }>();
   const router = useRouter();
-  const { athletes, workouts, timeLogs, hrSessions, competitions, meetEntries, meetResults, raceSessions, historyLoaded } = useAppState();
+  const { athletes, workouts, timeLogs, hrSessions, competitions, meetEntries, meetResults, raceSessions, seasonPlans, historyLoaded } = useAppState();
   const races = useMemo(() => siteRaces(athletes, { competitions, meetEntries, meetResults, raceSessions }), [athletes, competitions, meetEntries, meetResults, raceSessions]);
   const seedWorkout = workouts.find((item) => item.id === params.id);
   const dayWorkouts = useMemo(
@@ -118,7 +118,8 @@ export function MatrixScreen() {
   const saveErrors = useRef(0);
   workoutIdRef.current = workout?.id;
   // Before any time of this session exists, store what the models predict for it (prediction ledger).
-  useRecordPredictions(workout, { athletes, workouts, timeLogs, races, historyLoaded });
+  // The same plans and race sessions the network model's training rows are built with (use-rede-sync.ts).
+  useRecordPredictions(workout, { athletes, workouts, timeLogs, races, plans: seasonPlans, raceSessions, historyLoaded });
 
   const present = workout ? athletes.filter((athlete) => workout.athleteIds.includes(athlete.id)) : [];
   const presentIds = present.map((athlete) => athlete.id);

@@ -1,6 +1,7 @@
 import { athleteVolumeM } from "./athlete-volume";
 import { classify, habitualBand } from "./compare";
 import type { RepState } from "./explained-times";
+import { levelAt } from "./habitual";
 import { writtenTime } from "./swim-time";
 import { swumShare } from "./load";
 import { outsideNormal, type Flag, type MetricPoint } from "./normal-band";
@@ -103,24 +104,6 @@ function quantile(sorted: number[], p: number): number {
   const h = (sorted.length - 1) * p;
   const i = Math.floor(h);
   return sorted[i] + (h - i) * ((sorted[i + 1] ?? sorted[i]) - sorted[i]);
-}
-
-// The model's level (training-prediction levelFor, frozen there and not exported), computed the same way:
-// weighted median of every earlier rep of the same kind, half-life 28 days, at least 2 reps.
-const LEVEL_HALF_LIFE_DAYS = 28;
-const MIN_LEVEL_REFS = 2;
-const dayNumber = (iso: string) => Math.round(Date.parse(`${iso}T12:00:00Z`) / 86_400_000);
-
-/** `byTime`: the reps of one kind sorted by time. */
-function levelAt(byTime: TrainingRep[], date: string): Usual | null {
-  const earlier = byTime.filter((row) => row.date < date);
-  if (earlier.length < MIN_LEVEL_REFS) return null;
-  const today = dayNumber(date);
-  const weights = earlier.map((row) => Math.pow(0.5, (today - dayNumber(row.date)) / LEVEL_HALF_LIFE_DAYS));
-  const total = weights.reduce((sum, w) => sum + w, 0);
-  let acc = 0;
-  const i = weights.findIndex((w) => (acc += w) >= total / 2);
-  return { levelS: earlier[i < 0 ? earlier.length - 1 : i].timeS, n: earlier.length };
 }
 
 /** The usual level of each rep from `start` on and how many earlier reps of the same kind it rests on. */

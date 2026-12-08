@@ -6,7 +6,6 @@ import { useT } from "@/i18n/provider";
 import { api } from "@/lib/api";
 import { weekdayIndexMonday } from "@/lib/dates";
 import { ledgerReport, modelKeyOf, PROMOTION_MIN_REPS, PROMOTION_MIN_WEEKS, type LedgerEntry } from "@/lib/ml/ledger";
-import { MODELS } from "@/lib/ml/models";
 import { PILOT, pilotReport } from "@/lib/ml/pilot-report";
 import { useAppState } from "@/lib/store";
 
@@ -18,7 +17,7 @@ import { useAppState } from "@/lib/store";
  */
 const REPORT_USERS = (process.env.NEXT_PUBLIC_ML_REPORT_USERS ?? "").split(",").map((id) => id.trim()).filter(Boolean);
 const D0 = process.env.NEXT_PUBLIC_ML_PILOT_D0 ?? "";
-const ATUAL = modelKeyOf(MODELS.atual.id, MODELS.atual.version);
+const ATUAL = modelKeyOf("atual", "1");
 /** GET /api/v1/predictions returns at most this many rows, newest first (apps/api predictions.py). */
 const LEDGER_CAP = 20000;
 
