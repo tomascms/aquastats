@@ -39,6 +39,7 @@ create table if not exists teams (
   name text not null,
   join_code text not null unique,
   settings jsonb not null default '{}',
+  ml_rede boolean not null default true,  -- rows go into the network model's training (migration 021)
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   deleted_at timestamptz

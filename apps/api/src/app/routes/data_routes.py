@@ -14,8 +14,8 @@ from sqlalchemy.orm import Session
 from ..core.db import get_session
 from ..core.idempotency import require_key, run_idempotent
 from ..core.tenant import require_coach, require_member, require_user
-from ..domain import commands, goals, heart_rate, lenex_import, live_results, predictions, swimrankings
-from ..domain.models import Profile, TeamMember, User
+from ..domain import commands, goals, heart_rate, lenex_import, live_results, predictions, rede, swimrankings
+from ..domain.models import MlRedeModel, Profile, TeamMember, User
 from ..domain.queries import filter_swimmer_snapshot, snapshot_body, team_snapshot
 from ..domain.serializers import profile_out
 from ..schemas import (
@@ -273,6 +273,30 @@ def record_predictions(body: dict, request: Request, payload: dict = Depends(req
 @router.get("/predictions")
 def list_predictions(athleteId: str | None = None, since: str | None = None, payload: dict = Depends(require_coach), session: Session = Depends(get_session)):
     return predictions.list_predictions(session, payload, athleteId, since)
+
+
+@router.post("/ml/rede/rows")
+def record_rede_rows(body: dict, payload: dict = Depends(require_coach), session: Session = Depends(get_session)):
+    """Training rows of the network model, upserted by (rep, versions): no idempotency key needed."""
+    return rede.record_rows(session, payload, body)
+
+
+@router.get("/ml/rede/model")
+def rede_model(request: Request, payload: dict = Depends(require_coach), session: Session = Depends(get_session)):
+    model_id = rede.active_model_id(session)
+    if model_id is None:
+        return Response(status_code=204)
+    etag = rede.model_etag(model_id, payload["team_uuid"])
+    headers = {"ETag": etag, "Cache-Control": "private, no-cache"}
+    if rede.etag_matches(request.headers.get("if-none-match", ""), etag):
+        return Response(status_code=304, headers=headers)  # the dump is only read when the device lacks it
+    row = session.get(MlRedeModel, model_id)
+    return JSONResponse(rede.model_out(row, payload["team_uuid"]), headers=headers)
+
+
+@router.get("/ml/rede/corrections")
+def rede_corrections(since: str | None = None, payload: dict = Depends(require_coach), session: Session = Depends(get_session)):
+    return rede.list_corrections(session, payload, since)
 
 
 @router.put("/goals")

@@ -42,6 +42,7 @@ from .models import (
     IdempotencyKey,
     MeetEntry,
     MeetResult,
+    MlRedeRow,
     OAuthAccount,
     ParentalConsent,
     PasswordResetToken,
@@ -284,13 +285,15 @@ def guardian_decide(session: Session, token: str, decision: str) -> dict:
 
 
 def purge_health_data(session: Session, user_id: UUID) -> None:
-    """What was stored on the guardian's consent: wellness (sleep, recovery) and heart rate."""
+    """What was stored on the guardian's consent: wellness (sleep, recovery), heart rate, and the sleep and recovery
+    features of the network model's training rows (the other features stay)."""
     for athlete in session.scalars(select(Athlete).where(Athlete.user_id == user_id)).all():
         if "wellness" in (athlete.extra or {}):
             athlete.extra = {k: v for k, v in athlete.extra.items() if k != "wellness"}
             flag_modified(athlete, "extra")
         session.execute(delete(HrSession).where(HrSession.athlete_id == athlete.id))
         session.execute(delete(PolarLink).where(PolarLink.athlete_id == athlete.id))
+        session.execute(update(MlRedeRow).where(MlRedeRow.athlete_id == athlete.id).values(health=None))
     profile = session.get(Profile, user_id)
     if profile and "wellness" in (profile.extra or {}):
         profile.extra = {k: v for k, v in profile.extra.items() if k != "wellness"}

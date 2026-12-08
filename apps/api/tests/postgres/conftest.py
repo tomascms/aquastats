@@ -156,9 +156,14 @@ def _seed_team(conn: psycopg.Connection, label: str) -> Team:
     conn.execute("insert into outbox_events (organization_id, event_type, payload, next_retry_at) values (%s, 'test', '{}', %s)", (t.org, now))
     for i, aid in enumerate(t.athletes):
         for rep in (1, 2):
-            conn.execute(
-                "insert into time_logs (workout_id, block_id, athlete_id, rep_number, mm, ss, cc, stroke, recorded_by) values (%s, 'b1', %s, %s, 1, 10 + %s, 0, 'free', %s)",
+            rep_id = conn.execute(
+                "insert into time_logs (workout_id, block_id, athlete_id, rep_number, mm, ss, cc, stroke, recorded_by) values (%s, 'b1', %s, %s, 1, 10 + %s, 0, 'free', %s) returning id",
                 (t.workout, aid, rep, i, t.coach),
+            ).fetchone()[0]
+            conn.execute(
+                "insert into ml_rede_rows (rep_id, feature_version, base_version, team_id, athlete_id, workout_id, rep_date, base_mean, base_lo, base_hi, features, health, time_mid, precision_cs) "
+                "values (%s, '1', '1.0.1+p1', %s, %s, %s, %s, 70, 68, 72, %s::real[], %s::real[], 70.5, 100)",
+                (rep_id, t.team, aid, t.workout, date.today(), [0.5] * 31, [1.0] * 3),
             )
         entry = uuid.uuid4()
         conn.execute("insert into meet_entries (id, competition_id, athlete_id, stroke, distance_m) values (%s, %s, %s, 'free', 100)", (entry, t.competition, aid))

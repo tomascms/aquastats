@@ -186,6 +186,19 @@ def test_adult_health_consent_is_explicit_and_revocable(world, api_engine, admin
     assert (me["consent"], me["healthConsent"]) == ("health_missing", False)
 
 
+def test_withdrawing_health_consent_clears_rede_health_and_keeps_features(world, api_engine, admin_engine, client_for, team):
+    _adult(world, team)
+    swimmer = client_for(api_engine, team.swimmers[0], "swimmer", team)
+    assert swimmer.put("/api/v1/auth/health-consent", json={"grant": True}).status_code == 200
+    assert swimmer.put("/api/v1/auth/health-consent", json={"grant": False}).status_code == 200
+    query = text("select health, features from ml_rede_rows where athlete_id = :a")
+    with admin_engine.connect() as conn:
+        mine = conn.execute(query, {"a": str(team.athletes[0])}).all()
+        teammate = conn.execute(query, {"a": str(team.athletes[1])}).all()
+    assert mine and all(health is None and features == [0.5] * 31 for health, features in mine)
+    assert teammate and all(health == [1.0] * 3 for health, _ in teammate)  # only the athlete who withdrew
+
+
 def test_under_13_cannot_withdraw_a_consent_that_is_the_guardians(world, api_engine, admin_engine, client_for, team):
     swimmer = client_for(api_engine, team.swimmers[1], "swimmer", team)
     with psycopg.connect(world.admin_url) as conn:  # 11, guardian granted, no consent of their own
