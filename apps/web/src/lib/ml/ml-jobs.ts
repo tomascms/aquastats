@@ -1,8 +1,7 @@
 import type { TrainingRep } from "../training-context";
-import type { Athlete, TimeLog, Workout } from "../types";
-import type { RaceResult } from "./backtest";
 import { ledgerItems, type LedgerItem } from "./ledger";
 import { appTeam, predictionsFor, timingSuggestions, type ModelId, type TimingSuggestion } from "./production";
+import { redeRows, type RedeRow, type RowsInput } from "./rede/rows";
 
 /*
  * The model's heavy work for the screens, as plain data in and out so it can run in a Web Worker
@@ -11,17 +10,20 @@ import { appTeam, predictionsFor, timingSuggestions, type ModelId, type TimingSu
  * browser has no workers.
  */
 
-type TeamInput = { athletes: Athlete[]; workouts: Workout[]; timeLogs: TimeLog[]; races?: RaceResult[]; workoutId: string };
+type SessionInput = RowsInput & { workoutId: string };
 
 export type MlJob =
-  | ({ kind: "ledger"; models: [ModelId, "champion" | "challenger"][] } & TeamInput)
-  | ({ kind: "hints"; limit: number } & TeamInput);
+  | ({ kind: "ledger"; models: [ModelId, "champion" | "challenger"][] } & SessionInput)
+  | ({ kind: "hints"; limit: number } & SessionInput)
+  /** The network model's training rows not yet sent (`sent`: repId → summary of the row the server has). */
+  | ({ kind: "rows"; sent: Record<string, string> } & RowsInput);
 
 export type MlJobResult =
   | { kind: "ledger"; recordings: { model: ModelId; role: "champion" | "challenger"; items: LedgerItem[] }[] }
-  | { kind: "hints"; hints: TimingSuggestion[] };
+  | { kind: "hints"; hints: TimingSuggestion[] }
+  | { kind: "rows"; rows: RedeRow[]; summaries: string[] };
 
-function planned(input: TeamInput): { team: ReturnType<typeof appTeam>["team"]; planned: TrainingRep[] } | null {
+function planned(input: SessionInput): { team: ReturnType<typeof appTeam>["team"]; planned: TrainingRep[] } | null {
   const target = input.workouts.find((item) => item.id === input.workoutId);
   if (!target) return null;
   const { team, planned } = appTeam(input.athletes, input.workouts, input.timeLogs, [target], input.races ?? []);
@@ -29,6 +31,7 @@ function planned(input: TeamInput): { team: ReturnType<typeof appTeam>["team"]; 
 }
 
 export function runMlJob(job: MlJob): MlJobResult {
+  if (job.kind === "rows") return { kind: "rows", ...redeRows(job, job.sent) };
   const prepared = planned(job);
   if (job.kind === "hints") {
     return { kind: "hints", hints: prepared ? timingSuggestions(prepared.team, prepared.planned).slice(0, job.limit) : [] };

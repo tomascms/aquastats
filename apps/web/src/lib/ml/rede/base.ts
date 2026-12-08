@@ -4,6 +4,9 @@ import { runV1Pipeline } from "../pipeline";
 import { package1For } from "../production";
 import type { ForecastTerms } from "../state-model";
 
+/** Version of this base (v1.0.1 + v3's package 1): rows and models of another base are never mixed (rede.py). */
+export const REDE_BASE_VERSION = "1.0.1+p1";
+
 /** The base prediction (v1 + package 1, day horizon) of a rep already swum, as the rede model's reference. */
 export type BaseDay = { mean: number; lo: number; hi: number; terms: ForecastTerms; logSd: number };
 

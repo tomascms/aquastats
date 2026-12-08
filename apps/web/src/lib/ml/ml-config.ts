@@ -36,6 +36,14 @@ export function fetchMlRoles(): Promise<MlRoles> {
   return roles;
 }
 
+/** The network model's kill switch (ML_REDE=off → the base only). On, unless the server says off. */
+export function fetchMlConfig(): Promise<{ rede: boolean }> {
+  return fetch("/api/ml-config", { cache: "no-store" })
+    .then((response) => (response.ok ? response.json() : null))
+    .then((body: { rede?: boolean } | null) => ({ rede: body?.rede !== false }))
+    .catch(() => ({ rede: true }));
+}
+
 export function useMlRoles(): MlRoles {
   const [roles, setRoles] = useState<MlRoles>(BUILD);
   useEffect(() => {

@@ -67,10 +67,8 @@ async function refreshSession(): Promise<boolean> {
   return refreshPromise;
 }
 
-export async function api<T>(
-  path: string,
-  init: RequestInit & { idempotencyKey?: string } = {},
-): Promise<T> {
+/** The raw response (any status), with the session refreshed on a 401: for callers that read headers or a 304. */
+export async function apiResponse(path: string, init: RequestInit & { idempotencyKey?: string } = {}): Promise<Response> {
   const headers = new Headers(init.headers);
   headers.set("Accept", "application/json");
   if (!headers.has("Accept-Language")) headers.set("Accept-Language", getLocale());
@@ -105,6 +103,14 @@ export async function api<T>(
       }
     }
   }
+  return res;
+}
+
+export async function api<T>(
+  path: string,
+  init: RequestInit & { idempotencyKey?: string } = {},
+): Promise<T> {
+  const res = await apiResponse(path, init);
   if (!res.ok) {
     throw await parseError(res);
   }
