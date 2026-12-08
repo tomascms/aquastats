@@ -295,8 +295,8 @@ def rede_model(request: Request, payload: dict = Depends(require_coach), session
 
 
 @router.get("/ml/rede/corrections")
-def rede_corrections(since: str | None = None, until: str | None = None, payload: dict = Depends(require_coach), session: Session = Depends(get_session)):
-    return rede.list_corrections(session, payload, since, until)
+def rede_corrections(since: str | None = None, until: str | None = None, athleteId: str | None = None, payload: dict = Depends(require_coach), session: Session = Depends(get_session)):
+    return rede.list_corrections(session, payload, since, until, athleteId)
 
 
 @router.put("/goals")

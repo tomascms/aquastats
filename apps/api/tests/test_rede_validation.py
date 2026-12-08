@@ -215,10 +215,42 @@ def test_model_out_shape():
 
 def test_correction_out_skips_what_json_cannot_carry():
     rep = uuid4()
-    row = SimpleNamespace(rep_id=rep, oos_correction=-0.012, oos_porque=[["sleepDelta", -0.008]])
-    assert rede.correction_out(row) == {"repId": str(rep), "correction": -0.012, "porque": [["sleepDelta", -0.008]]}
-    assert rede.correction_out(SimpleNamespace(rep_id=rep, oos_correction=math.nan, oos_porque=None)) is None
-    assert rede.correction_out(SimpleNamespace(rep_id=rep, oos_correction=0.01, oos_porque=None))["porque"] == []
+    row = SimpleNamespace(rep_id=rep, oos_correction=-0.012, oos_porque=[["sleepDelta", -0.008]], features=None, health=None)
+    assert rede.correction_out(row) == {"repId": str(rep), "correction": -0.012, "porque": [["sleepDelta", -0.008]], "entradas": []}
+    assert rede.correction_out(SimpleNamespace(rep_id=rep, oos_correction=math.nan, oos_porque=None, features=None, health=None)) is None
+    assert rede.correction_out(SimpleNamespace(rep_id=rep, oos_correction=0.01, oos_porque=None, features=None, health=None))["porque"] == []
+
+
+def _features(gym_type):
+    features = [0.25] * rede.FEATURES
+    features[rede.GYM_TYPE] = gym_type
+    return features
+
+
+@pytest.mark.parametrize(("features", "health", "entradas"), [
+    (_features(0.0), [1.5, math.nan, -0.5], ["sono", "recuperacao", "ginasio"]),  # strength logged
+    (_features(3.0), [math.nan, 2.0, math.nan], []),  # NO_GYM: a wellness day with no gym; sleepPrevDelta is not today's
+    (_features(math.nan), None, []),  # no wellness entry; no health stored (no consent)
+    (_features(2.0), [None, None, 0.1], ["recuperacao", "ginasio"]),
+])
+def test_correction_out_lists_the_inputs_it_saw(features, health, entradas):
+    """As predict.ts `entradasOf` reads the device's row: the screen revises only with inputs the correction saw."""
+    row = SimpleNamespace(rep_id=uuid4(), oos_correction=0.01, oos_porque=[], features=features, health=health)
+    assert rede.correction_out(row)["entradas"] == entradas
+
+
+def test_columns_match_the_web_features():
+    """COLUMNS (and the indices read from it) follow features.ts: REDE_GENERAL, then REDE_HEALTH; NO_GYM the same."""
+    import re
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parents[2] / "web" / "src" / "lib" / "ml" / "rede" / "features.ts").read_text(encoding="utf-8")
+
+    def block(name):
+        return re.findall(r'"(\w+)"', re.search(rf"export const {name} = \[(.*?)\]", source, re.S).group(1))
+
+    assert rede.COLUMNS == tuple(block("REDE_GENERAL") + block("REDE_HEALTH"))
+    assert re.search(r"export const NO_GYM = (\d+);", source).group(1) == str(rede.NO_GYM)
 
 
 def test_the_upsert_clears_a_correction_built_on_other_inputs():
@@ -253,3 +285,19 @@ def test_corrections_take_exactly_the_dates_asked_until_inclusive():
         with pytest.raises(HTTPException) as err:
             rede.list_corrections(QuerySession(), COACH, since, until)
         assert err.value.status_code == 400
+
+
+def test_corrections_of_one_athlete_within_the_team():
+    """The athlete panel asks for its athlete only: weeks of a whole team would pass the cap. The team scope stays."""
+    athlete = uuid4()
+    session = QuerySession()
+    rede.list_corrections(session, COACH, "2026-11-01", "2026-11-28", str(athlete))
+    compiled = session.query.compile(dialect=postgresql.psycopg.dialect())
+    sql = " ".join(str(compiled).split())
+    assert "ml_rede_rows.athlete_id =" in sql and "ml_rede_rows.team_id =" in sql
+    assert athlete in compiled.params.values() and TEAM in compiled.params.values()
+    rede.list_corrections(session, COACH, "2026-11-01")
+    assert "athlete_id =" not in str(session.query.compile(dialect=postgresql.psycopg.dialect()))
+    with pytest.raises(HTTPException) as err:
+        rede.list_corrections(QuerySession(), COACH, "2026-11-01", None, "nao-e-uuid")
+    assert err.value.status_code == 400

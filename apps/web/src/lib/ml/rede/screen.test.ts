@@ -3,11 +3,11 @@ import { describe, it } from "node:test";
 import type { TimeLog } from "../../types";
 import type { LedgerEntry } from "../ledger";
 import type { BaseDay } from "./base";
-import { ledgerByRep, screenPrediction } from "./screen";
+import { ledgerByRep, screenPrediction, type Correction } from "./screen";
 
 const terms = { structural: 0.1, form: 0.03, returnDeficit: 0, day: -0.004, session: 0.02, set: 0.002 };
 const base: BaseDay = { mean: 30, lo: 29.1, hi: 31.2, terms, logSd: 0.02 };
-const correction = { correction: 0.02, porque: [["sleepDelta", -0.01], ["acwr", 0.005]] as [string, number][] };
+const correction: Omit<Correction, "repId"> = { correction: 0.02, porque: [["sleepDelta", -0.01], ["acwr", 0.005]], entradas: ["sono"] };
 const ledger = (over: Partial<LedgerEntry> = {}): LedgerEntry => ({
   id: "e1",
   athleteId: "a",
@@ -48,6 +48,17 @@ describe("previsão do ecrã", () => {
   it("o mesmo sem correção (o treino da noite ainda não correu) → a do ledger", () => {
     const p = screenPrediction({ ledger: ledger(), base, conformal: 1.5, dayInputs: ["sono"] });
     assert.deepEqual(p, { mean: 31, lo: 30.5, hi: 31.8, source: "ledger", porque: [{ key: "form", seconds: 0.2 }], revistaCom: [] });
+  });
+
+  it("correção que não viu o sono (da noite antes do reenvio da linha) → a do ledger", () => {
+    const stale = screenPrediction({ ledger: ledger(), correction: { ...correction, entradas: [] }, base, conformal: 1.5, dayInputs: ["sono"] })!;
+    assert.equal(stale.source, "ledger");
+    // Sleep and gym entered later, the correction saw only the sleep: still the ledger's.
+    const half = screenPrediction({ ledger: ledger(), correction, base, conformal: 1.5, dayInputs: ["sono", "ginasio"] })!;
+    assert.equal(half.source, "ledger");
+    // An older API without `entradas`: never revised.
+    const older = { correction: correction.correction, porque: correction.porque };
+    assert.equal(screenPrediction({ ledger: ledger(), correction: older, base, conformal: 1.5, dayInputs: ["sono"] })!.source, "ledger");
   });
 
   it("nada de novo desde o ledger → a do ledger, mesmo com correção (nunca o modelo final)", () => {

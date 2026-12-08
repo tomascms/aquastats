@@ -21,19 +21,8 @@ from sqlalchemy.orm import Session
 from ..core.rls import set_system_context
 from .commands import _now
 from .models import MlRedeModel
-from .rede import FEATURES, HEALTH, REDE_BASE_VERSION, REDE_FEATURE_VERSION
+from .rede import COLUMNS, FEATURES, HEALTH, REDE_BASE_VERSION, REDE_FEATURE_VERSION
 
-# apps/web/src/lib/ml/rede/features.ts: REDE_GENERAL, then REDE_HEALTH (the order of `features` and `health`).
-COLUMNS = (
-    "repInSet", "plannedRestS", "restOverPredicted", "reserveDeficit",
-    "f_structural", "f_form", "f_returnDeficit", "f_day", "f_session", "f_set",
-    "loadBeforeKm", "weeklyKm", "consecutiveDays", "groupKm7", "groupHardFrac3",
-    "afternoon", "secondSession", "gymBefore", "gymAfter", "gymType", "gymYesterday",
-    "daysSinceLastRep", "ageYears", "sex", "seasonPhase", "daysToNextCompetition", "daysSinceLastRace",
-    "grpPrev", "clubWeeklyKmPerAthlete28", "clubSessionsPerWeek28", "clubActiveAthletes",
-    "sleepDelta", "sleepPrevDelta", "recoveryDelta",
-)
-assert len(COLUMNS) == FEATURES + HEALTH
 CATEGORICAL = ("gymType", "sex", "seasonPhase")  # REDE_CATEGORICAL
 
 # As in v4_b.py (tuned in tune7); random_state = 0.

@@ -190,6 +190,23 @@ def test_corrections_only_the_dates_asked(world, api_engine, client_for, team):
     assert coach.get(f"/api/v1/ml/rede/corrections?since={days[0]}&until=amanha").status_code == 400
 
 
+def test_corrections_of_one_athlete_with_the_inputs_they_saw(world, api_engine, client_for, team, team_factory):
+    """The athlete panel asks for one athlete (weeks of a whole team would pass the cap); never another team's athlete.
+    Each correction says which day inputs its row had (seed: sleep, recovery, and gymType 0.5, a gym logged)."""
+    other = team_factory("E" + uuid.uuid4().hex[:8].upper())
+    with psycopg.connect(world.admin_url) as conn:
+        for t in (team, other):
+            conn.execute("update ml_rede_rows set oos_correction = 0.01, oos_porque = '[]', oos_at = now() where team_id = %s", (t.team,))
+    athlete = team.athletes[0]
+    coach = client_for(api_engine, team.coach, "coach", team)
+    today = date.today().isoformat()
+    got = coach.get(f"/api/v1/ml/rede/corrections?since={today}&until={today}&athleteId={athlete}").json()
+    assert {c["repId"] for c in got} == {str(rep) for rep, _ in _reps(world, team, athlete)}
+    assert all(c["entradas"] == ["sono", "recuperacao", "ginasio"] for c in got)
+    assert coach.get(f"/api/v1/ml/rede/corrections?since={today}&athleteId={other.athletes[0]}").json() == []
+    assert coach.get(f"/api/v1/ml/rede/corrections?since={today}&athleteId=nao-e-uuid").status_code == 400
+
+
 def test_ledger_only_the_dates_asked(world, api_engine, client_for, team):
     """Ruling 34: since..until (inclusive) on the session's date (target_date), for the screen's ledger prediction."""
     athlete = team.athletes[0]

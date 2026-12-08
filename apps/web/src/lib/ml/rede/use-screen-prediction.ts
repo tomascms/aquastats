@@ -41,28 +41,38 @@ export async function loadScreenPrediction(
     run({ kind: "screen", repIds: logs.map((log) => log.id), athletes, workouts, timeLogs, races: siteRaces(athletes, data), plans: seasonPlans, raceSessions }),
     rede ? loadRedeModel().catch(() => null) : null,
     fetchLedger(athleteId, since, until).catch(() => []),
-    rede ? api<Correction[]>(`/api/v1/ml/rede/corrections?${new URLSearchParams({ since, until })}`).catch(() => []) : [],
+    rede ? api<Correction[]>(`/api/v1/ml/rede/corrections?${new URLSearchParams({ since, until, ...(athleteId ? { athleteId } : {}) })}`).catch(() => []) : [],
   ]);
   return job.kind === "screen" ? screenPredictions(logs, job.reps, ledger, corrections, model?.conformal ?? 1) : undefined;
 }
 
+/** What is on screen: "" when nothing is to be computed (not a coach, history still loading, no reps). The job runs
+ * again only when this changes, not on every store update: it is the whole history's base. */
+export function screenKey(data: Pick<Data, "role" | "historyLoaded">, logs: TimeLog[], since: string, until: string, athleteId?: string): string {
+  return data.role === "coach" && data.historyLoaded && logs.length ? `${since}|${until}|${athleteId ?? ""}|${logs.map((log) => log.id).join(",")}` : "";
+}
+
+type Held = { key: string; map: Map<string, ScreenPrediction> };
+
+/** Only the predictions made for what is on screen now: one athlete's never reach the team view, or another athlete's. */
+export const heldFor = (held: Held | undefined, key: string) => (key !== "" && held?.key === key ? held.map : undefined);
+
 /** `athleteId`: the one athlete on screen, if one. */
 export function useScreenPrediction(data: Data, logs: TimeLog[], since: string, until: string, athleteId?: string): Map<string, ScreenPrediction> | undefined {
-  const [previsto, setPrevisto] = useState<Map<string, ScreenPrediction>>();
+  const [held, setHeld] = useState<Held>();
   const latest = useRef({ data, logs, since, until, athleteId });
   useEffect(() => {
     latest.current = { data, logs, since, until, athleteId };
   });
-  // Runs again only when the reps on screen change, not on every store update: the job is the whole history's base.
-  const key = data.role === "coach" && data.historyLoaded && logs.length ? `${since}|${until}|${athleteId ?? ""}|${logs.map((log) => log.id).join(",")}` : "";
+  const key = screenKey(data, logs, since, until, athleteId);
   useEffect(() => {
     if (!key) return;
     let live = true;
     const timer = setTimeout(() => {
       const { data, logs, since, until, athleteId } = latest.current;
       void loadScreenPrediction(data, logs, since, until, athleteId)
-        .then((result) => {
-          if (live && result) setPrevisto(result);
+        .then((map) => {
+          if (live && map) setHeld({ key, map });
         })
         .catch(() => undefined); // no prediction: the cells stay without one
     }, IDLE_MS);
@@ -71,5 +81,5 @@ export function useScreenPrediction(data: Data, logs: TimeLog[], since: string, 
       clearTimeout(timer);
     };
   }, [key]);
-  return data.role === "coach" ? previsto : undefined;
+  return heldFor(held, key);
 }

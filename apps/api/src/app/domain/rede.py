@@ -26,6 +26,23 @@ REDE_FEATURE_VERSION = "1"  # apps/web/src/lib/ml/rede/features.ts
 REDE_BASE_VERSION = "1.0.1+p1"
 FEATURES = 31  # REDE_GENERAL
 HEALTH = 3  # REDE_HEALTH: sleep and recovery, cleared when health consent is withdrawn
+# apps/web/src/lib/ml/rede/features.ts: REDE_GENERAL, then REDE_HEALTH (the order of `features` and `health`).
+COLUMNS = (
+    "repInSet", "plannedRestS", "restOverPredicted", "reserveDeficit",
+    "f_structural", "f_form", "f_returnDeficit", "f_day", "f_session", "f_set",
+    "loadBeforeKm", "weeklyKm", "consecutiveDays", "groupKm7", "groupHardFrac3",
+    "afternoon", "secondSession", "gymBefore", "gymAfter", "gymType", "gymYesterday",
+    "daysSinceLastRep", "ageYears", "sex", "seasonPhase", "daysToNextCompetition", "daysSinceLastRace",
+    "grpPrev", "clubWeeklyKmPerAthlete28", "clubSessionsPerWeek28", "clubActiveAthletes",
+    "sleepDelta", "sleepPrevDelta", "recoveryDelta",
+)
+assert len(COLUMNS) == FEATURES + HEALTH
+# The day's inputs of a stored row, as predict.ts `entradasOf` reads them on the device (features.ts `NO_GYM` = 3: a
+# wellness day with no gym logged). Derived from COLUMNS, so the indices live in one place.
+GYM_TYPE = COLUMNS.index("gymType")
+SLEEP = COLUMNS.index("sleepDelta") - FEATURES
+RECOVERY = COLUMNS.index("recoveryDelta") - FEATURES
+NO_GYM = 3
 FEATURE_LIMIT = 1e9  # sanity bound, well inside float4; the meaning of each column is the device's
 MAX_ITEMS = 500
 MAX_CORRECTIONS = 20000
@@ -161,24 +178,48 @@ def model_out(row, team_id) -> dict:
     }
 
 
+def _finite(values, i: int) -> bool:
+    value = values[i] if values is not None and i < len(values) else None
+    return value is not None and math.isfinite(value)
+
+
+def entradas_of(features, health) -> list[str]:
+    """predict.ts `entradasOf` on a stored row: sleep and recovery when present, a gym only when logged."""
+    out = []
+    if _finite(health, SLEEP):
+        out.append("sono")
+    if _finite(health, RECOVERY):
+        out.append("recuperacao")
+    if _finite(features, GYM_TYPE) and features[GYM_TYPE] != NO_GYM:
+        out.append("ginasio")
+    return out
+
+
 def correction_out(row) -> dict | None:
+    """`entradas`: the inputs the correction saw. A re-sent row with other inputs clears its correction in the same upsert,
+    so a correction present was made from the row as stored; the screen revises only with inputs it saw (spec §6.7)."""
     if row.oos_correction is None or not math.isfinite(row.oos_correction):
         return None
-    return {"repId": str(row.rep_id), "correction": row.oos_correction, "porque": row.oos_porque or []}
+    return {"repId": str(row.rep_id), "correction": row.oos_correction, "porque": row.oos_porque or [],
+            "entradas": entradas_of(row.features, row.health)}
 
 
-def list_corrections(session: Session, payload: dict, since: str | None = None, until: str | None = None) -> list[dict]:
-    """`until` (inclusive): a screen asks for exactly the dates it shows, so the cap never cuts an old session."""
+def list_corrections(session: Session, payload: dict, since: str | None = None, until: str | None = None,
+                     athlete_id: str | None = None) -> list[dict]:
+    """`until` (inclusive) and `athleteId`: a screen asks for exactly the dates and athlete it shows, so the cap never cuts
+    an old session."""
     start = _iso_day(since) or date.today() - timedelta(days=120)
     end = _iso_day(until)
+    athlete = as_uuid(athlete_id, "athleteId") if athlete_id else None
     rows = session.execute(
-        select(MlRedeRow.rep_id, MlRedeRow.oos_correction, MlRedeRow.oos_porque)
+        select(MlRedeRow.rep_id, MlRedeRow.oos_correction, MlRedeRow.oos_porque, MlRedeRow.features, MlRedeRow.health)
         .where(
             MlRedeRow.team_id == payload["team_uuid"],
             MlRedeRow.feature_version == REDE_FEATURE_VERSION,
             MlRedeRow.base_version == REDE_BASE_VERSION,
             MlRedeRow.rep_date >= start,
             *([MlRedeRow.rep_date <= end] if end else []),
+            *([MlRedeRow.athlete_id == athlete] if athlete else []),
             MlRedeRow.oos_correction.is_not(None),
         )
         .order_by(MlRedeRow.rep_date.desc())

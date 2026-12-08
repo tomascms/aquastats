@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import type { TimeLog } from "../../types";
 import type { MlJob, MlJobResult } from "../ml-jobs";
-import { loadScreenPrediction } from "./use-screen-prediction";
+import { heldFor, loadScreenPrediction, screenKey } from "./use-screen-prediction";
 
 type Data = Parameters<typeof loadScreenPrediction>[0];
 
@@ -34,8 +34,26 @@ describe("previsão do ecrã: pedidos", () => {
     const run = async (job: MlJob): Promise<MlJobResult> => (jobs.push(job), { kind: "screen", reps: {} });
     assert.deepEqual(await loadScreenPrediction(data("coach"), logs, DAY, DAY, "a", run), new Map());
     assert.ok(urls.includes(`/api/v1/predictions?athleteId=a&since=${DAY}&until=${DAY}`), urls.join(" "));
-    assert.ok(urls.includes(`/api/v1/ml/rede/corrections?since=${DAY}&until=${DAY}`), urls.join(" "));
+    assert.ok(urls.includes(`/api/v1/ml/rede/corrections?since=${DAY}&until=${DAY}&athleteId=a`), urls.join(" "));
     assert.deepEqual(jobs.map((job) => job.kind === "screen" && job.repIds), [["l1"]]);
+  });
+
+  it("a sessão da equipa pede as correções de todos (sem athleteId)", async () => {
+    const urls = serve();
+    await loadScreenPrediction(data("coach"), logs, DAY, DAY, undefined, async () => ({ kind: "screen", reps: {} }));
+    assert.ok(urls.includes(`/api/v1/ml/rede/corrections?since=${DAY}&until=${DAY}`), urls.join(" "));
+    assert.ok(urls.includes(`/api/v1/predictions?since=${DAY}&until=${DAY}`), urls.join(" "));
+  });
+
+  it("as previsões de um atleta não passam para a vista de equipa nem para outro atleta", () => {
+    const athleteKey = screenKey(data("coach"), logs, DAY, "2026-11-30", "a");
+    const held = { key: athleteKey, map: new Map([["l1", { mean: 31, lo: 30, hi: 32, source: "ledger" as const, porque: [], revistaCom: [] }]]) };
+    assert.equal(heldFor(held, athleteKey)?.get("l1")?.mean, 31);
+    // Back to the team view: no reps asked, so nothing is shown from the athlete's map.
+    assert.equal(heldFor(held, screenKey(data("coach"), [], DAY, "2026-11-30")), undefined);
+    const other = [{ ...logs[0], id: "l2", athleteId: "b" }];
+    assert.equal(heldFor(held, screenKey(data("coach"), other, DAY, "2026-11-30", "b")), undefined);
+    assert.equal(screenKey(data("swimmer"), logs, DAY, DAY, "a"), "");
   });
 
   it("na vista do nadador não há previsto: nada é pedido nem calculado", async () => {

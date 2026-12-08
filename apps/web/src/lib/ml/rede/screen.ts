@@ -15,14 +15,15 @@ import type { RowsInput } from "./rows";
  */
 
 export type ScreenPrediction = { mean: number; lo: number | null; hi: number | null; source: "atualizada" | "ledger" | "recurso"; porque: Porque; revistaCom: Entrada[] };
-/** GET /api/v1/ml/rede/corrections (rede.py `correction_out`): the log correction and its rede columns' contributions. */
-export type Correction = { repId: string; correction: number; porque: [string, number][] };
+/** GET /api/v1/ml/rede/corrections (rede.py `correction_out`): the log correction, its rede columns' contributions, and
+ * the day's inputs its row had (`entradasOf` on the server; absent from an older API, which then never revises). */
+export type Correction = { repId: string; correction: number; porque: [string, number][]; entradas?: Entrada[] };
 /** What the Worker's "screen" job gives for a rep: its day base and the day's inputs it has now. */
 export type ScreenRep = { base?: BaseDay; entradas: Entrada[] };
 
 export function screenPrediction(args: {
   ledger?: LedgerEntry;
-  correction?: Pick<Correction, "correction" | "porque">;
+  correction?: Omit<Correction, "repId">;
   base?: BaseDay;
   conformal: number;
   dayInputs: Entrada[];
@@ -36,7 +37,9 @@ export function screenPrediction(args: {
   if (ledger) {
     const had = ledger.details.entradas ?? [];
     const revistaCom = dayInputs.filter((item) => !had.includes(item));
-    if (revistaCom.length && revised) return { ...revised, source: "atualizada", revistaCom };
+    // Only a correction that saw every new input: one from before the row was re-sent with them is the ledger's still.
+    const saw = c?.entradas ?? [];
+    if (revistaCom.length && revistaCom.every((item) => saw.includes(item)) && revised) return { ...revised, source: "atualizada", revistaCom };
     return { mean: ledger.meanS, lo: ledger.loS, hi: ledger.hiS, source: "ledger", porque: ledger.details.porque ?? [], revistaCom: [] };
   }
   if (!base) return null;
