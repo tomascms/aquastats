@@ -79,6 +79,17 @@ describe("modelo da rede no aparelho", () => {
     assert.equal(store.size, 0);
   });
 
+  it("cópia guardada corrompida ou null → null e apagada, em vez de falhar em todas as visitas", async () => {
+    globalThis.fetch = (async () => {
+      throw new TypeError("Failed to fetch");
+    }) as typeof fetch;
+    for (const body of ["{corrompido", "null"]) {
+      store.set("/api/v1/ml/rede/model", new Response(body, { headers: { etag: 'W/"rede-1-t"' } }));
+      assert.equal(await loadRedeModel(), null);
+      assert.equal(store.size, 0);
+    }
+  });
+
   it("modelo novo substitui o guardado", async () => {
     stored(model({ conformal: 1.1 }), 'W/"rede-1-t"');
     globalThis.fetch = (async () => served(model({ conformal: 1.3 }), 'W/"rede-2-t"')) as typeof fetch;

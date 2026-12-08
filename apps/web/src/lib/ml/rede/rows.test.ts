@@ -51,7 +51,7 @@ describe("linhas da rede: o que se envia", () => {
   });
 });
 
-// Equipa sintética (seed de afinação) pelo caminho do Worker: appTeam → base em lotes → features → linhas.
+// Equipa sintética (seed de afinação) pelo caminho do Worker: appTeam → base → features → linhas.
 const data = generateDataset("arranque", 2);
 const athletes: Athlete[] = data.athletes.map((a) => ({
   id: a.id, name: a.name, isPlaceholder: false, primaryStroke: a.primaryStroke, teamId: "team", groupName: a.group, gender: a.gender,
@@ -73,9 +73,12 @@ describe("linhas da rede: job do Worker", () => {
 
     const skipped = first.rows[3].repId;
     const wild = first.rows[5].repId;
-    const timeLogs = data.timeLogs.map((log) => (log.id === skipped ? { ...log, skipped: true } : log.id === wild ? { ...log, mm: 59, ss: 0, cc: 0 } : log));
+    // Por enviar (gravado sem rede): o servidor recusá-lo-ia (skippedInvalid) com um 200 e a linha ficava marcada como enviada.
+    const pending = first.rows[7].repId;
+    const patch: Record<string, Partial<TimeLog>> = { [skipped]: { skipped: true }, [wild]: { mm: 59, ss: 0, cc: 0 }, [pending]: { pending: true } };
+    const timeLogs = data.timeLogs.map((log) => ({ ...log, ...patch[log.id] }));
     const ids = new Set(redeRows({ athletes, workouts, timeLogs }, {}).rows.map((r) => r.repId));
-    assert.ok(!ids.has(skipped) && !ids.has(wild));
+    assert.ok(!ids.has(skipped) && !ids.has(wild) && !ids.has(pending));
   });
 
   it('tempo corrigido de "31" para "31,4": timeMid e precisão mudam e a linha é reenviada', () => {
@@ -117,7 +120,7 @@ beforeEach(() => {
     if (!online) throw new TypeError("Failed to fetch");
     const items = (JSON.parse(String(init.body)) as { items: RedeRow[] }).items;
     posts.push(items.length);
-    return Response.json({ stored: items.length, skippedInvalid: 0 });
+    return new Response(JSON.stringify({ stored: items.length, skippedInvalid: 0 }));
   }) as typeof fetch;
 });
 afterEach(() => {
@@ -143,7 +146,7 @@ describe("linhas da rede: envio", () => {
     assert.deepEqual(posts, [500, 500, 1]);
   });
 
-  it("sono metido dias depois com o aparelho sem rede: não grava; quando a rede volta, a linha é reenviada", async () => {
+  it("sono metido dias depois com o aparelho sem rede: não grava; a linha vai na tentativa seguinte, 6 h depois", async () => {
     let rows = [row("r1"), row("r2")];
     await syncRedeRows(job(() => rows), clock);
     assert.deepEqual(posts, [2]);
@@ -151,11 +154,50 @@ describe("linhas da rede: envio", () => {
     online = false;
     await syncRedeRows(job(() => rows), clock + 7 * HOUR);
     online = true;
-    // 1 h depois da falha: a falha não conta como envio, por isso corre.
+    // A tentativa falhada conta para o limite (Ruling 31): 1 h depois não corre; 6 h depois a linha vai.
     await syncRedeRows(job(() => rows), clock + 8 * HOUR);
+    assert.deepEqual(posts, [2]);
+    await syncRedeRows(job(() => rows), clock + 13 * HOUR);
     assert.deepEqual(posts, [2, 1]);
-    await syncRedeRows(job(() => rows), clock + 15 * HOUR);
+    await syncRedeRows(job(() => rows), clock + 20 * HOUR);
     assert.deepEqual(posts, [2, 1]);
+  });
+
+  it("um job que rebenta (Worker sem memória) também conta: não volta a correr antes de 6 h", async () => {
+    const crash = async () => {
+      jobs += 1;
+      throw new Error("out of memory");
+    };
+    await assert.rejects(syncRedeRows(crash, clock));
+    await syncRedeRows(job(() => [row("r1")]), clock + HOUR);
+    assert.equal(jobs, 1);
+    await syncRedeRows(job(() => [row("r1")]), clock + 6 * HOUR);
+    assert.equal(jobs, 2);
+  });
+
+  it("sem Response.json estático (Safari 16.4, Firefox 111, alvos do Next): grava o enviado na mesma", async () => {
+    const R = Response as { json?: unknown };
+    const json = R.json;
+    R.json = undefined;
+    try {
+      await sync(() => [row("r1")]);
+      await sync(() => [row("r1")]);
+    } finally {
+      R.json = json;
+    }
+    assert.deepEqual(posts, [1]);
+  });
+
+  it("cache corrompida (JSON inválido ou null) não bloqueia o envio: corre, reenvia e regrava", async () => {
+    for (const body of ["{corrompido", "null"]) {
+      store.set("/aq-rede/sent", new Response(body));
+      store.set("/aq-rede/synced", new Response(body));
+      posts = [];
+      await sync(() => [row("r1")]);
+      assert.deepEqual(posts, [1]);
+      await sync(() => [row("r1")]);
+      assert.deepEqual(posts, [1]);
+    }
   });
 
   it("no máximo de 6 em 6 horas: sem envio anterior ou com um antigo corre o job; com um recente não", async () => {

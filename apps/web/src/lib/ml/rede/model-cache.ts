@@ -37,6 +37,10 @@ export async function loadRedeModel(): Promise<RedeModel | null> {
     // Offline: the stored model.
   }
   if (!response) return null;
-  const model = (await response.json()) as RedeModel;
+  const model = (await response.json().catch(() => null)) as RedeModel | null;
+  if (!model || typeof model !== "object") {
+    await cache?.delete(MODEL); // a corrupt copy would fail on every visit; the next one fetches it again
+    return null;
+  }
   return model.featureVersion === REDE_FEATURE_VERSION && model.baseVersion === REDE_BASE_VERSION ? model : null;
 }

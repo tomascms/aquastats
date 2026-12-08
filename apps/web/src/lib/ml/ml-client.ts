@@ -49,10 +49,14 @@ async function runInline(job: MlJob): Promise<MlJobResult> {
   return runMlJob(job);
 }
 
+/** The network rows job is never run inline: it is the whole history (~25 s on a phone) and would freeze the page. */
+const fallback = (job: MlJob, error?: unknown): Promise<MlJobResult> =>
+  job.kind === "rows" ? Promise.reject(error ?? new Error("no ml worker")) : runInline(job);
+
 export function runMlJob(job: MlJob): Promise<MlJobResult> {
   if (worker === undefined) worker = startWorker();
   const target = worker;
-  if (!target) return runInline(job);
+  if (!target) return fallback(job);
   const id = ++sequence;
   return new Promise<MlJobResult>((resolve, reject) => {
     pending.set(id, { resolve, reject });
@@ -62,5 +66,5 @@ export function runMlJob(job: MlJob): Promise<MlJobResult> {
       target.postMessage({ id, job });
       sent = { athletes: job.athletes, workouts: job.workouts, timeLogs: job.timeLogs };
     }
-  }).catch(() => runInline(job));
+  }).catch((error: unknown) => fallback(job, error));
 }

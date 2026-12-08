@@ -34,8 +34,10 @@ export type RowsInput = { athletes: Athlete[]; workouts: Workout[]; timeLogs: Ti
 /** What the API accepts (rede.py `_positive`): one row outside it would get its whole batch refused. */
 const MAX_S = 3600;
 
-/** A rep with a time the model can learn from (skipped reps carry no row; implausible ones are typing slips). */
-export const isSwum = (row: TrainingRep) => !isPlanned(row) && !row.log.skipped && isPlausibleRep(row);
+/** A rep with a time the model can learn from (skipped reps carry no row; implausible ones are typing slips). A time
+ * still waiting to upload (timed offline) waits too: the server would refuse its row with a 200 and it would count as
+ * sent. */
+export const isSwum = (row: TrainingRep) => !isPlanned(row) && !row.log.skipped && !row.log.pending && isPlausibleRep(row);
 
 export function redeRow(rep: TrainingRep, base: BaseDay, f: RedeFeatureRow): RedeRow {
   return {
