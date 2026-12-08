@@ -32,11 +32,18 @@ export type Correction = { repId: string; correction: number; porque: [string, n
  * (`valores`, in `REDE_COLUMNS` order). */
 export type ScreenRep = { base?: BaseDay; entradas: Entrada[]; valores?: number[] };
 
-/** The columns each day input feeds (entradasOf). */
+/** The columns each day input feeds (entradasOf), and the day before's, which no prediction records as seen. */
 const COLUMNS_OF: Record<Entrada, string[]> = { sono: ["sleepDelta"], recuperacao: ["recoveryDelta"], ginasio: ["gymType", "gymBefore", "gymAfter"] };
+const DAY_BEFORE = ["sleepPrevDelta", "gymYesterday"];
 
-function valoresOf(row: number[], porque: Porque, hidden: Entrada[]): Record<string, number> {
-  const hide = new Set(hidden.flatMap((item) => COLUMNS_OF[item]));
+/**
+ * `seen`: the day inputs of a prediction made earlier (the ledger's, or the server correction's). A wellness column keeps
+ * its value only if its input is both there and in today's `dayInputs`, and the day before's never does (Ruling 41): the
+ * seconds were computed without the value otherwise. null: a prediction from today's row (the base alone).
+ */
+function valoresOf(row: number[], porque: Porque, seen: Entrada[] | null, today: Entrada[]): Record<string, number> {
+  const unseen = (Object.keys(COLUMNS_OF) as Entrada[]).filter((item) => !(seen?.includes(item) && today.includes(item)));
+  const hide = new Set(seen ? [...DAY_BEFORE, ...unseen.flatMap((item) => COLUMNS_OF[item])] : []);
   const out: Record<string, number> = {};
   for (const key of [...porque.map((item) => item.key), "gymType"]) {
     const i = (REDE_COLUMNS as readonly string[]).indexOf(key);
@@ -60,18 +67,18 @@ export function screenPrediction(args: {
   // The porque: the base's factors and the server's rede columns together, as predictRede does on the device.
   const revised = base && c && p ? { ...p, porque: porqueOf(p.mean, [...baseTerms(base), ...c.porque]) } : null;
   const row = args.valores;
-  const withValores = (q: ScreenPrediction, hidden: Entrada[] = []): ScreenPrediction => (row ? { ...q, valores: valoresOf(row, q.porque, hidden) } : q);
+  const withValores = (q: ScreenPrediction, seen: Entrada[] | null): ScreenPrediction => (row ? { ...q, valores: valoresOf(row, q.porque, seen, dayInputs) } : q);
+  const saw = c?.entradas ?? [];
   if (ledger) {
     const had = ledger.details.entradas ?? [];
     const revistaCom = dayInputs.filter((item) => !had.includes(item));
     // Only a correction that saw every new input: one from before the row was re-sent with them is the ledger's still.
-    const saw = c?.entradas ?? [];
-    if (revistaCom.length && revistaCom.every((item) => saw.includes(item)) && revised) return withValores({ ...revised, source: "atualizada", revistaCom });
-    const changed = [...revistaCom, ...had.filter((item) => !dayInputs.includes(item))];
-    return withValores({ mean: ledger.meanS, lo: ledger.loS, hi: ledger.hiS, source: "ledger", porque: ledger.details.porque ?? [], revistaCom: [] }, changed);
+    if (revistaCom.length && revistaCom.every((item) => saw.includes(item)) && revised) return withValores({ ...revised, source: "atualizada", revistaCom }, saw);
+    return withValores({ mean: ledger.meanS, lo: ledger.loS, hi: ledger.hiS, source: "ledger", porque: ledger.details.porque ?? [], revistaCom: [] }, had);
   }
   if (!base) return null;
-  return withValores({ ...(revised ?? { mean: base.mean, lo: base.lo, hi: base.hi, porque: porqueOf(base.mean, baseTerms(base)) }), source: "recurso", revistaCom: [] });
+  if (revised) return withValores({ ...revised, source: "recurso", revistaCom: [] }, saw);
+  return withValores({ mean: base.mean, lo: base.lo, hi: base.hi, porque: porqueOf(base.mean, baseTerms(base)), source: "recurso", revistaCom: [] }, null);
 }
 
 /** The rede model's ledger entries by time log id. Older models' rows (atual, estado, v3) and rows with no details are left out. */

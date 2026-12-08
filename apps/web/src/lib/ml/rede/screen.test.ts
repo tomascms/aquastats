@@ -101,14 +101,34 @@ describe("previsão do ecrã", () => {
     const p = screenPrediction({ ledger: ledger({ details: { entradas: ["ginasio"], porque } }), base, conformal: 1, dayInputs: ["sono", "ginasio"], valores: row })!;
     assert.equal(p.source, "ledger");
     assert.deepEqual(p.valores, { weeklyKm: at("weeklyKm"), gymType: at("gymType") });
-    // A gym removed since the ledger: gymType hidden too.
+    // A gym removed since the ledger: gymType hidden too; no sleep on either side: sleepDelta hidden.
     const q = screenPrediction({ ledger: ledger({ details: { entradas: ["ginasio"], porque } }), base, conformal: 1, dayInputs: [], valores: row })!;
-    assert.deepEqual(q.valores, { weeklyKm: at("weeklyKm"), sleepDelta: at("sleepDelta") });
-    // Recurso: today's row is what it used (its porque is the base's terms, which are not columns).
+    assert.deepEqual(q.valores, { weeklyKm: at("weeklyKm") });
+    // Recurso with a correction that saw the sleep, which is still there: its value shows.
     const r = screenPrediction({ base, conformal: 1, dayInputs: ["sono"], valores: row, correction: { ...correction, porque: [["sleepDelta", -0.05]] } })!;
     assert.equal(r.source, "recurso");
-    assert.deepEqual(r.valores, { sleepDelta: at("sleepDelta"), gymType: at("gymType") });
+    assert.deepEqual(r.valores, { sleepDelta: at("sleepDelta") });
     assert.equal(screenPrediction({ base, conformal: 1, dayInputs: [] })!.valores, undefined);
+  });
+
+  it("recurso com uma correção que não viu o sono (entradas: []), sono metido depois → sem o valor do sono (Ruling 41)", () => {
+    const row = REDE_COLUMNS.map(() => -1.5);
+    const p = screenPrediction({ base, conformal: 1, dayInputs: ["sono"], valores: row, correction: { correction: 0.02, porque: [["sleepDelta", 0.015]], entradas: [] } })!;
+    assert.equal(p.source, "recurso");
+    assert.ok(p.porque.some((item) => item.key === "sleepDelta"));
+    assert.ok(!("sleepDelta" in p.valores!), JSON.stringify(p.valores));
+  });
+
+  it("ledger sem entradas, sono metido depois: nem o ginásio antes nem o sono da véspera levam valor (Ruling 41)", () => {
+    const row = REDE_COLUMNS.map(() => 0);
+    const porque = [
+      { key: "gymBefore", seconds: 0.3 },
+      { key: "sleepPrevDelta", seconds: 0.2 },
+      { key: "gymYesterday", seconds: 0.1 },
+    ];
+    const p = screenPrediction({ ledger: ledger({ details: { entradas: [], porque } }), base, conformal: 1, dayInputs: ["sono"], valores: row })!;
+    assert.equal(p.source, "ledger");
+    assert.deepEqual(p.valores, {});
   });
 
   it("o ledger do ecrã: só entradas do modelo rede com details, ligadas à rep pelo treino, bloco, atleta e número", () => {
