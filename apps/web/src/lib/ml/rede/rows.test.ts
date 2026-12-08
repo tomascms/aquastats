@@ -96,12 +96,17 @@ describe("linhas da rede: job do Worker", () => {
 let store: Map<string, Response>;
 let posts: number[];
 let online: boolean;
+let jobs: number;
+let clock: number;
+const HOUR = 3600_000;
 const realFetch = globalThis.fetch;
 const g = globalThis as { caches?: unknown };
 beforeEach(() => {
   store = new Map();
   posts = [];
   online = true;
+  jobs = 0;
+  clock = Date.UTC(2026, 11, 8, 9);
   const cache = {
     match: async (key: string) => store.get(key)?.clone(),
     put: async (key: string, response: Response) => void store.set(key, response),
@@ -122,31 +127,45 @@ afterEach(() => {
 
 /** O job do Worker, simulado: as linhas de agora menos as já enviadas. */
 const job = (rows: () => RedeRow[]) => async (sent: Record<string, string>) => {
+  jobs += 1;
   const out = rowsToSend(rows(), sent);
   return { rows: out, summaries: out.map(rowSummary) };
 };
+/** Um envio 7 h depois do anterior (fora do limite de 6 h). */
+const sync = (rows: () => RedeRow[]) => syncRedeRows(job(rows), (clock += 7 * HOUR));
 
 describe("linhas da rede: envio", () => {
   it("lotes de ≤ 500; depois dos 200 nada volta a ir", async () => {
     const rows = Array.from({ length: 1001 }, (_, i) => row(`r${i}`));
-    await syncRedeRows(job(() => rows));
+    await sync(() => rows);
     assert.deepEqual(posts, [500, 500, 1]);
-    await syncRedeRows(job(() => rows));
+    await sync(() => rows);
     assert.deepEqual(posts, [500, 500, 1]);
   });
 
   it("sono metido dias depois com o aparelho sem rede: não grava; quando a rede volta, a linha é reenviada", async () => {
     let rows = [row("r1"), row("r2")];
-    await syncRedeRows(job(() => rows));
+    await syncRedeRows(job(() => rows), clock);
     assert.deepEqual(posts, [2]);
     rows = [row("r1", 1.5), row("r2")];
     online = false;
-    await syncRedeRows(job(() => rows));
+    await syncRedeRows(job(() => rows), clock + 7 * HOUR);
     online = true;
-    await syncRedeRows(job(() => rows));
+    // 1 h depois da falha: a falha não conta como envio, por isso corre.
+    await syncRedeRows(job(() => rows), clock + 8 * HOUR);
     assert.deepEqual(posts, [2, 1]);
-    await syncRedeRows(job(() => rows));
+    await syncRedeRows(job(() => rows), clock + 15 * HOUR);
     assert.deepEqual(posts, [2, 1]);
+  });
+
+  it("no máximo de 6 em 6 horas: sem envio anterior ou com um antigo corre o job; com um recente não", async () => {
+    const rows = [row("r1")];
+    await syncRedeRows(job(() => rows), clock);
+    assert.equal(jobs, 1);
+    await syncRedeRows(job(() => rows), clock + 5 * HOUR);
+    assert.equal(jobs, 1);
+    await syncRedeRows(job(() => rows), clock + 6 * HOUR);
+    assert.equal(jobs, 2);
   });
 
   it("primeiro envio longo com a app fechada a meio: os 10 primeiros lotes já ficaram gravados", async () => {
@@ -154,10 +173,10 @@ describe("linhas da rede: envio", () => {
     const answer = globalThis.fetch;
     let calls = 0;
     globalThis.fetch = ((url: string, init: RequestInit) => (++calls > 10 ? new Promise(() => undefined) : answer(url, init))) as typeof fetch;
-    void syncRedeRows(job(() => rows)); // o 11.º lote nunca responde: a app fechou
+    void sync(() => rows); // o 11.º lote nunca responde: a app fechou
     while (calls <= 10) await new Promise((resolve) => setTimeout(resolve, 1));
     globalThis.fetch = answer;
-    await syncRedeRows(job(() => rows));
+    await sync(() => rows);
     assert.deepEqual(posts, [...Array(10).fill(500), 500]);
   });
 
@@ -171,9 +190,9 @@ describe("linhas da rede: envio", () => {
       posts.push(items.length);
       return Response.json({ stored: items.length, skippedInvalid: 0 });
     }) as typeof fetch;
-    await syncRedeRows(job(() => rows));
+    await sync(() => rows);
     assert.deepEqual(posts, [100]);
-    await syncRedeRows(job(() => rows));
+    await sync(() => rows);
     assert.deepEqual(posts, [100, 500]);
   });
 });

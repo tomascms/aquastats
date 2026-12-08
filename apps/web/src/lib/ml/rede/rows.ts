@@ -31,7 +31,6 @@ export type RedeRow = {
 
 export type RowsInput = { athletes: Athlete[]; workouts: Workout[]; timeLogs: TimeLog[]; races?: RaceResult[]; plans?: SeasonPlan[]; raceSessions?: RaceSession[] };
 
-const BATCH = 2000;
 /** What the API accepts (rede.py `_positive`): one row outside it would get its whole batch refused. */
 const MAX_S = 3600;
 
@@ -73,13 +72,9 @@ export function rowsToSend(rows: RedeRow[], sent: Record<string, string>): RedeR
 export function redeRows(input: RowsInput, sent: Record<string, string>): { rows: RedeRow[]; summaries: string[] } {
   const { team } = appTeam(input.athletes, input.workouts, input.timeLogs, [], input.races ?? []);
   const swum = [...team.rows.values()].flat().filter(isSwum);
-  // The base in batches (all reps in one call peaked at ~300 MB at pilot size), merged into one map before the features:
-  // grpPrev reads the base of the group's earlier reps.
-  const base = new Map<string, BaseDay>();
-  for (let i = 0; i < swum.length; i += BATCH) {
-    const ids = new Set(swum.slice(i, i + BATCH).map((row) => row.log.id));
-    for (const [id, b] of baseDay(team, (row) => ids.has(row.log.id))) base.set(id, b);
-  }
+  // One call, one map for every swum rep: grpPrev reads the base of the group's earlier reps. Batches saved no live
+  // memory (the pipeline before it is the floor) and took ~30× longer (Ruling 28, measured at 94k reps).
+  const base = baseDay(team, isSwum);
   const features = redeFeatures({ team, plans: input.plans ?? [], races: input.raceSessions ?? [], base }, isSwum);
   const rows = swum.flatMap((rep) => {
     const b = base.get(rep.log.id);
