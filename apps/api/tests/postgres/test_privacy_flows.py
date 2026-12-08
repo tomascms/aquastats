@@ -200,15 +200,20 @@ def test_adult_health_consent_is_explicit_and_revocable(world, api_engine, admin
 
 def test_withdrawing_health_consent_clears_rede_health_and_keeps_features(world, api_engine, admin_engine, client_for, team):
     _adult(world, team)
+    with psycopg.connect(world.admin_url) as conn:  # the nightly corrections, inferred partly from their sleep
+        conn.execute("update ml_rede_rows set oos_correction = 0.012, oos_porque = %s, oos_at = now() where team_id = %s",
+                     (Jsonb([["sleepDelta", 0.008]]), team.team))
     swimmer = client_for(api_engine, team.swimmers[0], "swimmer", team)
     assert swimmer.put("/api/v1/auth/health-consent", json={"grant": True}).status_code == 200
     assert swimmer.put("/api/v1/auth/health-consent", json={"grant": False}).status_code == 200
-    query = text("select health, features from ml_rede_rows where athlete_id = :a")
+    query = text("select health, features, oos_correction, oos_porque, oos_at from ml_rede_rows where athlete_id = :a")
     with admin_engine.connect() as conn:
         mine = conn.execute(query, {"a": str(team.athletes[0])}).all()
         teammate = conn.execute(query, {"a": str(team.athletes[1])}).all()
-    assert mine and all(health is None and features == [0.5] * 31 for health, features in mine)
-    assert teammate and all(health == [1.0] * 3 for health, _ in teammate)  # only the athlete who withdrew
+    assert mine and all(row.health is None and row.features == [0.5] * 31 for row in mine)
+    assert all((row.oos_correction, row.oos_porque, row.oos_at) == (None, None, None) for row in mine)
+    # only the athlete who withdrew
+    assert teammate and all(row.health == [1.0] * 3 and row.oos_correction is not None for row in teammate)
 
 
 def test_under_13_cannot_withdraw_a_consent_that_is_the_guardians(world, api_engine, admin_engine, client_for, team):

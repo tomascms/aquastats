@@ -12,7 +12,7 @@ import math
 from datetime import date, timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import case, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -31,6 +31,7 @@ MAX_ITEMS = 500
 MAX_CORRECTIONS = 20000
 UPSERTED = ("team_id", "athlete_id", "workout_id", "rep_date", "base_mean", "base_lo", "base_hi", "features", "health",
             "time_mid", "precision_cs", "updated_at")
+OOS = ("oos_correction", "oos_porque", "oos_at")
 
 
 def _numbers(values, size: int, field: str) -> list[float]:
@@ -112,9 +113,14 @@ def record_rows(session: Session, payload: dict, body: dict) -> dict:
         rows[(item["rep_id"], item["feature_version"], item["base_version"])] = {**item, "health": health, "team_id": team_id, "updated_at": now}
     if rows:
         insert = pg_insert(MlRedeRow).values(list(rows.values()))
+        # Other features or health (sleep, gym added late): the nightly correction was built on the old ones, so it goes
+        # until the next training and the screen falls back to the ledger. The same row again keeps it (NaN = NaN in SQL).
+        changed = or_(MlRedeRow.features.is_distinct_from(insert.excluded.features),
+                      MlRedeRow.health.is_distinct_from(insert.excluded.health))
+        stale = {column: case((changed, None), else_=getattr(MlRedeRow, column)) for column in OOS}
         session.execute(insert.on_conflict_do_update(
             index_elements=["rep_id", "feature_version", "base_version"],
-            set_={column: insert.excluded[column] for column in UPSERTED},
+            set_={**{column: insert.excluded[column] for column in UPSERTED}, **stale},
         ))
     return {"stored": len(rows), "skippedInvalid": len(items) - len(valid)}
 

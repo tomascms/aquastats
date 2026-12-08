@@ -287,14 +287,18 @@ def guardian_decide(session: Session, token: str, decision: str) -> dict:
 
 def purge_health_data(session: Session, user_id: UUID) -> None:
     """What was stored on the guardian's consent: wellness (sleep, recovery), heart rate, and the sleep and recovery
-    features of the network model's training rows (the other features stay)."""
+    features of the network model's training rows with the corrections computed from them (the other features stay)."""
     for athlete in session.scalars(select(Athlete).where(Athlete.user_id == user_id)).all():
         if "wellness" in (athlete.extra or {}):
             athlete.extra = {k: v for k, v in athlete.extra.items() if k != "wellness"}
             flag_modified(athlete, "extra")
         session.execute(delete(HrSession).where(HrSession.athlete_id == athlete.id))
         session.execute(delete(PolarLink).where(PolarLink.athlete_id == athlete.id))
-        session.execute(update(MlRedeRow).where(MlRedeRow.athlete_id == athlete.id).values(health=None))
+        # The nightly corrections were inferred partly from that sleep and recovery: health data too.
+        session.execute(
+            update(MlRedeRow).where(MlRedeRow.athlete_id == athlete.id)
+            .values(health=None, oos_correction=None, oos_porque=None, oos_at=None)
+        )
     profile = session.get(Profile, user_id)
     if profile and "wellness" in (profile.extra or {}):
         profile.extra = {k: v for k, v in profile.extra.items() if k != "wellness"}

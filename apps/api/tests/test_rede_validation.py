@@ -8,6 +8,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
+from sqlalchemy.dialects import postgresql
 
 from app.domain import rede
 
@@ -40,6 +41,7 @@ class FakeSession:
         self.calls += 1
         if self.calls == 1:
             return Rows(self.reps)
+        self.query = query
         self.inserted = [{getattr(k, "key", k): v for k, v in values.items()} for values in query._multi_values[0]]
         return Rows([])
 
@@ -217,3 +219,15 @@ def test_correction_out_skips_what_json_cannot_carry():
     assert rede.correction_out(row) == {"repId": str(rep), "correction": -0.012, "porque": [["sleepDelta", -0.008]]}
     assert rede.correction_out(SimpleNamespace(rep_id=rep, oos_correction=math.nan, oos_porque=None)) is None
     assert rede.correction_out(SimpleNamespace(rep_id=rep, oos_correction=0.01, oos_porque=None))["porque"] == []
+
+
+def test_the_upsert_clears_a_correction_built_on_other_inputs():
+    """Features or health changed (sleep added late): the nightly correction is stale until the next training."""
+    rep = _rep()
+    session = FakeSession([rep], [_adult(rep.athlete_id)])
+    rede.record_rows(session, COACH, {"items": [_item(rep)]})
+    sql = " ".join(str(session.query.compile(dialect=postgresql.psycopg.dialect())).split())
+    changed = "ml_rede_rows.features IS DISTINCT FROM excluded.features OR ml_rede_rows.health IS DISTINCT FROM excluded.health"
+    for column in ("oos_correction", "oos_porque", "oos_at"):
+        assert f"{column} = CASE WHEN ({changed}) THEN NULL ELSE ml_rede_rows.{column} END" in sql
+    assert "features = excluded.features" in sql and "health = excluded.health" in sql

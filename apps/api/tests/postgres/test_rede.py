@@ -58,6 +58,29 @@ def test_rows_upsert_and_resend(world, api_engine, client_for, team):
     assert features == [0.75] * 31
 
 
+def test_resend_with_new_inputs_clears_the_correction(world, api_engine, client_for, team):
+    """Sleep or gym added late: the row comes back with other features, and the nightly correction built on the old
+    ones goes until the next training. The same row again (NaN included) keeps it."""
+    coach = client_for(api_engine, team.coach, "coach", team)
+    rep, athlete = _reps(world, team, team.athletes[0])[0]
+    send = lambda item: coach.post("/api/v1/ml/rede/rows", json={"items": [item]}).json()  # noqa: E731
+    assert send(_item(rep, athlete, team)) == {"stored": 1, "skippedInvalid": 0}
+
+    def oos():
+        with psycopg.connect(world.admin_url) as conn:
+            return conn.execute("select oos_correction, oos_porque, oos_at from ml_rede_rows where rep_id = %s", (rep,)).fetchone()
+
+    with psycopg.connect(world.admin_url) as conn:  # the nightly job, in system context
+        conn.execute("update ml_rede_rows set oos_correction = 0.012, oos_porque = %s, oos_at = now() where rep_id = %s",
+                     (Jsonb([["sleepDelta", 0.008]]), rep))
+    send(_item(rep, athlete, team))
+    kept = oos()
+    assert kept[0] == pytest.approx(0.012) and kept[1] == [["sleepDelta", 0.008]] and kept[2] is not None
+
+    send(_item(rep, athlete, team, features=[0.75] * 31))
+    assert oos() == (None, None, None)
+
+
 def test_rows_other_team_refused(world, api_engine, client_for, team):
     coach_a = client_for(api_engine, world.a.coach, "coach", world.a)
     rep, athlete = _reps(world, team)[0]
