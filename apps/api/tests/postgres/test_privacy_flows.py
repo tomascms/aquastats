@@ -119,6 +119,18 @@ def test_export_has_my_data_and_no_secrets(api_engine, client_for, team):
     assert data["times"] and data["heartRate"]
 
 
+def test_export_includes_my_rede_rows_with_nan_as_null(world, api_engine, client_for, team):
+    with psycopg.connect(world.admin_url) as conn:  # a missing feature, as the devices store it
+        conn.execute("update ml_rede_rows set features[1] = 'NaN' where athlete_id = %s", (team.athletes[0],))
+    response = client_for(api_engine, team.swimmers[0], "swimmer", team).get("/api/v1/auth/export")
+    assert response.status_code == 200 and "NaN" not in response.text  # valid JSON
+    rows = response.json()["redeRows"]
+    assert len(rows) == 2  # the seed: two times of their own, none of their teammates'
+    assert all(set(row) == {"rep_date", "feature_version", "base_version", "features", "health", "time_mid", "precision_cs",
+                            "oos_correction", "oos_porque"} for row in rows)
+    assert all(row["features"] == [None] + [0.5] * 30 and row["health"] == [1.0] * 3 for row in rows)
+
+
 def test_retention_warns_then_deletes_after_30_days(world, anonymous, monkeypatch):
     from app.core.config import get_settings
 

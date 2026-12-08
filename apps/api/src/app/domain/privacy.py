@@ -13,6 +13,7 @@ warning by email 30 days before; so are club athletes with no account, after war
 from __future__ import annotations
 
 import logging
+import math
 from datetime import date, datetime, timedelta, timezone
 from uuid import UUID
 
@@ -313,6 +314,19 @@ def _row(obj, *skip: str) -> dict:
     return {column.key: getattr(obj, column.key) for column in obj.__table__.columns if column.key not in skip}
 
 
+REDE_EXPORT = ("rep_date", "feature_version", "base_version", "features", "health", "time_mid", "precision_cs",
+               "oos_correction", "oos_porque")
+
+
+def _rede_row(row) -> dict:
+    """A training row of the network model. Missing values are stored as NaN; JSON has none, so they go out as null."""
+    def clean(value):
+        if isinstance(value, list):
+            return [clean(item) for item in value]
+        return None if isinstance(value, float) and not math.isfinite(value) else value
+    return {key: clean(getattr(row, key)) for key in REDE_EXPORT}
+
+
 def export_user_data(session: Session, user: User) -> dict:
     """Everything that is the user's own, as JSON, including what was left in teams they left (formerUserId).
     Team plans (workouts, meets) are the club's, not here."""
@@ -345,6 +359,7 @@ def export_user_data(session: Session, user: User) -> dict:
         "heartRate": by_athlete(HrSession),
         "polar": by_athlete(PolarLink, "token"),
         "predictions": by_athlete(PredictionLedger),
+        "redeRows": [_rede_row(r) for r in session.scalars(select(MlRedeRow).where(MlRedeRow.athlete_id.in_(ids))).all()] if ids else [],
         "activityLog": [_row(a) for a in session.scalars(select(AuditLog).where(AuditLog.user_id == user.id).order_by(AuditLog.created_at)).all()],
     }
     return jsonable_encoder(data)
