@@ -36,8 +36,12 @@ X[:, col("repInSet")] = rng.integers(1, 9, n)
 X[:, col("consecutiveDays")] = rng.integers(0, 6, n)  # many exact zeros
 for name, k in (("gymType", 4), ("sex", 2), ("seasonPhase", 5)):
     X[:, col(name)] = rng.integers(0, k, n)
+NAN_FREE_TRAIN = ("repInSet", "consecutiveDays", "sex")  # LightGBM gives these missing_type None (no NaN seen in training)
 for j in range(d):  # ~15 % missing, health columns ~50 %
-    X[rng.random(n) < (0.5 if j >= 31 else 0.15), j] = np.nan
+    miss = rng.random(n) < (0.5 if j >= 31 else 0.15)
+    if COLUMNS[j] in NAN_FREE_TRAIN:
+        miss[:N_TRAIN] = False  # ...but the test rows keep their NaN
+    X[miss, j] = np.nan
 X = X.astype(np.float32)
 z = lambda name: np.nan_to_num(X[:, col(name)])  # noqa: E731
 y = (0.02 * z("f_form") - 0.015 * z("loadBeforeKm") + 0.01 * (z("gymType") == 2) - 0.01 * (z("seasonPhase") == 3)
@@ -89,4 +93,5 @@ def walk(t):
 
 for t in dump["tree_info"]:
     walk(t["tree_structure"])
-print(path, path.stat().st_size, "bytes; kinds:", sorted(kinds))
+assert any(k[1] == "None" for k in kinds), "no missing_type None split grown"
+print(path,path.stat().st_size, "bytes; kinds:", sorted(kinds))

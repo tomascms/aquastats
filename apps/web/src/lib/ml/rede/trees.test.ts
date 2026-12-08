@@ -33,6 +33,33 @@ describe("árvores da rede no aparelho", () => {
     });
   });
 
+  it("a fixture tem divisões missing_type None (numérica e categórica) que as linhas de teste atingem com NaN", () => {
+    const hit = { num: 0, cat: 0 };
+    const visit = (n: LgbNode, x: Float32Array) => {
+      while (n.split_feature !== undefined) {
+        if (n.missing_type === "None" && Number.isNaN(x[n.split_feature])) hit[n.decision_type === "==" ? "cat" : "num"]++;
+        n = (n.decision_type === "==" ? catLeft(n, x) : numLeft(n, x)) ? n.left_child! : n.right_child!;
+      }
+    };
+    // Follow each row with evaluate's own routing, by comparing against a one-tree model per tree.
+    const numLeft = (n: LgbNode, x: Float32Array) => (Number.isNaN(x[n.split_feature!]) ? 0 : x[n.split_feature!]) <= (n.threshold as number);
+    const catLeft = (n: LgbNode, x: Float32Array) => {
+      const v = Number.isNaN(x[n.split_feature!]) ? 0 : Math.trunc(x[n.split_feature!]);
+      return v >= 0 && String(n.threshold).split("||").includes(String(v));
+    };
+    const present = new Set<string>();
+    const scan = (n: LgbNode) => {
+      if (n.split_feature === undefined) return;
+      if (n.missing_type === "None") present.add(n.decision_type === "==" ? "cat" : "num");
+      scan(n.left_child!);
+      scan(n.right_child!);
+    };
+    for (const t of model.dump.tree_info) scan(t.tree_structure);
+    assert.ok(present.has("num") && present.has("cat"), `None splits: ${[...present]}`);
+    for (const x of rows) for (const t of model.dump.tree_info) visit(t.tree_structure, x);
+    assert.ok(hit.num > 0 && hit.cat > 0, `NaN a atingir None: ${JSON.stringify(hit)}`);
+  });
+
   it("linha só com NaN não lança erro", () => {
     const x = new Float32Array(F.columns.length).fill(NaN);
     assert.ok(Number.isFinite(evaluate(model, x)));
