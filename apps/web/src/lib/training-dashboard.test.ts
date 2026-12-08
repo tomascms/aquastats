@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import { addDays } from "./dates";
 import { annotateTrainingReps, isPlausibleRep } from "./training-context";
 import { adjacentWorkouts, buildDashboard, sessionId, type DashboardInput } from "./training-dashboard";
+import type { ScreenPrediction } from "./ml/rede/screen";
 import { explainTrainingTargets } from "./training-prediction";
 import type { Athlete, AttendanceSession, AttendanceStatus, Intensity, Shift, TimeLog, WellnessEntry, Workout } from "./types";
 
@@ -275,5 +276,28 @@ describe("comparação com o intervalo na célula", () => {
     const slow = setup({ precisionCs: 10, ss: 32, cc: 0 });
     assert.equal(slow.written, "32,0");
     assert.equal(slow.state, "slower");
+  });
+});
+
+describe("comparação com o previsto", () => {
+  const w = workout("t1", "2026-11-10", "morning", {}, 3, 50);
+  const timeLogs = [log("t1", 1, 30), log("t1", 2, 31), log("t1", 3, 33)];
+  const prev = (mean: number, lo: number | null, hi: number | null): ScreenPrediction => ({ mean, lo, hi, source: "ledger", porque: [], revistaCom: [] });
+  const setOf = (previsto?: Map<string, ScreenPrediction>) => buildDashboard(input({ workouts: [w], timeLogs, previsto })).sessions.get(sessionId("a", "t1"))!.sets[0];
+
+  it("cada rep contra o seu intervalo previsto; a série segue a mesma regra de maioria", () => {
+    const set = setOf(new Map([["t1-a-1", prev(31, 30.5, 31.5)], ["t1-a-2", prev(32, 31.5, 32.5)], ["t1-a-3", prev(31, 30.5, 31.5)]]));
+    assert.deepEqual(set.cells.map((cell) => cell.vsPrevisto), ["faster", "faster", "slower"]);
+    assert.equal(set.cells[0].previsto!.mean, 31);
+    assert.equal(set.statePrevisto, "faster");
+  });
+
+  it("sem previsto ou sem intervalo → vsPrevisto null; sem nenhum → statePrevisto null", () => {
+    const set = setOf(new Map([["t1-a-1", prev(31, null, null)]]));
+    assert.deepEqual(set.cells.map((cell) => cell.vsPrevisto), [null, null, null]);
+    assert.equal(set.cells[0].previsto!.mean, 31);
+    assert.equal(set.cells[1].previsto, null);
+    assert.equal(set.statePrevisto, null);
+    assert.equal(setOf().cells[0].vsPrevisto, null);
   });
 });

@@ -154,8 +154,10 @@ export async function flushQueuedPredictions(): Promise<number> {
   return sent;
 }
 
-export function fetchLedger(athleteId?: string): Promise<LedgerEntry[]> {
-  return api<LedgerEntry[]>(`/api/v1/predictions${athleteId ? `?athleteId=${encodeURIComponent(athleteId)}` : ""}`);
+/** `since`: first target date (the API's default is 120 days back). */
+export function fetchLedger(athleteId?: string, since?: string): Promise<LedgerEntry[]> {
+  const query = new URLSearchParams([...(athleteId ? [["athleteId", athleteId]] : []), ...(since ? [["since", since]] : [])]).toString();
+  return api<LedgerEntry[]>(`/api/v1/predictions${query ? `?${query}` : ""}`);
 }
 
 /* ---------- Reconciliation ---------- */

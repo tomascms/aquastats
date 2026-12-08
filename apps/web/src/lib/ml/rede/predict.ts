@@ -2,6 +2,7 @@ import type { TrainingRep } from "../../training-context";
 import type { TeamData } from "../backtest";
 import { MODELS } from "../models";
 import { withFallbacks, type AppPrediction } from "../production";
+import type { BaseDay } from "./base";
 import { NO_GYM, REDE_GENERAL, REDE_HEALTH, redeFeatures, redeVector, type RedeFeatureRow, type RedeInput } from "./features";
 import { isSwum } from "./rows";
 import { attribute, evaluate, type RedeModel } from "./trees";
@@ -36,7 +37,7 @@ export function entradasOf(f: RedeFeatureRow | undefined): Entrada[] {
   return out;
 }
 
-function porqueOf(mean: number, contributions: [string, number][]): Porque {
+export function porqueOf(mean: number, contributions: [string, number][]): Porque {
   return contributions
     .filter(([, c]) => c !== 0 && Number.isFinite(c))
     .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
@@ -44,7 +45,18 @@ function porqueOf(mean: number, contributions: [string, number][]): Porque {
     .map(([key, c]) => ({ key, seconds: mean * (1 - Math.exp(-c)) }));
 }
 
-const positive = (value: number) => Number.isFinite(value) && value > 0;
+/** The base's own factors (log), for the porque. */
+export const baseTerms = (b: BaseDay) => BASE_TERMS.map((key): [string, number] => [key, b.terms[key]]);
+
+/** base·exp(c), with the base's log half-widths × conformal around it; null unless all three are positive. */
+export function aroundBase(b: BaseDay, c: number, conformal: number): { mean: number; lo: number; hi: number } | null {
+  const mean = b.mean * Math.exp(c);
+  const lo = mean * Math.exp(-Math.log(b.mean / b.lo) * conformal);
+  const hi = mean * Math.exp(Math.log(b.hi / b.mean) * conformal);
+  return [mean, lo, hi].every(positive) ? { mean, lo, hi } : null;
+}
+
+export const positive = (value: number) => Number.isFinite(value) && value > 0;
 
 /**
  * `want` plus the swum reps of each wanted rep's group on that group's last earlier day with a swum rep: the base map must
@@ -82,19 +94,17 @@ export function predictRede(input: RedeInput, model: RedeModel | null, enabled: 
   for (const [id, f] of features) {
     const b = input.base.get(id);
     if (!b || ![b.mean, b.lo, b.hi].every(positive)) continue;
-    const terms = BASE_TERMS.map((key): [string, number] => [key, b.terms[key]]);
+    const terms = baseTerms(b);
     const entradas = entradasOf(f);
     const common = { nominal: MODELS.rede.nominal, model: "rede" as const, factors: [], newKind: false, entradas };
     primary.set(id, { ...common, mean: b.mean, lo: b.lo, hi: b.hi, camada: "base", modelo: null, porque: porqueOf(b.mean, terms) });
     if (!rede) continue;
     const x = redeVector(f);
-    const mean = b.mean * Math.exp(evaluate(rede, x));
-    const lo = mean * Math.exp(-Math.log(b.mean / b.lo) * rede.conformal);
-    const hi = mean * Math.exp(Math.log(b.hi / b.mean) * rede.conformal);
-    if (![mean, lo, hi].every(positive)) continue;
+    const p = aroundBase(b, evaluate(rede, x), rede.conformal);
+    if (!p) continue;
     const contrib = attribute(rede, x);
-    const porque = porqueOf(mean, [...terms, ...rede.columns.map((key, i): [string, number] => [key, contrib[i]])]);
-    primary.set(id, { ...common, mean, lo, hi, camada: "rede", modelo: rede.modelo, porque });
+    const porque = porqueOf(p.mean, [...terms, ...rede.columns.map((key, i): [string, number] => [key, contrib[i]])]);
+    primary.set(id, { ...common, ...p, camada: "rede", modelo: rede.modelo, porque });
   }
   const out = new Map<string, RedePrediction>();
   for (const [id, p] of withFallbacks(input.team, primary, want)) {

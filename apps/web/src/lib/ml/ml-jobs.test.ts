@@ -39,6 +39,19 @@ describe("model jobs (Web Worker payloads)", () => {
     assert.deepEqual(result.kind === "hints" ? result.hints : null, timingSuggestions(team, planned).slice(0, 3));
   });
 
+  it("screen job = the day base (with the groups' last sessions) and the inputs of the reps asked", () => {
+    const ids = timeLogs.filter((log) => log.workoutId === last.id).slice(0, 5).map((log) => log.id);
+    const result = runMlJob({ kind: "screen", repIds: ids, athletes, workouts, timeLogs });
+    const { team } = appTeam(athletes, workouts, timeLogs);
+    const base = baseDay(team, withGroupPrev(team, (row) => ids.includes(row.log.id)));
+    const reps = result.kind === "screen" ? result.reps : {};
+    assert.deepEqual(Object.keys(reps).sort(), [...ids].sort());
+    for (const id of ids) {
+      assert.deepEqual(reps[id].base, base.get(id));
+      assert.ok(Array.isArray(reps[id].entradas));
+    }
+  });
+
   it("an unknown workout gives empty results, not an error", () => {
     const result = runMlJob({ kind: "ledger", model: null, enabled: true, athletes, workouts, timeLogs, workoutId: "missing" });
     assert.deepEqual(result, { kind: "ledger", items: [] });
