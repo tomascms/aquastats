@@ -198,3 +198,37 @@ def test_allowed_models_match_the_web_models():
     source = web.read_text(encoding="utf-8")
     found = dict(re.findall(r'\{ id: "(\w+)", version: "([^"]+)"', source))
     assert found == predictions.MODEL_VERSIONS == {"rede": "1.0"}
+
+
+class QuerySession:
+    """Records the one SELECT of a listing."""
+
+    def execute(self, query):
+        self.query = query
+        return Rows([])
+
+
+def _where(query) -> tuple[str, list]:
+    from sqlalchemy.dialects import postgresql
+
+    compiled = query.compile(dialect=postgresql.psycopg.dialect())
+    return " ".join(str(compiled).split()), list(compiled.params.values())
+
+
+def test_listing_takes_exactly_the_dates_asked_until_inclusive():
+    """A screen asks for its session's dates only: the 20 000 cap never cuts an old session (Ruling 34)."""
+    session = QuerySession()
+    assert predictions.list_predictions(session, COACH, None, "2026-11-03", "2026-11-03") == []
+    sql, params = _where(session.query)
+    assert "prediction_ledger.target_date >=" in sql and "prediction_ledger.target_date <=" in sql
+    assert params.count(date(2026, 11, 3)) == 2 and TEAM in params
+
+
+def test_until_is_optional_and_validated_like_since():
+    session = QuerySession()
+    predictions.list_predictions(session, COACH, None, "2026-11-03")
+    assert "target_date <=" not in _where(session.query)[0]
+    for since, until in (("ontem", None), ("2026-11-03", "amanhã")):
+        with pytest.raises(HTTPException) as err:
+            predictions.list_predictions(QuerySession(), COACH, None, since, until)
+        assert err.value.status_code == 400

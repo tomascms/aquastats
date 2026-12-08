@@ -271,8 +271,8 @@ def record_predictions(body: dict, request: Request, payload: dict = Depends(req
 
 
 @router.get("/predictions")
-def list_predictions(athleteId: str | None = None, since: str | None = None, payload: dict = Depends(require_coach), session: Session = Depends(get_session)):
-    return predictions.list_predictions(session, payload, athleteId, since)
+def list_predictions(athleteId: str | None = None, since: str | None = None, until: str | None = None, payload: dict = Depends(require_coach), session: Session = Depends(get_session)):
+    return predictions.list_predictions(session, payload, athleteId, since, until)
 
 
 @router.post("/ml/rede/rows")
@@ -295,8 +295,8 @@ def rede_model(request: Request, payload: dict = Depends(require_coach), session
 
 
 @router.get("/ml/rede/corrections")
-def rede_corrections(since: str | None = None, payload: dict = Depends(require_coach), session: Session = Depends(get_session)):
-    return rede.list_corrections(session, payload, since)
+def rede_corrections(since: str | None = None, until: str | None = None, payload: dict = Depends(require_coach), session: Session = Depends(get_session)):
+    return rede.list_corrections(session, payload, since, until)
 
 
 @router.put("/goals")

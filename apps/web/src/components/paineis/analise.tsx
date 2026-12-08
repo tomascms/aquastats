@@ -99,7 +99,7 @@ export function AnalisePaineis({ role }: { role: "coach" | "swimmer" }) {
     const inRange = new Set(workouts.filter((w) => w.date >= from && w.date <= to).map((w) => w.id));
     return timeLogs.filter((log) => log.athleteId === view && inRange.has(log.workoutId) && !log.skipped);
   }, [from, timeLogs, to, view, workouts]);
-  const previsto = useScreenPrediction(app, logs, from, view ?? undefined);
+  const previsto = useScreenPrediction(app, logs, from, to, view ?? undefined);
 
   const dashboard = useMemo(
     () =>

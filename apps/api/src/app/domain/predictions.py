@@ -195,18 +195,28 @@ def record_predictions(session: Session, payload: dict, body: dict, _request=Non
     return counts
 
 
-def list_predictions(session: Session, payload: dict, athlete_id: str | None = None, since: str | None = None) -> list[dict]:
-    team_id: UUID = payload["team_uuid"]
+def _iso_day(value: str | None) -> date | None:
+    """A `since`/`until` query value (YYYY-MM-DD); 400 when malformed."""
     try:
-        start = date.fromisoformat(since) if since else date.today() - timedelta(days=120)
+        return date.fromisoformat(value) if value else None
     except ValueError:
         raise HTTPException(status_code=400, detail="Data inválida.")
+
+
+def list_predictions(session: Session, payload: dict, athlete_id: str | None = None, since: str | None = None,
+                     until: str | None = None) -> list[dict]:
+    """`until` (inclusive): a screen asks for exactly the session dates it shows, so the cap never cuts an old session."""
+    team_id: UUID = payload["team_uuid"]
+    start = _iso_day(since) or date.today() - timedelta(days=120)
+    end = _iso_day(until)
     cols = (PredictionLedger.id, PredictionLedger.athlete_id, PredictionLedger.workout_id, PredictionLedger.block_id,
             PredictionLedger.rep_number, PredictionLedger.target_date, PredictionLedger.model, PredictionLedger.model_version,
             PredictionLedger.role, PredictionLedger.horizon, PredictionLedger.mean_s, PredictionLedger.lo_s,
             PredictionLedger.hi_s, PredictionLedger.nominal, PredictionLedger.sd_s, PredictionLedger.confidence,
             PredictionLedger.details, PredictionLedger.predicted_at)  # what ledger_out reads
     query = select(*cols).where(PredictionLedger.team_id == team_id, PredictionLedger.target_date >= start)
+    if end:
+        query = query.where(PredictionLedger.target_date <= end)
     if athlete_id:
         query = query.where(PredictionLedger.athlete_id == as_uuid(athlete_id, "athleteId"))
     rows = session.execute(query.order_by(PredictionLedger.target_date.desc()).limit(20000)).all()

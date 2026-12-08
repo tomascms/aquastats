@@ -172,6 +172,44 @@ def test_corrections_only_own_team(world, api_engine, client_for, team_factory):
     assert coach.get("/api/v1/ml/rede/corrections?since=ontem").status_code == 400
 
 
+def test_corrections_only_the_dates_asked(world, api_engine, client_for, team):
+    """Ruling 34: since..until (inclusive) on the rep's date, so an old session is never cut by the cap."""
+    reps = [rep for rep, _ in _reps(world, team)][:3]
+    days = [date.today() - timedelta(days=d) for d in (10, 5, 1)]
+    with psycopg.connect(world.admin_url) as conn:
+        for rep, day in zip(reps, days):
+            conn.execute("update ml_rede_rows set rep_date = %s, oos_correction = 0.01, oos_porque = '[]', oos_at = now() where rep_id = %s",
+                         (day, rep))
+    coach = client_for(api_engine, team.coach, "coach", team)
+
+    def got(since, until):
+        return {c["repId"] for c in coach.get(f"/api/v1/ml/rede/corrections?since={since}&until={until}").json()}
+
+    assert got(days[1], days[1]) == {str(reps[1])}
+    assert got(days[0], days[1]) == {str(reps[0]), str(reps[1])}
+    assert coach.get(f"/api/v1/ml/rede/corrections?since={days[0]}&until=amanha").status_code == 400
+
+
+def test_ledger_only_the_dates_asked(world, api_engine, client_for, team):
+    """Ruling 34: since..until (inclusive) on the session's date (target_date), for the screen's ledger prediction."""
+    athlete = team.athletes[0]
+    days = [date.today() - timedelta(days=d) for d in (10, 5, 1)]
+    with psycopg.connect(world.admin_url) as conn:
+        for rep, day in zip((4, 5, 6), days):
+            conn.execute(
+                "insert into prediction_ledger (team_id, athlete_id, workout_id, block_id, rep_number, target_date, model, model_version, role, mean_s, predicted_by) "
+                "values (%s, %s, %s, 'b1', %s, %s, 'rede', '1.0', 'champion', 71.0, %s)",
+                (team.team, athlete, team.workout, rep, day, team.coach))
+    coach = client_for(api_engine, team.coach, "coach", team)
+
+    def got(since, until):
+        return sorted(e["repNumber"] for e in coach.get(f"/api/v1/predictions?athleteId={athlete}&since={since}&until={until}").json())
+
+    assert got(days[1], days[1]) == [5]
+    assert got(days[0], days[1]) == [4, 5]
+    assert coach.get(f"/api/v1/predictions?since={days[0]}&until=amanha").status_code == 400
+
+
 def test_existing_teams_excluded(world, admin_engine):
     """021 puts every team that exists when it runs out of the training; teams created afterwards are in."""
     with admin_engine.connect() as conn:

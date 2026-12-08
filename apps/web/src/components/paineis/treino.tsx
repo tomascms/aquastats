@@ -109,7 +109,7 @@ export function TreinoPaineis({ workout, role }: { workout: Workout; role: "coac
     const ids = new Set(pool.map((a) => a.id));
     return timeLogs.filter((log) => log.workoutId === workout.id && ids.has(log.athleteId) && !log.skipped);
   }, [pool, timeLogs, workout.id]);
-  const previsto = useScreenPrediction(app, logs, workout.date);
+  const previsto = useScreenPrediction(app, logs, workout.date, workout.date);
   const dashboard = useMemo(
     () => buildDashboard({ athletes: pool, workouts, timeLogs, attendance, from: workout.date, to: workout.date, group: "", historyLoaded, previsto }),
     [attendance, historyLoaded, pool, previsto, timeLogs, workout.date, workouts],

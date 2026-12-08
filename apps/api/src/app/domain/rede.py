@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from .commands import _now, _precision_cs
 from .models import Athlete, MlRedeModel, MlRedeRow, TimeLog, Workout
-from .predictions import _positive
+from .predictions import _iso_day, _positive
 from .privacy import consent_state
 from .serializers import as_uuid
 
@@ -167,11 +167,10 @@ def correction_out(row) -> dict | None:
     return {"repId": str(row.rep_id), "correction": row.oos_correction, "porque": row.oos_porque or []}
 
 
-def list_corrections(session: Session, payload: dict, since: str | None = None) -> list[dict]:
-    try:
-        start = date.fromisoformat(since) if since else date.today() - timedelta(days=120)
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Data inválida.")
+def list_corrections(session: Session, payload: dict, since: str | None = None, until: str | None = None) -> list[dict]:
+    """`until` (inclusive): a screen asks for exactly the dates it shows, so the cap never cuts an old session."""
+    start = _iso_day(since) or date.today() - timedelta(days=120)
+    end = _iso_day(until)
     rows = session.execute(
         select(MlRedeRow.rep_id, MlRedeRow.oos_correction, MlRedeRow.oos_porque)
         .where(
@@ -179,6 +178,7 @@ def list_corrections(session: Session, payload: dict, since: str | None = None) 
             MlRedeRow.feature_version == REDE_FEATURE_VERSION,
             MlRedeRow.base_version == REDE_BASE_VERSION,
             MlRedeRow.rep_date >= start,
+            *([MlRedeRow.rep_date <= end] if end else []),
             MlRedeRow.oos_correction.is_not(None),
         )
         .order_by(MlRedeRow.rep_date.desc())

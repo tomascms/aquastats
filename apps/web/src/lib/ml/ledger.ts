@@ -154,9 +154,11 @@ export async function flushQueuedPredictions(): Promise<number> {
   return sent;
 }
 
-/** `since`: first target date (the API's default is 120 days back). */
-export function fetchLedger(athleteId?: string, since?: string): Promise<LedgerEntry[]> {
-  const query = new URLSearchParams([...(athleteId ? [["athleteId", athleteId]] : []), ...(since ? [["since", since]] : [])]).toString();
+/** `since`/`until`: first and last target date, inclusive (the API's default is 120 days back to now). A screen asks for
+ * exactly the dates it shows, so the API's cap never cuts an old session. */
+export function fetchLedger(athleteId?: string, since?: string, until?: string): Promise<LedgerEntry[]> {
+  const params = { athleteId, since, until };
+  const query = new URLSearchParams(Object.entries(params).filter((entry): entry is [string, string] => Boolean(entry[1]))).toString();
   return api<LedgerEntry[]>(`/api/v1/predictions${query ? `?${query}` : ""}`);
 }
 

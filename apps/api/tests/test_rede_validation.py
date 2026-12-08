@@ -231,3 +231,25 @@ def test_the_upsert_clears_a_correction_built_on_other_inputs():
     for column in ("oos_correction", "oos_porque", "oos_at"):
         assert f"{column} = CASE WHEN ({changed}) THEN NULL ELSE ml_rede_rows.{column} END" in sql
     assert "features = excluded.features" in sql and "health = excluded.health" in sql
+
+
+class QuerySession:
+    def execute(self, query):
+        self.query = query
+        return Rows([])
+
+
+def test_corrections_take_exactly_the_dates_asked_until_inclusive():
+    """A screen asks for its session's dates only: the cap never cuts an old session (Ruling 34)."""
+    session = QuerySession()
+    assert rede.list_corrections(session, COACH, "2026-11-03", "2026-11-03") == []
+    compiled = session.query.compile(dialect=postgresql.psycopg.dialect())
+    sql = " ".join(str(compiled).split())
+    assert "ml_rede_rows.rep_date >=" in sql and "ml_rede_rows.rep_date <=" in sql
+    assert list(compiled.params.values()).count(date(2026, 11, 3)) == 2
+    rede.list_corrections(session, COACH, "2026-11-03")
+    assert "rep_date <=" not in str(session.query.compile(dialect=postgresql.psycopg.dialect()))
+    for since, until in (("ontem", None), ("2026-11-03", "amanhã")):
+        with pytest.raises(HTTPException) as err:
+            rede.list_corrections(QuerySession(), COACH, since, until)
+        assert err.value.status_code == 400

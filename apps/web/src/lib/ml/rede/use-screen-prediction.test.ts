@@ -1,0 +1,49 @@
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import type { TimeLog } from "../../types";
+import type { MlJob, MlJobResult } from "../ml-jobs";
+import { loadScreenPrediction } from "./use-screen-prediction";
+
+type Data = Parameters<typeof loadScreenPrediction>[0];
+
+const realFetch = globalThis.fetch;
+afterEach(() => {
+  globalThis.fetch = realFetch;
+});
+
+const DAY = "2026-11-03";
+const logs = [{ id: "l1", workoutId: "w", blockId: "b", athleteId: "a", repNumber: 1 } as TimeLog];
+const data = (role: "coach" | "swimmer"): Data => ({ role, historyLoaded: true, athletes: [], workouts: [], timeLogs: logs, raceSessions: [], seasonPlans: [] }) as unknown as Data;
+
+/** Records every URL asked; the model is absent (204), everything else an empty list or the switch on. */
+function serve(): string[] {
+  const urls: string[] = [];
+  globalThis.fetch = (async (url: RequestInfo | URL) => {
+    urls.push(String(url));
+    if (String(url).endsWith("/ml/rede/model")) return new Response(null, { status: 204 });
+    const body = String(url) === "/api/ml-config" ? { rede: true } : [];
+    return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+  }) as typeof fetch;
+  return urls;
+}
+
+describe("previsão do ecrã: pedidos", () => {
+  it("o ledger e as correções pedem exatamente as datas do ecrã (since e until)", async () => {
+    const urls = serve();
+    const jobs: MlJob[] = [];
+    const run = async (job: MlJob): Promise<MlJobResult> => (jobs.push(job), { kind: "screen", reps: {} });
+    assert.deepEqual(await loadScreenPrediction(data("coach"), logs, DAY, DAY, "a", run), new Map());
+    assert.ok(urls.includes(`/api/v1/predictions?athleteId=a&since=${DAY}&until=${DAY}`), urls.join(" "));
+    assert.ok(urls.includes(`/api/v1/ml/rede/corrections?since=${DAY}&until=${DAY}`), urls.join(" "));
+    assert.deepEqual(jobs.map((job) => job.kind === "screen" && job.repIds), [["l1"]]);
+  });
+
+  it("na vista do nadador não há previsto: nada é pedido nem calculado", async () => {
+    const urls = serve();
+    let ran = false;
+    const run = async (): Promise<MlJobResult> => ((ran = true), { kind: "screen", reps: {} });
+    assert.equal(await loadScreenPrediction(data("swimmer"), logs, DAY, DAY, "a", run), undefined);
+    assert.deepEqual(urls, []);
+    assert.equal(ran, false);
+  });
+});
