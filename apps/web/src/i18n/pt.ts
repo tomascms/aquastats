@@ -22,6 +22,8 @@ export const pt: Partial<Record<string, string>> = {
   "{count} reps com estimativa|one": "1 rep com estimativa",
   "{count} estimadas|one": "1 estimada",
   "{count} reps|one": "1 rep",
+  "{count} mais rápidas|one": "1 mais rápida",
+  "{count} mais lentas|one": "1 mais lenta",
   "{count} pernadas|one": "1 pernada",
   "{title}: {count} atletas atualizados.|one": "{title}: 1 atleta atualizado.",
   "TOT {count} reps|one": "TOT 1 rep",

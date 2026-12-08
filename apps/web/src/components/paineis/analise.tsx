@@ -93,12 +93,12 @@ export function AnalisePaineis({ role }: { role: "coach" | "swimmer" }) {
   const to = todayIso();
   const from = addDays(to, -7 * period + 1);
 
-  // The predicted comparison is the athlete panel's (spec §6.7): only with one athlete on screen.
+  // The predicted comparison (spec §6.7): the athlete panel's, or the team grid's "vs previsto" (the athletes on screen).
   const logs = useMemo(() => {
-    if (!view) return [];
+    const ids = new Set(view ? [view] : pool.filter((a) => !group || a.groupName === group).map((a) => a.id));
     const inRange = new Set(workouts.filter((w) => w.date >= from && w.date <= to).map((w) => w.id));
-    return timeLogs.filter((log) => log.athleteId === view && inRange.has(log.workoutId) && !log.skipped);
-  }, [from, timeLogs, to, view, workouts]);
+    return timeLogs.filter((log) => ids.has(log.athleteId) && inRange.has(log.workoutId) && !log.skipped);
+  }, [from, group, pool, timeLogs, to, view, workouts]);
   const previsto = useScreenPrediction(app, logs, from, to, view ?? undefined);
 
   const dashboard = useMemo(
