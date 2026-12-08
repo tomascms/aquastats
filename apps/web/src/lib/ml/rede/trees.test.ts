@@ -1,0 +1,88 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, it } from "node:test";
+import { attribute, evaluate, rootsValue, type LgbNode, type RedeModel } from "./trees";
+
+// Synthetic data (ml/scripts/rede_trees_fixture.py): a 40-tree LightGBM dump and LightGBM's own predictions.
+const F = JSON.parse(readFileSync(join(__dirname, "trees.fixture.json"), "utf8")) as {
+  columns: string[];
+  categorical: string[];
+  dump: RedeModel["dump"];
+  X: (number | null)[][];
+  predictions: number[];
+};
+const model: RedeModel = {
+  modelo: "t", featureVersion: "1", baseVersion: "1.0.1+p1", columns: F.columns, categorical: F.categorical,
+  dump: F.dump, conformal: 1,
+};
+const rows = F.X.map((r) => Float32Array.from(r, (v) => (v === null ? NaN : v)));
+
+describe("árvores da rede no aparelho", () => {
+  it("evaluate igual ao LightGBM a 1e-9 nas 50 linhas", () => {
+    assert.equal(rows.length, 50);
+    rows.forEach((x, i) => assert.ok(Math.abs(evaluate(model, x) - F.predictions[i]) < 1e-9, `linha ${i}`));
+  });
+
+  it("soma de attribute + valor das raízes = evaluate", () => {
+    rows.forEach((x, i) => {
+      const a = attribute(model, x);
+      assert.equal(a.length, F.columns.length);
+      const sum = a.reduce((s, v) => s + v, 0);
+      assert.ok(Math.abs(sum + rootsValue(model) - evaluate(model, x)) < 1e-9, `linha ${i}`);
+    });
+  });
+
+  it("linha só com NaN não lança erro", () => {
+    const x = new Float32Array(F.columns.length).fill(NaN);
+    assert.ok(Number.isFinite(evaluate(model, x)));
+    assert.ok(attribute(model, x).every(Number.isFinite));
+  });
+
+  it("uma árvore sem divisões (só folha) conta na avaliação e nas raízes", () => {
+    const m = { ...model, dump: { tree_info: [{ tree_structure: { leaf_value: 0.5 } }] } };
+    const x = new Float32Array(F.columns.length);
+    assert.equal(evaluate(m, x), 0.5);
+    assert.equal(rootsValue(m), 0.5);
+    assert.ok(attribute(m, x).every((v) => v === 0));
+  });
+});
+
+// Hand-built nodes for the semantics the fixture's LightGBM does not grow (missing_type None / Zero), and the edges.
+const split = (o: Partial<LgbNode> & { split_feature: number; threshold: number | string }): LgbNode => ({
+  split_index: 0, decision_type: "<=", default_left: true, missing_type: "None", internal_value: 0,
+  left_child: { leaf_value: -1 }, right_child: { leaf_value: 1 }, ...o,
+});
+const one = (node: LgbNode, v: number) =>
+  evaluate({ ...model, dump: { tree_info: [{ tree_structure: node }] } }, Float32Array.of(v));
+
+describe("semântica do LightGBM", () => {
+  it("missing_type None: NaN conta como 0", () => {
+    assert.equal(one(split({ split_feature: 0, threshold: 0.5, default_left: false }), NaN), -1);
+    assert.equal(one(split({ split_feature: 0, threshold: -0.5, default_left: true }), NaN), 1);
+  });
+  it("missing_type NaN: NaN segue default_left", () => {
+    assert.equal(one(split({ split_feature: 0, threshold: 0.5, missing_type: "NaN", default_left: false }), NaN), 1);
+    assert.equal(one(split({ split_feature: 0, threshold: 0.5, missing_type: "NaN", default_left: true }), NaN), -1);
+  });
+  it("missing_type NaN: zero é um valor normal", () => {
+    assert.equal(one(split({ split_feature: 0, threshold: -0.5, missing_type: "NaN", default_left: true }), 0), 1);
+  });
+  it("missing_type Zero: 0 e NaN seguem default_left; o resto compara", () => {
+    const s = (d: boolean) => split({ split_feature: 0, threshold: -0.5, missing_type: "Zero", default_left: d });
+    assert.equal(one(s(true), 0), -1);
+    assert.equal(one(s(false), 0), 1);
+    assert.equal(one(s(true), NaN), -1);
+    assert.equal(one(s(false), NaN), 1);
+    assert.equal(one(s(true), 1), 1);
+  });
+  it("categórica: limiar a||b, NaN e negativos vão para a direita", () => {
+    const s = split({ split_feature: 0, threshold: "1||3", decision_type: "==", missing_type: "NaN" });
+    assert.equal(one(s, 1), -1);
+    assert.equal(one(s, 3), -1);
+    assert.equal(one(s, 2), 1);
+    assert.equal(one(s, NaN), 1);
+    assert.equal(one(s, -1), 1);
+    assert.equal(one(s, 3.9), -1); // truncated to 3, as LightGBM's (int) cast
+  });
+});
