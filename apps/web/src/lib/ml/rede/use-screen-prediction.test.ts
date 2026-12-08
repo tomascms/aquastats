@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import type { TimeLog } from "../../types";
 import type { MlJob, MlJobResult } from "../ml-jobs";
-import { heldFor, loadScreenPrediction, screenKey } from "./use-screen-prediction";
+import { addDays } from "../../dates";
+import { heldFor, loadScreenPrediction, screenKey, weekWindows } from "./use-screen-prediction";
 
 type Data = Parameters<typeof loadScreenPrediction>[0];
 
@@ -36,6 +37,23 @@ describe("previsão do ecrã: pedidos", () => {
     assert.ok(urls.includes(`/api/v1/predictions?athleteId=a&since=${DAY}&until=${DAY}`), urls.join(" "));
     assert.ok(urls.includes(`/api/v1/ml/rede/corrections?since=${DAY}&until=${DAY}&athleteId=a`), urls.join(" "));
     assert.deepEqual(jobs.map((job) => job.kind === "screen" && job.repIds), [["l1"]]);
+  });
+
+  it("30 dias: o ledger e as correções em 5 pedidos de ≤ 7 dias cada, sem buracos nem sobreposições", async () => {
+    const [from, to] = ["2026-11-01", "2026-11-30"];
+    const windows = weekWindows(from, to);
+    assert.equal(windows.length, 5);
+    windows.forEach(([since, until], i) => {
+      assert.ok(since <= until && until <= addDays(since, 6), `${since}..${until}`);
+      assert.equal(since, i ? addDays(windows[i - 1][1], 1) : from);
+    });
+    assert.equal(windows.at(-1)![1], to);
+    const urls = serve();
+    await loadScreenPrediction(data("coach"), logs, from, to, undefined, async () => ({ kind: "screen", reps: {} }));
+    const asked = (path: string) => urls.filter((url) => url.startsWith(path)).map((url) => [...new URLSearchParams(url.split("?")[1]).values()].join(".."));
+    const expected = windows.map(([since, until]) => `${since}..${until}`);
+    assert.deepEqual(asked("/api/v1/predictions?").sort(), expected);
+    assert.deepEqual(asked("/api/v1/ml/rede/corrections?").sort(), expected);
   });
 
   it("a sessão da equipa pede as correções de todos (sem athleteId)", async () => {

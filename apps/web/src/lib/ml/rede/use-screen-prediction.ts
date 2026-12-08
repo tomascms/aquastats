@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../api";
+import { addDays } from "../../dates";
 import { siteRaces } from "../../rankings";
 import type { AppState, TimeLog } from "../../types";
 import { fetchLedger } from "../ledger";
@@ -37,13 +38,27 @@ export async function loadScreenPrediction(
   if (data.role !== "coach" || !logs.length) return undefined;
   const { athletes, workouts, timeLogs, raceSessions, seasonPlans } = data;
   const { rede } = await fetchMlConfig();
+  const windows = weekWindows(since, until);
+  const byWeek = <T>(get: (since: string, until: string) => Promise<T[]>) =>
+    Promise.all(windows.map(([s, u]) => get(s, u).catch(() => [] as T[]))).then((parts) => parts.flat());
   const [job, model, ledger, corrections] = await Promise.all([
     run({ kind: "screen", repIds: logs.map((log) => log.id), athletes, workouts, timeLogs, races: siteRaces(athletes, data), plans: seasonPlans, raceSessions }),
     rede ? loadRedeModel().catch(() => null) : null,
-    fetchLedger(athleteId, since, until).catch(() => []),
-    rede ? api<Correction[]>(`/api/v1/ml/rede/corrections?${new URLSearchParams({ since, until, ...(athleteId ? { athleteId } : {}) })}`).catch(() => []) : [],
+    byWeek((s, u) => fetchLedger(athleteId, s, u)),
+    rede ? byWeek((s, u) => api<Correction[]>(`/api/v1/ml/rede/corrections?${new URLSearchParams({ since: s, until: u, ...(athleteId ? { athleteId } : {}) })}`)) : [],
   ]);
   return job.kind === "screen" ? screenPredictions(logs, job.reps, ledger, corrections, model?.conformal ?? 1) : undefined;
+}
+
+/** `since`..`until` in back-to-back windows of at most 7 days: a team's week (~5 400 reps) stays far under each route's
+ * 20 000-row cap, so no old week is cut off in silence (Ruling 38). */
+export function weekWindows(since: string, until: string): [string, string][] {
+  const out: [string, string][] = [];
+  for (let start = since; start <= until; start = addDays(start, 7)) {
+    const end = addDays(start, 6);
+    out.push([start, end < until ? end : until]);
+  }
+  return out;
 }
 
 /** What is on screen: "" when nothing is to be computed (not a coach, history still loading, no reps). The job runs

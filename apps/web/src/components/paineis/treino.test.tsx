@@ -211,7 +211,7 @@ describe("Treino, vista de um atleta", () => {
   it("X neste treino, com a nota da conta e as séries com tempos", () => {
     const out = view({ athleteId: "a1" });
     assert.ok(out.includes("Ana neste treino"));
-    assert.ok(out.includes("É exatamente isto que Ana vê na sua conta."));
+    assert.ok(out.includes("Ana vê isto na sua conta, exceto o previsto, que só o treinador vê."));
     assert.ok(out.includes("2×100 A2 a 1&#x27;30: dentro do habitual, 1 saída atrasada"));
     assert.equal(count(out, ">Tempos<"), 1);
     assert.equal(count(out, "Bruno"), 1, "only the chip");

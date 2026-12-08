@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import type { TimeLog } from "../../types";
 import type { LedgerEntry } from "../ledger";
 import type { BaseDay } from "./base";
+import { REDE_COLUMNS } from "./features";
 import { ledgerByRep, screenPrediction, type Correction } from "./screen";
 
 const terms = { structural: 0.1, form: 0.03, returnDeficit: 0, day: -0.004, session: 0.02, set: 0.002 };
@@ -86,6 +87,28 @@ describe("previsão do ecrã", () => {
   it("sem nada → null", () => {
     assert.equal(screenPrediction({ conformal: 1, dayInputs: [] }), null);
     assert.equal(screenPrediction({ correction, conformal: 1, dayInputs: ["sono"] }), null);
+  });
+
+  it("valores: os da própria rep para as chaves do porque (e gymType); no ledger, sem as entradas metidas ou tiradas depois", () => {
+    const row = REDE_COLUMNS.map((_, i) => i + 0.5);
+    const at = (key: string) => (REDE_COLUMNS as readonly string[]).indexOf(key) + 0.5;
+    const porque = [
+      { key: "weeklyKm", seconds: 0.3 },
+      { key: "sleepDelta", seconds: 0.2 },
+      { key: "form", seconds: 0.1 },
+    ];
+    // Sleep entered after the ledger, no correction yet: the ledger's prediction never saw it.
+    const p = screenPrediction({ ledger: ledger({ details: { entradas: ["ginasio"], porque } }), base, conformal: 1, dayInputs: ["sono", "ginasio"], valores: row })!;
+    assert.equal(p.source, "ledger");
+    assert.deepEqual(p.valores, { weeklyKm: at("weeklyKm"), gymType: at("gymType") });
+    // A gym removed since the ledger: gymType hidden too.
+    const q = screenPrediction({ ledger: ledger({ details: { entradas: ["ginasio"], porque } }), base, conformal: 1, dayInputs: [], valores: row })!;
+    assert.deepEqual(q.valores, { weeklyKm: at("weeklyKm"), sleepDelta: at("sleepDelta") });
+    // Recurso: today's row is what it used (its porque is the base's terms, which are not columns).
+    const r = screenPrediction({ base, conformal: 1, dayInputs: ["sono"], valores: row, correction: { ...correction, porque: [["sleepDelta", -0.05]] } })!;
+    assert.equal(r.source, "recurso");
+    assert.deepEqual(r.valores, { sleepDelta: at("sleepDelta"), gymType: at("gymType") });
+    assert.equal(screenPrediction({ base, conformal: 1, dayInputs: [] })!.valores, undefined);
   });
 
   it("o ledger do ecrã: só entradas do modelo rede com details, ligadas à rep pelo treino, bloco, atleta e número", () => {

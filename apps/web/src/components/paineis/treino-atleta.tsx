@@ -27,7 +27,7 @@ export function TreinoAtleta({
   const t = useT();
   const s = dashboard.sessions.get(sessionId(athlete.id, workout.id));
   const title = t("{name} neste treino", { name: athlete.name });
-  const note = role === "coach" ? <p className="text-sm text-mute">{t("É exatamente isto que {name} vê na sua conta.", { name: athlete.name })}</p> : null;
+  const note = role === "coach" ? <p className="text-sm text-mute">{t("{name} vê isto na sua conta, exceto o previsto, que só o treinador vê.", { name: athlete.name })}</p> : null;
   if (!s?.present)
     return (
       <Panel title={title} answer={t("{name} faltou a este treino.", { name: athlete.name })}>

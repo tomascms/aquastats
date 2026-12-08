@@ -111,18 +111,37 @@ describe("Tabela A1", () => {
     assert.ok(!tabela([cell(1, { previsto: previsto(72, 75), vsPrevisto: "normal" })]).includes("revista"));
   });
 
-  it("porquê: até 3 frases pela ordem do porque, o efeito só dos segundos do previsto, o valor da própria rep quando o painel o tem", () => {
+  it("porquê: até 3 frases pela ordem do porque, o efeito só dos segundos do previsto; sem valor (NaN), o nome da entrada", () => {
     const porque = [
       { key: "sleepDelta", seconds: 0.41 },
       { key: "weeklyKm", seconds: -0.3 },
       { key: "repInSet", seconds: 0.12 },
       { key: "ageYears", seconds: 0.05 },
     ];
-    const out = tabela([cell(2, { previsto: previsto(72, 75, { porque }), vsPrevisto: "normal" })], { sleep: 5 });
-    assert.ok(out.includes("dormiu 5 h (+0,4 s) · carga da semana (−0,3 s) · 2.ª repetição da série (+0,1 s)"), out);
-    assert.ok(!out.includes("idade"));
-    const noSleep = tabela([cell(1, { previsto: previsto(72, 75, { porque: [{ key: "sleepDelta", seconds: 0.2 }] }), vsPrevisto: "normal" })]);
-    assert.ok(noSleep.includes("sono não registado (+0,2 s)"));
+    const valores = { sleepDelta: -1.5, weeklyKm: Number.NaN, repInSet: 1, ageYears: 15.2 };
+    const out = tabela([cell(2, { previsto: previsto(72, 75, { porque, valores }), vsPrevisto: "normal" })]);
+    assert.ok(out.includes("dormiu 1,5 h menos do que costuma (+0,4 s) · carga da semana (−0,3 s) · 2.ª repetição da série (+0,1 s)"), out);
+    assert.ok(!out.includes("15 anos"));
+    const none = tabela([cell(1, { previsto: previsto(72, 75, { porque: [{ key: "sleepDelta", seconds: 0.2 }] }), vsPrevisto: "normal" })]);
+    assert.ok(none.includes("sono da noite face ao costume (+0,2 s)"));
+  });
+
+  it("porquê com os valores da própria rep (unidades de features.ts, convertidas para mostrar)", () => {
+    const why = (porque: { key: string; seconds: number }[], valores: Record<string, number>, locale: Locale = "pt") =>
+      tabela([cell(1, { previsto: previsto(72, 75, { porque, valores }), vsPrevisto: "normal" })], {}, locale);
+    const out = why(
+      [
+        { key: "weeklyKm", seconds: 0.31 },
+        { key: "secondSession", seconds: 0.2 },
+        { key: "gymBefore", seconds: -0.1 },
+      ],
+      { weeklyKm: 42.3, secondSession: 1, gymBefore: 1, gymType: 0 },
+    );
+    assert.ok(out.includes("semana de 42 km (+0,3 s) · 2.ª sessão do dia (+0,2 s) · ginásio antes (força) (−0,1 s)"), out);
+    assert.ok(why([{ key: "loadBeforeKm", seconds: 0.2 }], { loadBeforeKm: 1.2 }).includes("1200 m antes da série (+0,2 s)"));
+    assert.ok(why([{ key: "consecutiveDays", seconds: 0.2 }], { consecutiveDays: 2 }).includes("3.º dia seguido de treino (+0,2 s)"));
+    assert.ok(why([{ key: "daysToNextCompetition", seconds: 0.2 }], { daysToNextCompetition: 1 }).includes("1 dia até à próxima competição"));
+    assert.ok(why([{ key: "weeklyKm", seconds: 0.31 }], { weeklyKm: 42.3 }, "en").includes("42 km week (+0.3 s)"));
   });
 
   it("a mesma frase duas vezes (termo da base e a sua coluna na rede) aparece uma vez, com os segundos somados", () => {

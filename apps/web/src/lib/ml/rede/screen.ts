@@ -4,7 +4,7 @@ import { repKey, type LedgerEntry } from "../ledger";
 import { MODELS } from "../models";
 import { appTeam } from "../production";
 import { baseDay, type BaseDay } from "./base";
-import { redeFeatures } from "./features";
+import { REDE_COLUMNS, redeFeatures, redeVector } from "./features";
 import { aroundBase, baseTerms, entradasOf, porqueOf, positive, withGroupPrev, type Entrada, type Porque } from "./predict";
 import type { RowsInput } from "./rows";
 
@@ -14,12 +14,36 @@ import type { RowsInput } from "./rows";
  * the base (× the correction, if any). Never the final model's: it has already seen the rep. The ledger is never changed.
  */
 
-export type ScreenPrediction = { mean: number; lo: number | null; hi: number | null; source: "atualizada" | "ledger" | "recurso"; porque: Porque; revistaCom: Entrada[] };
+/** `valores`: the rep's own inputs for the keys of its porque (plus gymType, which names a gym), from its feature row
+ * now; NaN = missing. Ledger: an input entered or removed since then is left out (the ledger's prediction never saw it). */
+export type ScreenPrediction = {
+  mean: number;
+  lo: number | null;
+  hi: number | null;
+  source: "atualizada" | "ledger" | "recurso";
+  porque: Porque;
+  revistaCom: Entrada[];
+  valores?: Record<string, number>;
+};
 /** GET /api/v1/ml/rede/corrections (rede.py `correction_out`): the log correction, its rede columns' contributions, and
  * the day's inputs its row had (`entradasOf` on the server; absent from an older API, which then never revises). */
 export type Correction = { repId: string; correction: number; porque: [string, number][]; entradas?: Entrada[] };
-/** What the Worker's "screen" job gives for a rep: its day base and the day's inputs it has now. */
-export type ScreenRep = { base?: BaseDay; entradas: Entrada[] };
+/** What the Worker's "screen" job gives for a rep: its day base, the day's inputs it has now and its feature row
+ * (`valores`, in `REDE_COLUMNS` order). */
+export type ScreenRep = { base?: BaseDay; entradas: Entrada[]; valores?: number[] };
+
+/** The columns each day input feeds (entradasOf). */
+const COLUMNS_OF: Record<Entrada, string[]> = { sono: ["sleepDelta"], recuperacao: ["recoveryDelta"], ginasio: ["gymType", "gymBefore", "gymAfter"] };
+
+function valoresOf(row: number[], porque: Porque, hidden: Entrada[]): Record<string, number> {
+  const hide = new Set(hidden.flatMap((item) => COLUMNS_OF[item]));
+  const out: Record<string, number> = {};
+  for (const key of [...porque.map((item) => item.key), "gymType"]) {
+    const i = (REDE_COLUMNS as readonly string[]).indexOf(key);
+    if (i >= 0 && !hide.has(key)) out[key] = row[i] ?? Number.NaN;
+  }
+  return out;
+}
 
 export function screenPrediction(args: {
   ledger?: LedgerEntry;
@@ -27,6 +51,7 @@ export function screenPrediction(args: {
   base?: BaseDay;
   conformal: number;
   dayInputs: Entrada[];
+  valores?: number[];
 }): ScreenPrediction | null {
   const { ledger, conformal, dayInputs } = args;
   const base = args.base && [args.base.mean, args.base.lo, args.base.hi].every(positive) ? args.base : undefined;
@@ -34,16 +59,19 @@ export function screenPrediction(args: {
   const p = base && c ? aroundBase(base, c.correction, conformal) : null;
   // The porque: the base's factors and the server's rede columns together, as predictRede does on the device.
   const revised = base && c && p ? { ...p, porque: porqueOf(p.mean, [...baseTerms(base), ...c.porque]) } : null;
+  const row = args.valores;
+  const withValores = (q: ScreenPrediction, hidden: Entrada[] = []): ScreenPrediction => (row ? { ...q, valores: valoresOf(row, q.porque, hidden) } : q);
   if (ledger) {
     const had = ledger.details.entradas ?? [];
     const revistaCom = dayInputs.filter((item) => !had.includes(item));
     // Only a correction that saw every new input: one from before the row was re-sent with them is the ledger's still.
     const saw = c?.entradas ?? [];
-    if (revistaCom.length && revistaCom.every((item) => saw.includes(item)) && revised) return { ...revised, source: "atualizada", revistaCom };
-    return { mean: ledger.meanS, lo: ledger.loS, hi: ledger.hiS, source: "ledger", porque: ledger.details.porque ?? [], revistaCom: [] };
+    if (revistaCom.length && revistaCom.every((item) => saw.includes(item)) && revised) return withValores({ ...revised, source: "atualizada", revistaCom });
+    const changed = [...revistaCom, ...had.filter((item) => !dayInputs.includes(item))];
+    return withValores({ mean: ledger.meanS, lo: ledger.loS, hi: ledger.hiS, source: "ledger", porque: ledger.details.porque ?? [], revistaCom: [] }, changed);
   }
   if (!base) return null;
-  return { ...(revised ?? { mean: base.mean, lo: base.lo, hi: base.hi, porque: porqueOf(base.mean, baseTerms(base)) }), source: "recurso", revistaCom: [] };
+  return withValores({ ...(revised ?? { mean: base.mean, lo: base.lo, hi: base.hi, porque: porqueOf(base.mean, baseTerms(base)) }), source: "recurso", revistaCom: [] });
 }
 
 /** The rede model's ledger entries by time log id. Older models' rows (atual, estado, v3) and rows with no details are left out. */
@@ -70,7 +98,8 @@ export function screenReps(input: RowsInput, repIds: string[]): Record<string, S
   const out: Record<string, ScreenRep> = {};
   for (const id of ids) {
     const b = base.get(id);
-    if (b || features.has(id)) out[id] = { base: b, entradas: entradasOf(features.get(id)) };
+    const f = features.get(id);
+    if (b || f) out[id] = { base: b, entradas: entradasOf(f), valores: f && Array.from(redeVector(f)) };
   }
   return out;
 }
@@ -82,7 +111,7 @@ export function screenPredictions(logs: TimeLog[], reps: Record<string, ScreenRe
   const out = new Map<string, ScreenPrediction>();
   for (const log of logs) {
     const rep = reps[log.id];
-    const p = screenPrediction({ ledger: ledger.get(log.id), correction: byRep.get(log.id), base: rep?.base, conformal, dayInputs: rep?.entradas ?? [] });
+    const p = screenPrediction({ ledger: ledger.get(log.id), correction: byRep.get(log.id), base: rep?.base, conformal, dayInputs: rep?.entradas ?? [], valores: rep?.valores });
     if (p) out.set(log.id, p);
   }
   return out;
