@@ -54,14 +54,14 @@ def test_learns_planted_effect():
 
 def test_no_leak_in_corrections():
     data = _data()
-    last = data.day >= DAY0 + 56  # blocks start at the first day: 0, 28, 56
+    last = data.day >= data.day.min() + 56  # blocks start at the first day: +0, +28, +56
     before = {rep: (c, p) for rep, c, p in train_rede(data, DAY0 + 90).corrections}
     changed = _data()
     changed.time_mid = np.where(last, changed.time_mid * np.exp(np.random.default_rng(7).normal(0, 0.05, len(last))), changed.time_mid)
     after = {rep: (c, p) for rep, c, p in train_rede(changed, DAY0 + 90).corrections}
     in_last = [rep for rep, is_last in zip(data.rep_id, last) if is_last]
     assert in_last and all(rep in before for rep in in_last)
-    assert [after[rep] for rep in in_last] == [before[rep] for rep in in_last]
+    assert after == before  # every block: no block is trained on later days
 
 
 def test_imprecise_rows_weigh_less():

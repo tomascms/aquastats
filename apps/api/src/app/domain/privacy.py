@@ -294,10 +294,11 @@ def purge_health_data(session: Session, user_id: UUID) -> None:
             flag_modified(athlete, "extra")
         session.execute(delete(HrSession).where(HrSession.athlete_id == athlete.id))
         session.execute(delete(PolarLink).where(PolarLink.athlete_id == athlete.id))
-        # The nightly corrections were inferred partly from that sleep and recovery: health data too.
+        # The nightly corrections were inferred partly from that sleep and recovery: health data too. updated_at moves
+        # so a training that read the rows before this skips them when it writes (rede_train.run).
         session.execute(
             update(MlRedeRow).where(MlRedeRow.athlete_id == athlete.id)
-            .values(health=None, oos_correction=None, oos_porque=None, oos_at=None)
+            .values(health=None, oos_correction=None, oos_porque=None, oos_at=None, updated_at=func.now())
         )
     profile = session.get(Profile, user_id)
     if profile and "wellness" in (profile.extra or {}):

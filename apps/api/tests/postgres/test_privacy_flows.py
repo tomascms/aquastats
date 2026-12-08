@@ -204,14 +204,18 @@ def test_withdrawing_health_consent_clears_rede_health_and_keeps_features(world,
         conn.execute("update ml_rede_rows set oos_correction = 0.012, oos_porque = %s, oos_at = now() where team_id = %s",
                      (Jsonb([["sleepDelta", 0.008]]), team.team))
     swimmer = client_for(api_engine, team.swimmers[0], "swimmer", team)
+    query = text("select rep_id, health, features, oos_correction, oos_porque, oos_at, updated_at from ml_rede_rows where athlete_id = :a")
+    with admin_engine.connect() as conn:
+        stamped = {row.rep_id: row.updated_at for row in conn.execute(query, {"a": str(team.athletes[0])})}
     assert swimmer.put("/api/v1/auth/health-consent", json={"grant": True}).status_code == 200
     assert swimmer.put("/api/v1/auth/health-consent", json={"grant": False}).status_code == 200
-    query = text("select health, features, oos_correction, oos_porque, oos_at from ml_rede_rows where athlete_id = :a")
     with admin_engine.connect() as conn:
         mine = conn.execute(query, {"a": str(team.athletes[0])}).all()
         teammate = conn.execute(query, {"a": str(team.athletes[1])}).all()
     assert mine and all(row.health is None and row.features == [0.5] * 31 for row in mine)
     assert all((row.oos_correction, row.oos_porque, row.oos_at) == (None, None, None) for row in mine)
+    # a nightly training that read these rows before the purge must not write a correction back (rede_train.run)
+    assert all(row.updated_at > stamped[row.rep_id] for row in mine)
     # only the athlete who withdrew
     assert teammate and all(row.health == [1.0] * 3 and row.oos_correction is not None for row in teammate)
 

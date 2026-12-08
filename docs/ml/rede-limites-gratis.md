@@ -61,10 +61,10 @@ Fonte: https://vercel.com/docs/functions/configuring-functions/duration (última
 { "functions": { "<ficheiro de entrada>": { "maxDuration": 300 } } }
 ```
 
-- O ficheiro de entrada é `apps/api/index.py` (a Vercel procura nele a instância `app`). Desde a Tarefa 8 o
-  `apps/api/vercel.json` fixa `"functions": { "index.py": { "maxDuration": 300 } }` (igual ao valor por omissão; fica
-  escrito). Por confirmar no próximo deploy de preview: se o padrão não apanhar a função, a build falha (não fica nada
-  meio publicado).
+- O ficheiro de entrada é `apps/api/index.py` (a Vercel procura nele a instância `app`). O `apps/api/vercel.json`
+  continua sem `functions`: vale o valor por omissão (300 s). A Tarefa 8 chegou a escrever
+  `"functions": { "index.py": { "maxDuration": 300 } }` e tirou-o (decisão 25). Era igual ao valor por omissão, o
+  padrão nunca foi verificado numa build, e um padrão errado parte o deploy de produção.
 - O orçamento efetivo do treino tem de ficar abaixo de 300 s (incluindo arranque, leitura de dados e escrita); não há margem acima, porque 300 s é o máximo do Hobby.
 
 ## 4. Treino noturno (Tarefa 8)
