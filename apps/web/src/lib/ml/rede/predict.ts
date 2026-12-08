@@ -2,7 +2,7 @@ import type { TrainingRep } from "../../training-context";
 import type { TeamData } from "../backtest";
 import { MODELS } from "../models";
 import { withFallbacks, type AppPrediction } from "../production";
-import { REDE_GENERAL, REDE_HEALTH, redeFeatures, redeVector, type RedeFeatureRow, type RedeInput } from "./features";
+import { NO_GYM, REDE_GENERAL, REDE_HEALTH, redeFeatures, redeVector, type RedeFeatureRow, type RedeInput } from "./features";
 import { isSwum } from "./rows";
 import { attribute, evaluate, type RedeModel } from "./trees";
 
@@ -25,13 +25,14 @@ const SLEEP = REDE_HEALTH.indexOf("sleepDelta");
 const RECOVERY = REDE_HEALTH.indexOf("recoveryDelta");
 const GYM = REDE_GENERAL.indexOf("gymType");
 
-/** The day's inputs the athlete had, read from the rep's own feature row. */
+/** The day's inputs the athlete had, read from the rep's own feature row. A gym counts only when logged: a wellness entry
+ * with no gym (gymType NO_GYM) is not one, so a gym added later can revise the prediction (spec §6.7). */
 export function entradasOf(f: RedeFeatureRow | undefined): Entrada[] {
   if (!f) return [];
   const out: Entrada[] = [];
   if (Number.isFinite(f.health[SLEEP])) out.push("sono");
   if (Number.isFinite(f.health[RECOVERY])) out.push("recuperacao");
-  if (Number.isFinite(f.general[GYM])) out.push("ginasio");
+  if (Number.isFinite(f.general[GYM]) && f.general[GYM] !== NO_GYM) out.push("ginasio");
   return out;
 }
 

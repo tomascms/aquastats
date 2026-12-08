@@ -29,7 +29,8 @@ export const REDE_COLUMNS = [...REDE_GENERAL, ...REDE_HEALTH] as const;
 export const REDE_CATEGORICAL = ["gymType", "sex", "seasonPhase"] as const;
 
 const GYM_CODE: Record<GymType, number> = { strength: 0, mobility: 1, explosive: 2 };
-const NO_GYM = 3;
+/** gymType of a day with a wellness entry and no gym logged. */
+export const NO_GYM = 3;
 const SEX_CODE: Record<string, number> = { F: 0, M: 1 };
 const PHASE_CODE: Record<string, number> = { general: 0, specific: 1, competitive: 2, taper: 3, transition: 4 };
 

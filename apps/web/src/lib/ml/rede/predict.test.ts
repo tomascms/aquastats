@@ -60,13 +60,13 @@ function team(rows: TrainingRep[], athletes: AthleteInfo[]): TeamData {
 }
 
 const athlete = (id: string, group = "A", wellness: WellnessEntry[] = []): AthleteInfo => ({ id, group, wellness, dateOfBirth: "2010-03-01", gender: "F" });
-// "a" logs sleep, recovery and gym every day; "b" never does.
-const wellness: WellnessEntry[] = [0, 1, 2, 3].map((i) => ({ date: day(i), sleepHours: [8, 7, 9, 6][i], recovery: [3, 4, 3, 2][i], gym: null }));
+// "a" logs sleep and recovery every day and a gym on day 3; "c" logs the same with no gym; "b" logs nothing.
+const wellnessOf = (gym: WellnessEntry["gym"]): WellnessEntry[] => [0, 1, 2, 3].map((i) => ({ date: day(i), sleepHours: [8, 7, 9, 6][i], recovery: [3, 4, 3, 2][i], gym: i === 3 ? gym : null }));
 const NaNTime = Number.NaN;
-const rows = [rep("a", 0, 30), rep("a", 1, 31), rep("a", 2, 32), rep("a", 3, NaNTime), rep("b", 0), rep("b", 1), rep("b", 2), rep("b", 3, NaNTime)];
-const [planA, planB] = [rows[3], rows[7]];
+const rows = [rep("a", 0, 30), rep("a", 1, 31), rep("a", 2, 32), rep("a", 3, NaNTime), rep("b", 0), rep("b", 1), rep("b", 2), rep("b", 3, NaNTime), rep("c", 0), rep("c", 1), rep("c", 2), rep("c", 3, NaNTime)];
+const [planA, planB, planC] = [rows[3], rows[7], rows[11]];
 const input = (base = new Map(rows.map((row) => [row.log.id, baseOf(30)]))): RedeInput => ({
-  team: team(rows, [athlete("a", "A", wellness), athlete("b")]),
+  team: team(rows, [athlete("a", "A", wellnessOf("strength")), athlete("b"), athlete("c", "A", wellnessOf(null))]),
   plans: [],
   races: [],
   base,
@@ -104,10 +104,12 @@ describe("previsão da rede no aparelho", () => {
     }
   });
 
-  it("entradas: só o que o atleta tinha nesse dia (sem sono registado, sem 'sono')", () => {
+  it("entradas: só o que o atleta tinha nesse dia (sem sono registado, sem 'sono'; ginásio só se registado)", () => {
     const out = predictRede(input(), model, true, isPlanned);
     assert.deepEqual(out.get(planA.log.id)!.entradas, ["sono", "recuperacao", "ginasio"]);
     assert.deepEqual(out.get(planB.log.id)!.entradas, []);
+    // A wellness entry with gym: null is no gym logged: adding the gym later must be able to revise the prediction (§6.7).
+    assert.deepEqual(out.get(planC.log.id)!.entradas, ["sono", "recuperacao"]);
   });
 
   it("porquê: até 3, termos da base e colunas da rede por |c|, segundos = média·(1 − exp(−c))", () => {
