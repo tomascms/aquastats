@@ -21,6 +21,7 @@ export const JOBS: Record<string, { path: string; method: "GET" | "POST"; cron: 
   "*/5 * * * *": { path: "/api/v1/health", method: "GET", cron: false },
   "0 2 * * *": { path: "/api/v1/auth/internal/backup-branch", method: "POST", cron: true },
   "0 3 * * *": { path: "/api/v1/auth/internal/retention", method: "POST", cron: true },
+  "30 3 * * *": { path: "/api/v1/auth/internal/rede-train", method: "POST", cron: true },
 };
 
 export async function runJob(schedule: string, env: Env, fetcher: typeof fetch = fetch): Promise<number | null> {

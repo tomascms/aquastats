@@ -85,7 +85,7 @@ CREATE POLICY ml_rede_models_system ON ml_rede_models
 GRANT SELECT, INSERT, UPDATE ON ml_rede_rows TO aquastats_api;
 GRANT SELECT ON ml_rede_models TO aquastats_api;
 -- Auth role (system context): the health purge and the nightly oos_* (UPDATE), a history moving to another team
--- (DELETE), the nightly model (INSERT).
+-- (DELETE), the nightly model (INSERT; only the 7 newest are kept, DELETE).
 GRANT SELECT, UPDATE, DELETE ON ml_rede_rows TO aquastats_auth;
-GRANT SELECT, INSERT ON ml_rede_models TO aquastats_auth;
+GRANT SELECT, INSERT, DELETE ON ml_rede_models TO aquastats_auth;
 GRANT USAGE ON SEQUENCE ml_rede_models_id_seq TO aquastats_auth;

@@ -34,6 +34,17 @@ test("jobs agendados chamam a API com x-edge-auth e, nos diários, x-cron-key", 
   assert.equal((calls[1].init.headers as Record<string, string>)["x-cron-key"], undefined);
 });
 
+test("treino noturno da rede às 03:30 UTC com x-cron-key", async () => {
+  const { runJob } = await import("./index");
+  const calls: { url: string; init: RequestInit }[] = [];
+  const fetcher = (async (url: string, init: RequestInit) => (calls.push({ url, init }), new Response("{}"))) as typeof fetch;
+  const env = { API_URL: "https://api.test", EDGE_AUTH_TOKEN: "edge", CRON_SECRET: "cron" } as never;
+  assert.equal(await runJob("30 3 * * *", env, fetcher), 200);
+  assert.equal(calls[0].url, "https://api.test/api/v1/auth/internal/rede-train");
+  assert.equal(calls[0].init.method, "POST");
+  assert.deepEqual(calls[0].init.headers, { "x-edge-auth": "edge", Origin: "https://aquastats.net", "x-cron-key": "cron" });
+});
+
 test("sem configuração ou cron desconhecido não chama nada", async () => {
   const { runJob } = await import("./index");
   const fetcher = (async () => assert.fail("não devia chamar")) as unknown as typeof fetch;

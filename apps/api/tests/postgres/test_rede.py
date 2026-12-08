@@ -229,3 +229,118 @@ def test_time_log_delete_cascades_row(world, api_engine, team):
         assert session.execute(text("delete from time_logs where id = :r"), {"r": str(rep)}).rowcount == 1
         session.commit()
     assert _rows(world, rep) == []
+
+
+CRON = {"x-cron-key": "c" * 40}
+
+
+@pytest.fixture
+def nightly(world, api_engine, client_for, monkeypatch):
+    """The real app, signed out, with the cron key set (the job runs on aquastats_auth, in system context)."""
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "cron_secret", CRON["x-cron-key"])
+    client = client_for(api_engine, world.a.coach, "coach", world.a)
+    client.cookies.clear()
+    return client
+
+
+def _oos(world, rep):
+    with psycopg.connect(world.admin_url) as conn:
+        return conn.execute("select oos_correction, oos_porque, oos_at from ml_rede_rows where rep_id = %s", (rep,)).fetchone()
+
+
+def _set_oos(world, rep, value=0.5):
+    with psycopg.connect(world.admin_url) as conn:
+        conn.execute("update ml_rede_rows set oos_correction = %s, oos_porque = %s, oos_at = now() where rep_id = %s",
+                     (value, Jsonb([["weeklyKm", value]]), rep))
+
+
+def _models(world) -> list[tuple]:
+    with psycopg.connect(world.admin_url) as conn:
+        return conn.execute("select id, n_rows from ml_rede_models order by trained_at desc, id desc").fetchall()
+
+
+def test_train_endpoint_needs_the_cron_key(nightly):
+    assert nightly.post("/api/v1/auth/internal/rede-train").status_code == 404
+    assert nightly.post("/api/v1/auth/internal/rede-train", headers={"x-cron-key": "d" * 40}).status_code == 404
+
+
+def test_train_endpoint_keeps_previous_on_failure(world, nightly, team, monkeypatch):
+    from app.domain import rede_train
+
+    _model(world, {"global": 1.3, "teams": {}})
+    rep, _ = _reps(world, team)[0]
+    _set_oos(world, rep)
+    before_models, before_oos = _models(world), _oos(world, rep)
+
+    def boom(data, today):
+        raise RuntimeError("treino falhou a meio")
+
+    monkeypatch.setattr(rede_train, "train_rede", boom)
+    assert nightly.post("/api/v1/auth/internal/rede-train", headers=CRON).status_code == 500  # main.runtime_errors
+    assert _models(world) == before_models and _oos(world, rep) == before_oos
+
+
+def test_train_endpoint_writes_model_corrections_and_keeps_7(world, nightly, team, team_factory, monkeypatch):
+    """One transaction: the new model, tonight's correction on every row read, none on a row without one or of a club
+    out of the training, and only the 7 newest models. An unchanged correction is not rewritten."""
+    from app.domain import rede_train
+
+    out = team_factory("O" + uuid.uuid4().hex[:8].upper())
+    with psycopg.connect(world.admin_url) as conn:
+        conn.execute("update teams set ml_rede = false where id = %s", (out.team,))
+    (skip, _), (kept, _) = _reps(world, team)[:2]
+    out_rep, _ = _reps(world, out)[0]
+    for rep in (skip, out_rep):
+        _set_oos(world, rep)
+    for _ in range(8):
+        _model(world, {"global": 1.3, "teams": {}})
+    seen = {}
+
+    def fake(data, today):
+        seen.update(teams=set(data.team_id), shape=data.X.shape)
+        corrections = [(rep, 0.0125, [("sleepDelta", 0.004)]) for rep in data.rep_id if rep != str(skip)]
+        return rede_train.RedeResult(dump={"tree_info": []}, conformal={"global": 1.1, "teams": {str(team.team): 1.4}},
+                                     corrections=corrections, n=len(data.rep_id))
+
+    monkeypatch.setattr(rede_train, "train_rede", fake)
+    response = nightly.post("/api/v1/auth/internal/rede-train", headers=CRON)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["trained"] is True and body["n"] >= 6 and body["seconds"] >= 0
+    assert str(team.team) in seen["teams"] and str(out.team) not in seen["teams"] and seen["shape"][1] == 34
+
+    models = _models(world)
+    assert len(models) == 7 and models[0][1] == body["n"]
+    with psycopg.connect(world.admin_url) as conn:
+        model, conformal = conn.execute("select model, conformal from ml_rede_models where id = %s", (models[0][0],)).fetchone()
+    assert model["dump"] == {"tree_info": []} and len(model["columns"]) == 34
+    assert model["categorical"] == ["gymType", "sex", "seasonPhase"]
+    assert conformal == {"global": 1.1, "teams": {str(team.team): 1.4}}
+
+    assert _oos(world, skip) == (None, None, None)  # its block had no correction tonight
+    assert _oos(world, out_rep) == (None, None, None)  # club out of the training
+    correction, porque, at = _oos(world, kept)
+    assert correction == pytest.approx(0.0125) and porque == [["sleepDelta", 0.004]] and at is not None
+
+    assert nightly.post("/api/v1/auth/internal/rede-train", headers=CRON).json()["trained"] is True
+    assert _oos(world, kept)[2] == at  # same correction: the row is not rewritten
+
+
+def test_train_endpoint_refuses_an_oversized_model(world, nightly, team, monkeypatch):
+    from app.domain import rede_train
+
+    _model(world, {"global": 1.3, "teams": {}})
+    rep, _ = _reps(world, team)[0]
+    _set_oos(world, rep)
+    before_models, before_oos = _models(world), _oos(world, rep)
+
+    def huge(data, today):
+        return rede_train.RedeResult(dump={"tree_info": ["x" * 3_100_000]}, conformal={"global": 1.0, "teams": {}},
+                                     corrections=[(r, 0.01, []) for r in data.rep_id], n=len(data.rep_id))
+
+    monkeypatch.setattr(rede_train, "train_rede", huge)
+    body = nightly.post("/api/v1/auth/internal/rede-train", headers=CRON).json()
+    assert body["trained"] is False and "bytes" in body["reason"]
+    assert _models(world) == before_models and _oos(world, rep) == before_oos
