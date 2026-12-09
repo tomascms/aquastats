@@ -5,10 +5,10 @@
 | Peça | Tecnologia | Onde corre | Papel |
 |---|---|---|---|
 | `apps/web` | Next.js 16, React 19, Tailwind 4 | Cloudflare Workers (OpenNext) em `aquastats.net` | UI, proxy `/api/v1/*` para a API (timeout 30 s / 120 s uploads), cabeçalhos de segurança, rate limit na edge |
-| `apps/api` | FastAPI, SQLAlchemy 2, psycopg 3 | Cloud Run `aquastats-api` (europe-west3, máx. 3 instâncias) | Regras de negócio, autenticação, RLS, importação de provas |
-| Base | PostgreSQL 18 (Neon) | eu-central-1 | Dados, RLS, ledger de previsões |
-| `apps/ai-worker` | Cloudflare Worker + Workers AI | `workers.dev`, chave partilhada | Leitura de regulamentos/resultados em PDF |
-| Modelo ML | TypeScript | No browser, num Web Worker | Previsões, qualidade dos dados, "o que cronometrar" |
+| `apps/api` | FastAPI, SQLAlchemy 2, psycopg 3 | Vercel Hobby, projeto `aquastats-api` (função Python, `fra1`) | Regras de negócio, autenticação, RLS, importação de provas, treino noturno do modelo da rede |
+| Base | PostgreSQL 18 (Neon) | eu-central-1 | Dados, RLS, ledger de previsões, linhas e modelos da rede |
+| `apps/ai-worker` | Cloudflare Worker + Workers AI | `workers.dev`, chave partilhada | Leitura de regulamentos/resultados em PDF; crons: API acordada (5 min), backup 02:00, retenção 03:00, treino do modelo 03:30 |
+| Modelo ML (`rede@1.0`) | TypeScript no browser + LightGBM na API | Base e avaliação das árvores num Web Worker; treino na API | Previsões com intervalo, comparação com o previsto depois do treino, qualidade dos dados |
 
 ## Pedido típico (cronometrar uma repetição)
 

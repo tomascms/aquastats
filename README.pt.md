@@ -22,10 +22,10 @@ Capturas de um ambiente local com uma **equipa sintética** (nomes "Sintético N
 
 | Parte | Estado |
 |---|---|
-| Site e API | v1.0.0 em produção (Cloudflare Workers + Cloud Run + Neon) |
+| Site e API | Em produção (Cloudflare Workers + Vercel + Neon), a 0 € |
 | Isolamento de dados | RLS ativa, duas roles sem `BYPASSRLS`, origem da API fechada ao Worker |
-| Modelo de previsão | v1.0 em **sombra**: grava previsões, o treinador continua a ver o modelo anterior; validado só em dados sintéticos |
-| Testes | API (pytest, incl. suite contra Postgres real) e site (lógica, harness do modelo), tudo no CI |
+| Modelo de previsão | `rede@1.0` é o único modelo visível; o piloto de janeiro de 2027 é a primeira medição com tempos reais |
+| Testes | API (250 testes, 100 deles contra Postgres real) e site (519 testes de lógica e do modelo), tudo no CI |
 | Acessibilidade | auditada com axe-core; o que só um leitor de ecrã valida está em [docs/release/acessibilidade.md](docs/release/acessibilidade.md) |
 
 ## O problema e para quem
@@ -37,7 +37,12 @@ querem ver a sua evolução e os objetivos sem expor os dados aos colegas.
 ## O que faz
 
 - **Treinos e cronometragem:** séries por bloco, grupos, cronometragem tecla a tecla com fila offline; cada
-  gravação é idempotente e ordenada pela hora da edição no dispositivo (sem corridas entre dois treinadores).
+  gravação é idempotente e ordenada pela hora da edição no dispositivo (sem corridas entre dois treinadores). Um
+  tempo pode ser escrito à centésima, à décima ou ao segundo, e a app guarda essa precisão em vez de fingir que é
+  exato.
+- **Duas comparações por tempo, depois do treino:** face ao que o atleta costuma fazer e face ao que o modelo
+  esperava nesse dia (forma e disponibilidade, que uma média não vê). Cada uma diz mais rápido, dentro ou mais lento.
+- **Em papel:** o plano do treino sai em PDF para a beira da piscina e, depois do treino, os tempos também.
 - **Competições:** inscrições, resultados, ficheiros oficiais (Lenex/PDF, leitura assistida por IA) e
   resultados ao vivo; análise de prova (parciais, frequência, distância por braçada).
 - **Treino — "Como correu o treino?":** uma frase de conclusão, "✓ Correu bem" e "→ A melhorar" com o dado, o
@@ -52,8 +57,8 @@ querem ver a sua evolução e os objetivos sem expor os dados aos colegas.
   bem-estar, e uma nota clara sobre o que o treinador vê.
 
 Porquê assim, com as fontes: [docs/natacao/benchmark-visualizacao.md](docs/natacao/benchmark-visualizacao.md) e
-[docs/natacao/guia-do-treinador.md](docs/natacao/guia-do-treinador.md).
-- **Modelo de previsão (v1.0, em sombra):** ver abaixo.
+[docs/natacao/guia-do-treinador.md](docs/natacao/guia-do-treinador.md). O modelo de previsão está resumido mais
+abaixo.
 
 ## Estrutura do repositório
 
@@ -62,7 +67,7 @@ aquastats/
 ├── apps/
 │   ├── web/          Site (Next.js 16): UI do treinador e do atleta, proxy para a API, modelo de previsão
 │   ├── api/          API (FastAPI): regras de negócio, autenticação, RLS, importação de ficheiros oficiais
-│   └── ai-worker/    Worker de IA (Cloudflare): lê regulamentos e listas em PDF
+│   └── ai-worker/    Worker de IA (Cloudflare): lê PDFs de competição e corre as tarefas noturnas
 ├── docs/             Arquitetura, decisões (ADR), segurança, runbooks, modelo de ML, histórico da release
 ├── .github/          CI (testes, auditorias, gitleaks), modelos de issue e PR, política de segurança
 ├── docker-compose.yml  Serviços locais opcionais (Postgres, Redis)
@@ -83,7 +88,7 @@ Cada app tem o seu README com a estrutura interna e os comandos: [web](apps/web/
 3. **A app transforma tempos em conclusões:** como correu cada treino face ao normal de cada atleta, se está a
    melhorar, como reage à carga, recordes, objetivos e análise de prova (parciais, reação, ritmo).
 4. **Em competição**, importa inscrições e resultados (Lenex ou PDF, com leitura assistida por IA validada
-   contra o texto do documento), segue os resultados ao vivo e compara com a previsão do modelo.
+   contra o texto do documento) e segue os resultados ao vivo.
 
 Quem vê o quê é decidido **na base de dados** (RLS por equipa e papel), não só na interface: um atleta só lê
 os seus dados e o treinador só lê os da sua equipa.
@@ -107,16 +112,19 @@ os seus dados e o treinador só lê os da sua equipa.
 ```mermaid
 flowchart LR
   P[Telemóvel / browser] -->|HTTPS| W[Cloudflare Worker<br/>Next.js 16 via OpenNext]
-  W -->|/api/v1/* proxy, X-Edge-Auth| A[Cloud Run<br/>FastAPI · europe-west3]
+  W -->|/api/v1/* proxy, X-Edge-Auth| A[Vercel<br/>FastAPI · fra1]
   A -->|aquastats_api · RLS| D[(Neon Postgres 18<br/>eu-central-1)]
   A -->|aquastats_auth · só autenticação| D
   A --> G[Gemini / Worker de IA<br/>leitura de documentos]
   A --> X[Polar · Google OAuth · Resend]
-  W -.->|Web Worker no browser| M[Modelo ML v1.0]
+  C[Worker aquastats-ai<br/>tarefas noturnas] -->|backup · retenção · treino do modelo| A
+  W -.->|Web Worker no browser| M[Modelo de previsão<br/>base + camada da rede]
+  A -.->|últimas árvores treinadas, em cache offline| M
 ```
 
-**Stack:** Next.js 16 + React (TypeScript) em Cloudflare Workers via OpenNext · FastAPI (Python 3.12) em Cloud Run ·
-Neon Postgres 18 com RLS · segredos no Secret Manager · Worker de IA (`apps/ai-worker`) · CI no GitHub Actions.
+**Stack:** Next.js 16 + React (TypeScript) em Cloudflare Workers via OpenNext · FastAPI (Python 3.12) na Vercel
+(Hobby, `fra1`) · Neon Postgres 18 com RLS · segredos nas variáveis de ambiente da Vercel e da Cloudflare · Worker de
+IA e tarefas (`apps/ai-worker`) · CI no GitHub Actions.
 
 Detalhe, modelo de dados e decisões: [docs/arquitetura.md](docs/arquitetura.md) e [docs/adr/](docs/adr/).
 
@@ -124,28 +132,41 @@ Detalhe, modelo de dados e decisões: [docs/arquitetura.md](docs/arquitetura.md)
 
 | Escolha | O que ganha | O que custa |
 |---|---|---|
-| Cloudflare Workers (OpenNext) + Cloud Run (FastAPI) + Neon, a 0 € | Nenhuma fatura fixa. O Cloud Run desce a zero (`min-instances` 0, máx. 3, CPU só durante pedidos), o Neon suspende o compute quando está parado, e um orçamento GCP de 1 € avisa cedo ([runbooks](docs/runbooks.md)) | O primeiro pedido depois de uma pausa espera que os dois acordem. Não há alertas automáticos pagos, só logs e uma verificação manual |
+| Cloudflare Workers (OpenNext) + Vercel Hobby (FastAPI) + Neon, a 0 € | Nenhuma fatura fixa e nenhum cartão associado: a Vercel pausa em vez de cobrar e o Neon suspende o compute quando está parado. Os uploads acima de 4 MB vão por um Vercel Blob privado, o rate limit corre na borda da Cloudflare e um cron de 5 minutos mantém a API acordada ([runbooks](docs/runbooks.md)) | O primeiro pedido depois de o Neon parar espera que ele acorde. O plano Hobby da Vercel é para uso não comercial. Não há alertas automáticos pagos, só logs e uma verificação manual |
 | RLS no Postgres | O isolamento entre equipas não depende de cada query estar certa. Uma query sem contexto não devolve nada ([ADR 0002](docs/adr/0002-roles-e-rls.md)) | Cada pedido define utilizador, equipa e papel na transação. Há duas roles de base de dados para gerir. Os testes de isolamento têm de correr contra um Postgres real |
 | ML no browser (TypeScript, Web Worker) | Sem servidor de inferência e sem custo por previsão. A navegação nunca espera pelo modelo ([ADR 0003](docs/adr/0003-snapshot-e-modelo-fora-do-main-thread.md)) | O modelo tem de viver em TS. Com 30 atletas × 4 épocas, o primeiro pedido de uma sessão faz um passe completo de cerca de 3 s, e um reload volta a fazê-lo ([ficha do ML §6](docs/ml/README.md)). As bibliotecas Python (LightGBM, MixedLM) ficam no harness offline, onde não bateram o v1 ([caso de estudo](docs/portfolio/caso-ml.md)) |
-| Modo sombra + ledger de previsões só de acréscimo | Um modelo novo é julgado com tempos reais antes de alguém o ver. `ML_REDE` desliga a camada da rede em tempo de execução, sem build ([monitorização](docs/ml/monitorizacao.md)) | A promoção espera por ≥ 200 reps emparelhadas em ≥ 6 semanas. Até lá, o modelo melhor em sintético fica escondido |
+| Um modelo para todos os clubes: treinado no servidor, corrido no browser | A camada da rede aprende com situações parecidas de outros clubes, e cada clube continua a ler só as suas linhas. Correr o modelo continua grátis e funciona offline, porque o browser guarda as últimas árvores. `ML_REDE` desliga a camada em tempo de execução, sem build, e um clube pode ficar fora do treino (`teams.ml_rede`) ([monitorização](docs/ml/monitorizacao.md)) | O treino tem de caber numa função grátis da Vercel (LightGBM, menos de 300 s). Cada previsão vai para um ledger só de acréscimo antes de o tempo existir, para o modelo poder ser julgado depois, mas ainda não viu tempos reais: o piloto de janeiro de 2027 é a primeira medição |
 
 ## Modelo de previsão (resumo honesto)
 
-Modelo de estado hierárquico (v1.0) que prevê o tempo de cada repetição de treino, com intervalos.
-**Validado em dados sintéticos, em validação em modo sombra.** Nas sementes de confirmação do gerador erra 0,16
-pontos percentuais menos do que o modelo anterior (IC 95 % 0,11–0,21) e prevê 100 % das repetições (o modelo em
-produção cobre 24–77 %). A produção ainda não tem tempos reais para o confirmar. Por isso, quando ligado, corre
-**em sombra**: grava previsões num ledger imutável, e o treinador continua a ver o modelo anterior. O motor
-também estima tempos de prova, mas isso só foi validado em sintético e não aparece na app. A app não mostra
-probabilidades de quebra de série nem "saída recomendada".
-Uma segunda geração (LightGBM com quantis e CQR, efeitos mistos) não bateu o v1.0.1 e parou pela regra
-pré-registada: [docs/portfolio/caso-ml.md](docs/portfolio/caso-ml.md).
-Ficha completa: [docs/ml/README.md](docs/ml/README.md).
+Cada repetição de treino tem um tempo esperado com intervalo a 80 %, e depois do treino o treinador vê se o atleta
+foi mais rápido, igual ou mais lento do que o esperado. Há um só modelo visível, `rede@1.0`, em duas camadas:
+
+- **Base, no aparelho, só com os dados do clube:** modelo de estado hierárquico (filtro de Kalman robusto) por
+  atleta, com partilha entre colegas de equipa. Um tempo escrito à décima ou ao segundo conta como o meio do seu
+  intervalo e pesa menos do que um escrito à centésima.
+- **Camada da rede, treinada no servidor com todos os clubes:** árvores (LightGBM) corrigem a previsão do dia a
+  partir de features que o aparelho calcula com o passado do próprio clube: posição na série e descanso, carga, sono
+  e recuperação, ginásio, fase da época, dias até à próxima prova, perfil do clube. O tempo final é
+  base × exp(correção), com intervalo conformal. Abaixo de 200 reps cronometradas não há modelo da rede e a base
+  corre sozinha. Cada clube só lê as suas linhas; só o modelo as vê todas.
+- **Onde está, com honestidade:** nos clubes sintéticos cada passo bateu o anterior (primeiro modelo < v1 < v3 <
+  abordagem da rede). O modelo da rede que está em produção é diferente do testado (entre clubes, features novas,
+  pesos pela precisão) e, por decisão do dono, não foi medido outra vez antes do piloto. O piloto a partir de
+  janeiro de 2027 é a primeira medição com tempos reais, julgada só com as previsões gravadas antes de cada tempo
+  existir ([rascunho do pré-registo](docs/ml/piloto-rede-pre-registo.md)). O motor também estima tempos de prova,
+  mas isso não aparece na app.
+
+Uma geração anterior (LightGBM com quantis e CQR, efeitos mistos) não bateu o v1.0.1 e parou pela regra
+pré-registada: [docs/portfolio/caso-ml.md](docs/portfolio/caso-ml.md). Ficha completa e todas as tentativas:
+[docs/ml/README.md](docs/ml/README.md).
 
 ## Segurança e privacidade
 
 - Isolamento na base de dados (RLS) com uma role sem BYPASSRLS para os pedidos de equipa e outra só para a
-  autenticação; o atleta só vê os seus dados. Verificado por 49 testes contra Postgres real.
+  autenticação; o atleta só vê os seus dados. Verificado por 100 testes contra Postgres real.
+- CSP estrita com nonce por pedido (`'strict-dynamic'`, sem scripts inline), HSTS, Turnstile no registo e no login
+  verificado na borda, proteção contra SSRF, e a API só aceita tráfego do Worker (`X-Edge-Auth`).
 - Apagar um atleta ou uma conta apaga tudo o que lhe pertence, previsões incluídas.
 - Sessões HttpOnly/Secure/SameSite, CSRF por origem, argon2id, mensagens de login sem enumeração, rate limit.
 - Detalhe e limites conhecidos: [docs/security/](docs/security/). Auditoria própria, não substitui um pentest.
@@ -198,8 +219,9 @@ e só funciona em bases locais.
 
 | Comando | O quê |
 |---|---|
-| `cd apps/api && pytest` | API; com `TEST_ADMIN_DATABASE_URL` (Postgres local) corre também a suite de RLS, cascatas e corridas |
-| `cd apps/web && npm test` | Lógica do site, harness e *golden* do modelo |
+| `cd apps/api && pytest` | 250 testes da API; com `TEST_ADMIN_DATABASE_URL` (Postgres local) correm também os 100 de RLS, cascatas e corridas |
+| `cd apps/web && npm test` | 519 testes da lógica do site e do modelo (incluindo os *golden* e a camada da rede) |
+| `cd apps/web && npm run e2e` | Playwright num telemóvel contra a demo: cronometrar, resumo do atleta, prova, relatório do treino, vista do atleta, CSP e acessibilidade (axe) |
 | `npx next typegen && npx tsc --noEmit`, `npm run lint` | Tipos e lint |
 | `npx tsx scripts/ml-backtest.ts --seeds tune …` | Backtest do modelo (ver [docs/ml/harness.md](docs/ml/harness.md)) |
 
@@ -207,14 +229,15 @@ O CI corre tudo isto com Postgres 18, `pip-audit`, `npm audit` e gitleaks em tod
 
 ## Deploy e operação
 
-Comandos oficiais (`gcloud`, `wrangler`), reversão, restauro e incidentes: [docs/runbooks.md](docs/runbooks.md).
-Plano de produção desta versão: [docs/release/fase-g-plano.md](docs/release/fase-g-plano.md).
+Só comandos oficiais (`wrangler`, `vercel`), corridos por um workflow manual do GitHub: publica só a partir do
+`main`, só um commit com o CI verde, primeiro a API e depois o site e o Worker de IA. As migrações são ensaiadas
+num ramo de staging do Neon antes da produção. Reversão, restauro e incidentes: [docs/runbooks.md](docs/runbooks.md).
 
 ## Roadmap
 
-Previsão de provas futuras com intervalo (modelo v1.1), comparação por escalão, resumo semanal, tarefa
-agendada para os resultados ao vivo. Avaliar o modelo
-desafiante com dados reais logo que haja algumas semanas de tempos cronometrados.
+Piloto do modelo da rede a partir de 4 de janeiro de 2027, com o pré-registo aprovado pelo dono antes disso. Depois,
+conforme os dados reais: previsão de provas futuras com intervalo, comparação por escalão, resumo semanal.
+Plano completo: [docs/roadmap.md](docs/roadmap.md).
 
 ## Licença
 
