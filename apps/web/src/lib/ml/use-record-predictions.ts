@@ -2,22 +2,25 @@
 
 import { useEffect, useRef } from "react";
 import { todayIso } from "../dates";
-import type { Athlete, TimeLog, Workout } from "../types";
+import type { Athlete, RaceSession, SeasonPlan, TimeLog, Workout } from "../types";
 import type { RaceResult } from "./backtest";
 import { flushQueuedPredictions, recordOrQueue } from "./ledger";
 import { runMlJob } from "./ml-client";
-import { fetchMlRoles } from "./ml-config";
+import { fetchMlConfig } from "./ml-config";
+import { loadRedeModel } from "./rede/model-cache";
 
 /** Delay so the timing screen is fully interactive before the model runs. */
 const IDLE_MS = 1500;
 
+type Data = { athletes: Athlete[]; workouts: Workout[]; timeLogs: TimeLog[]; races?: RaceResult[]; plans?: SeasonPlan[]; raceSessions?: RaceSession[]; historyLoaded: boolean };
+
 /**
- * When a session is opened for timing, record what the models predict for every rep that has no
- * time yet (the champion and the shadow challengers). Offline, the predictions wait on this device and
- * are sent when the connection is back; the API still refuses any that arrive after the rep's time,
- * so a prediction is never recorded after the fact.
+ * When today's session is opened for timing, record what the rede model predicts for every rep that has no time yet
+ * (only today's: a session days ahead is never recorded). Offline, the predictions wait on this device and are sent when
+ * the connection is back; the API still refuses any that arrive after the rep's time, so a prediction is never recorded
+ * after the fact, and keeps the first one, so a recorded prediction is never rewritten.
  */
-export function useRecordPredictions(workout: Workout | undefined, data: { athletes: Athlete[]; workouts: Workout[]; timeLogs: TimeLog[]; races?: RaceResult[]; historyLoaded: boolean }) {
+export function useRecordPredictions(workout: Workout | undefined, data: Data) {
   const done = useRef(new Set<string>());
   const latest = useRef(data);
   useEffect(() => {
@@ -25,7 +28,7 @@ export function useRecordPredictions(workout: Workout | undefined, data: { athle
   });
   const workoutId = workout?.id;
   // The model needs the whole history: predicting from the recent window alone would record worse forecasts.
-  const eligible = Boolean(workout && workout.date >= todayIso() && data.historyLoaded);
+  const eligible = Boolean(workout && workout.date === todayIso() && data.historyLoaded);
   useEffect(() => {
     const flush = () => void flushQueuedPredictions().catch(() => undefined);
     flush();
@@ -35,21 +38,17 @@ export function useRecordPredictions(workout: Workout | undefined, data: { athle
   useEffect(() => {
     if (!workoutId || !eligible || done.current.has(workoutId)) return;
     const timer = setTimeout(async () => {
-      const { athletes, workouts, timeLogs, races } = latest.current;
+      const { athletes, workouts, timeLogs, races, plans, raceSessions } = latest.current;
       const target = workouts.find((item) => item.id === workoutId);
       if (!target) return;
       done.current.add(workoutId);
       try {
-        // Roles decided at run time: the kill switch reverts the champion, ML_SHADOW=off stops every shadow (v3.0 too).
-        const roles = await fetchMlRoles();
-        const models: [typeof roles.champion, "champion" | "challenger"][] = [[roles.champion, "champion"]];
-        if (roles.shadow) for (const model of roles.challengers) models.push([model, "challenger"]);
+        // Decided at run time: ML_REDE=off records the base. No model (none yet, other features, offline with no copy): the base too.
+        const { rede } = await fetchMlConfig();
+        const model = rede ? await loadRedeModel().catch(() => null) : null;
         // The model runs in a Web Worker: timing keeps answering every tap while it works.
-        const result = await runMlJob({ kind: "ledger", models, athletes, workouts, timeLogs, races, workoutId: target.id });
-        if (result.kind !== "ledger") return;
-        for (const { model, role, items } of result.recordings) {
-          if (items.length) void recordOrQueue(model, role, items).catch(() => undefined);
-        }
+        const result = await runMlJob({ kind: "ledger", model, enabled: rede, athletes, workouts, timeLogs, races, plans, raceSessions, workoutId: target.id });
+        if (result.kind === "ledger" && result.items.length) void recordOrQueue("rede", "champion", result.items).catch(() => undefined);
       } catch {
         // The ledger never blocks timing.
       }

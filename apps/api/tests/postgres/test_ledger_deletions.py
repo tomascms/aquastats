@@ -21,7 +21,8 @@ def count(admin_engine, sql: str, **params) -> int:
 
 
 def everything_of_athlete(admin_engine, athlete: uuid.UUID) -> dict:
-    tables = ("time_logs", "meet_entries", "personal_records", "race_sessions", "goals", "hr_sessions", "polar_links", "prediction_ledger")
+    tables = ("time_logs", "meet_entries", "personal_records", "race_sessions", "goals", "hr_sessions", "polar_links", "prediction_ledger",
+              "ml_rede_rows")
     found = {t: count(admin_engine, f"select count(*) from {t} where athlete_id = :a", a=athlete) for t in tables}
     found["athletes"] = count(admin_engine, "select count(*) from athletes where id = :a", a=athlete)
     return {k: v for k, v in found.items() if v}
@@ -43,6 +44,7 @@ def test_deleting_a_workout_removes_its_predictions(api_engine, admin_engine, cl
     response = client.delete(f"/api/v1/workouts/{team.workout}", headers={"Idempotency-Key": uuid.uuid4().hex})
     assert response.status_code == 200, response.text
     assert count(admin_engine, "select count(*) from prediction_ledger where workout_id = :w", w=team.workout) == 0
+    assert count(admin_engine, "select count(*) from ml_rede_rows where workout_id = :w", w=team.workout) == 0
     assert count(admin_engine, "select count(*) from workouts where id = :w", w=team.workout) == 0
 
 
@@ -78,7 +80,7 @@ def test_owner_deleting_their_account_takes_the_whole_team(api_engine, admin_eng
     coach = client_for(api_engine, team.coach, "coach", team)
     response = coach.post("/api/v1/auth/delete-account", json={"password": PASSWORD, "confirm": "ELIMINAR"})
     assert response.status_code == 200, response.text
-    for table in ("prediction_ledger", "athletes", "workouts", "competitions", "goals", "hr_sessions", "season_plans", "team_members"):
+    for table in ("prediction_ledger", "ml_rede_rows", "athletes", "workouts", "competitions", "goals", "hr_sessions", "season_plans", "team_members"):
         assert count(admin_engine, f"select count(*) from {table} where team_id = :t", t=team.team) == 0, table
     assert count(admin_engine, "select count(*) from teams where id = :t", t=team.team) == 0
     assert count(admin_engine, "select count(*) from organizations where id = :o", o=team.org) == 0

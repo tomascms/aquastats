@@ -1,0 +1,119 @@
+{
+ "titulo": "Torneio v4, dev7, concorrente v4 (dados sintéticos do gerador 7)",
+ "concorrente": "v4",
+ "teste": "v4.0",
+ "referencia": "v3.0",
+ "sementes": [
+  21001,
+  21984
+ ],
+ "criteria": {
+  "leaks": 0,
+  "c0": true,
+  "dmape": -0.5356045801856238,
+  "lo": -0.5791623223740404,
+  "hi": -0.4969899606826045,
+  "c1": true,
+  "dm": {
+   "stat": -2.4823172809703546,
+   "p": 0.016682225360139778
+  },
+  "cells": {
+   "polarizada|pequeno|baixa": 0.07687431765738563,
+   "polarizada|pequeno|alta": -0.18526963017039957,
+   "polarizada|medio|baixa": -0.05107226704260644,
+   "polarizada|medio|alta": -0.2703559093841442,
+   "polarizada|grande|baixa": -0.4441269183819988,
+   "polarizada|grande|alta": -0.6536083935516753,
+   "limiar|pequeno|baixa": -0.18998119400585212,
+   "limiar|pequeno|alta": -0.27877086007546875,
+   "limiar|medio|baixa": -0.30694100850088224,
+   "limiar|medio|alta": -0.6577267768038929,
+   "limiar|grande|baixa": -0.6436240651827755,
+   "limiar|grande|alta": -0.668077212025205,
+   "piramidal|pequeno|baixa": -0.06706838612732649,
+   "piramidal|pequeno|alta": -0.2962339737784002,
+   "piramidal|medio|baixa": -0.006485931085915314,
+   "piramidal|medio|alta": -0.5994588536973035,
+   "piramidal|grande|baixa": -0.4144499699010039,
+   "piramidal|grande|alta": -0.6386039737212327,
+   "alta|pequeno|baixa": 0.37163970480612146,
+   "alta|pequeno|alta": 0.10435653377610858,
+   "alta|medio|baixa": 0.2955912391492019,
+   "alta|medio|alta": 0.06026726351056136,
+   "alta|grande|baixa": -0.02644462791148502,
+   "alta|grande|alta": -0.3570767752535245
+  },
+  "falhadas": [
+   "polarizada|pequeno|baixa",
+   "alta|pequeno|baixa",
+   "alta|pequeno|alta",
+   "alta|medio|baixa",
+   "alta|medio|alta"
+  ],
+  "c3": false,
+  "cobertura": 0.7956043023601832,
+  "c4": true,
+  "vazias": 189511,
+  "vaziasPorCelula": {
+   "alta|grande|alta": 17592,
+   "alta|grande|baixa": 9663,
+   "alta|medio|alta": 11583,
+   "alta|medio|baixa": 3961,
+   "alta|pequeno|alta": 3637,
+   "alta|pequeno|baixa": 2332,
+   "limiar|grande|alta": 17107,
+   "limiar|grande|baixa": 9201,
+   "limiar|medio|alta": 9781,
+   "limiar|medio|baixa": 4220,
+   "limiar|pequeno|alta": 4514,
+   "limiar|pequeno|baixa": 2632,
+   "piramidal|grande|alta": 17465,
+   "piramidal|grande|baixa": 9231,
+   "piramidal|medio|alta": 9373,
+   "piramidal|medio|baixa": 3454,
+   "piramidal|pequeno|alta": 4884,
+   "piramidal|pequeno|baixa": 2406,
+   "polarizada|grande|alta": 16262,
+   "polarizada|grande|baixa": 9550,
+   "polarizada|medio|alta": 8926,
+   "polarizada|medio|baixa": 4553,
+   "polarizada|pequeno|alta": 4402,
+   "polarizada|pequeno|baixa": 2782
+  },
+  "n": 52279119,
+  "clusters": 984,
+  "outros": {
+   "próxima rep": {
+    "n": 52279119,
+    "dmape": -0.544655578222763,
+    "cobertura": 0.79693810448489
+   },
+   "semana": {
+    "n": 52279119,
+    "dmape": -0.5016371543881231,
+    "cobertura": 0.7805618147467251
+   },
+   "mês": {
+    "n": 48795712,
+    "dmape": -0.29226741796256783,
+    "cobertura": 0.7761010844559456
+   }
+  }
+ },
+ "segundos": {
+  "ponte": 28778.5,
+  "total": 34147.8
+ },
+ "retoma": {
+  "gamas": [
+   "21083-21164",
+   "21247-21328",
+   "21329-21410",
+   "21821-21902"
+  ],
+  "iguais": 307,
+  "comparadas": 307,
+  "incompletas": []
+ }
+}

@@ -1,12 +1,13 @@
-import { tx } from "@/i18n";
+import { habitualLevel } from "../habitual";
 import { annotateTrainingReps, isPlausibleRep, type TrainingRep } from "../training-context";
-import { groupKey, predictTrainingTargets, type TrainingTarget } from "../training-prediction";
+import { groupKey } from "../group-key";
 import { flattenInner, needsClockTime } from "../set";
 import { hasClockTime } from "../swim-time";
 import type { Athlete, Stroke, TimeLog, Workout } from "../types";
 import { dayNumber, entryLoad, isPlanned, plannedSets, setIdOf, type AthleteInfo, type Prediction, type RaceResult, type TeamData } from "./backtest";
 import type { TeamForecast } from "./forecaster";
 import { runV1Pipeline } from "./pipeline";
+import { precisionWeight } from "./precision";
 import type { AthleteFilter } from "./state-model";
 import { type Suspect } from "./quality";
 import { DEFAULT_OPTIONS, type ForecastTerms } from "./state-model";
@@ -14,18 +15,11 @@ import { V1_OPTIONS } from "./v1";
 import { plannedRest, V3_LAMBDA, V3_R } from "./v3";
 
 /*
- * What the app runs. Two models side by side:
- *   - "atual": the production model of training-prediction.ts (unchanged);
- *   - "estado": the state-space model with data-quality filtering and conformal intervals, the
- *     winner of the synthetic backtest (docs/ml/README.md).
- * Plus "v3" (v3.0: "estado" with package 1), only ever in shadow.
- * One is the champion — its estimates are the ones the coach sees — and the other runs in shadow:
- * its predictions are recorded in the ledger but never shown. The champion is chosen at build time
- * (NEXT_PUBLIC_ML_CHAMPION=estado); the switch should only happen when the challenger also wins on
- * the real predictions reconciled in the ledger (ledger.ts → promotionReport).
+ * What the app runs around the one model (rede/predict.ts): the team as the model sees it, the fallbacks when the base
+ * has nothing for a rep, v3's package 1 under the base (rede/base.ts), and which set to time.
  */
 
-export { CHALLENGER, CHAMPION, MODELS, type ModelId } from "./models";
+export { MODELS, type ModelId } from "./models";
 import type { ModelId } from "./models";
 
 export type Factor = { key: "new" | "form" | "return" | "day" | "set"; pct: number };
@@ -123,75 +117,36 @@ export function appTeam(athletes: Athlete[], workouts: Workout[], timeLogs: Time
   return { team: { rows, athletes: infos, load, anchorDay: Number.isFinite(first) ? first - 1 : 0, planned: plannedSets(workouts), races: byAthlete }, planned };
 }
 
-/* ---------- The two models ---------- */
-
-const FACTOR_FLOOR = 0.002;
-const pct = (logValue: number) => (Math.exp(logValue) - 1) * 100;
-
-function factorsOf(terms: ForecastTerms, newFactors: number): Factor[] {
-  const out: Factor[] = [];
-  if (newFactors > 0) out.push({ key: "new", pct: 0 });
-  const candidates: Factor[] = [
-    { key: "form", pct: pct(terms.form) },
-    { key: "return", pct: pct(terms.returnDeficit) },
-    { key: "day", pct: pct(terms.day) },
-    { key: "set", pct: pct(terms.set) },
-  ];
-  out.push(...candidates.filter((factor) => Math.abs(factor.pct) >= FACTOR_FLOOR * 100).sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct)));
-  return out.slice(0, 3);
-}
+/* ---------- Fallbacks ---------- */
 
 const finite = (prediction: Prediction | undefined) =>
   prediction != null && [prediction.mean, prediction.lo ?? prediction.mean, prediction.hi ?? prediction.mean].every((value) => Number.isFinite(value) && value > 0);
 
 /**
- * Never NaN, never an exception reaching the screen: state model → the group's median → the last
- * time of the same kind of rep → no estimate. Each estimate says where it came from.
+ * Never NaN, never an exception reaching the screen: the model → the athlete's habitual (weighted median, no interval:
+ * "vs previsto" shows "—") → the last time of the same kind of rep → no estimate. Each estimate says where it came from.
  */
 export function withFallbacks(team: TeamData, primary: Map<string, AppPrediction>, only: (row: TrainingRep) => boolean = () => true): Map<string, AppPrediction> {
   const out = new Map<string, AppPrediction>();
   for (const rows of team.rows.values()) {
     const missing = rows.filter((row) => only(row) && (isPlausibleRep(row) || isPlanned(row)) && !finite(primary.get(row.log.id)));
     for (const row of rows) if (finite(primary.get(row.log.id))) out.set(row.log.id, { ...primary.get(row.log.id)!, source: "estado" });
-    if (!missing.length) continue;
-    let medians = new Map<string, TrainingTarget>();
-    try {
-      medians = predictTrainingTargets(rows.map((row) => (isPlanned(row) ? { ...row, timeS: row.distanceM } : row)));
-    } catch {
-      // The median is a fallback too: if it fails, the last value still answers.
-    }
     for (const row of missing) {
-      const median = medians.get(row.log.id);
-      if (median && Number.isFinite(median.levelS) && median.levelS > 0) {
-        out.set(row.log.id, { mean: median.levelS, model: "estado", source: "mediana", factors: [], newKind: false, confidence: "baixa" });
+      const usual = habitualLevel(rows, row);
+      if (usual) {
+        out.set(row.log.id, { mean: usual.levelS, model: "rede", source: "mediana", factors: [], newKind: false, confidence: "baixa" });
         continue;
       }
       const last = rows.filter((other) => other.date < row.date && !isPlanned(other) && isPlausibleRep(other) && groupKey(other) === groupKey(row)).at(-1);
-      if (last) out.set(row.log.id, { mean: last.timeS, model: "estado", source: "último valor", factors: [], newKind: false, confidence: "baixa" });
+      if (last) out.set(row.log.id, { mean: last.timeS, model: "rede", source: "último valor", factors: [], newKind: false, confidence: "baixa" });
     }
   }
   return out;
 }
 
-/** The state model (v1.0) as the app runs it: incremental, suspect times not learned from, intervals calibrated on real past errors. */
-export function statePredictions(team: TeamData): Map<string, AppPrediction> {
-  const primary = new Map<string, AppPrediction>();
-  try {
-    const { raw, calibrated } = runV1Pipeline(team);
-    for (const [id, prediction] of calibrated) {
-      const forecast = raw.get(id);
-      if (!forecast) continue;
-      primary.set(id, { ...prediction, model: "estado", factors: factorsOf(forecast.terms, forecast.newFactors), newKind: forecast.newFactors > 0 });
-    }
-  } catch (error) {
-    // Degrade, never break the page: the fallbacks below answer for every rep.
-    console.warn("Modelo de estado indisponível; a usar alternativas simples.", error);
-  }
-  return withFallbacks(team, primary);
-}
-
 type Sums = { sxx: number; sxz: number };
-type P1Item = { row: TrainingRep; p: Prediction; terms: ForecastTerms; D: number };
+/** `w`: the rep's weight in β's sums, by the precision of its written time (1 when exact). */
+type P1Item = { row: TrainingRep; p: Prediction; terms: ForecastTerms; D: number; w: number };
 const meanOf = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
 
 /** Each day's sums over the days strictly before it (`before` in v3.ts). */
@@ -206,13 +161,14 @@ function sumsBefore(daily: Map<number, Sums>): Map<number, Sums> {
 }
 
 /**
- * v3.0 for the reps still to be swum: `package1` of v3.ts (frozen) with the same arithmetic in the same order, but
+ * v3.0 for the reps `want` picks (planned ones, or swum ones too: a past rep's own time never feeds its own day, the sums
+ * are `sumsBefore`): `package1` of v3.ts (frozen) with the same arithmetic in the same order, but
  * athlete by athlete, keeping only β's sums and the sets that hold a rep to predict. Running `package1` itself copies
  * the whole history (+365 MB of heap on a 32-athlete team). A rep still to be swum has no time (NaN): it gets a
  * plausible placeholder, never read for its own day (only earlier days teach β and the pace). production.test.ts
  * checks it against the confirmed V3.
  */
-function package1Planned(team: TeamData, raw: Map<string, TeamForecast>, calibrated: Map<string, Prediction>): Map<string, Prediction> {
+export function package1For(team: TeamData, raw: Map<string, TeamForecast>, calibrated: Map<string, Prediction>, want: (row: TrainingRep) => boolean): Map<string, Prediction> {
   const out = new Map<string, Prediction>();
   const athleteDaily = new Map<string, Map<number, Sums>>();
   const teamDaily = new Map<number, Sums>();
@@ -227,11 +183,12 @@ function package1Planned(team: TeamData, raw: Map<string, TeamForecast>, calibra
     const sets = new Map<string, P1Item[]>();
     rows.forEach((row, i) => {
       const p = calibrated.get(row.log.id);
-      if (p && isPlanned(list[i])) out.set(row.log.id, p);
-      const terms = raw.get(row.log.id)?.terms;
-      if (!p || !terms || !isPlausibleRep(row)) return;
+      if (p && want(list[i])) out.set(row.log.id, p);
+      const forecast = raw.get(row.log.id);
+      if (!p || !forecast || !isPlausibleRep(row)) return;
       const r = rest.get(row.log.id);
-      const item = { row, p, terms, D: r == null ? NaN : (row.log.repNumber - 1) * Math.max(0, 1 - r / V3_R) };
+      // s² = the base's own predictive log-variance for this rep: no new constant.
+      const item = { row, p, terms: forecast.terms, D: r == null ? NaN : (row.log.repNumber - 1) * Math.max(0, 1 - r / V3_R), w: precisionWeight(row, forecast.logSd ** 2) };
       const set = sets.get(setIdOf(row));
       if (set) set.push(item);
       else sets.set(setIdOf(row), [item]);
@@ -252,8 +209,8 @@ function package1Planned(team: TeamData, raw: Map<string, TeamForecast>, calibra
       fit.forEach((item, i) => {
         const x = item.D - dBar;
         const y = z[i] - zBar;
-        add(own, day, x * x, x * y);
-        add(teamDaily, day, x * x, x * y);
+        add(own, day, item.w * x * x, item.w * x * y);
+        add(teamDaily, day, item.w * x * x, item.w * x * y);
       });
     }
   }
@@ -279,80 +236,6 @@ function package1Planned(team: TeamData, raw: Map<string, TeamForecast>, calibra
     }
   }
   return out;
-}
-
-/** v3.0 (shadow only), for the reps still to be swum: the only ones it is asked for (the ledger). Fallbacks as the state model's. */
-function v3Predictions(team: TeamData): Map<string, AppPrediction> {
-  const primary = new Map<string, AppPrediction>();
-  try {
-    const { raw, calibrated } = runV1Pipeline(team);
-    for (const [id, prediction] of package1Planned(team, raw, calibrated)) {
-      const forecast = raw.get(id);
-      if (!forecast) continue;
-      primary.set(id, { ...prediction, model: "v3", factors: factorsOf(prediction.terms ?? forecast.terms, forecast.newFactors), newKind: forecast.newFactors > 0 });
-    }
-  } catch (error) {
-    console.warn("Modelo v3 indisponível; a usar alternativas simples.", error);
-  }
-  return withFallbacks(team, primary, isPlanned);
-}
-
-/** The production model, per athlete and pool as the dashboard runs it; planned reps get a placeholder time it never uses. */
-export function legacyPredictions(team: TeamData): Map<string, AppPrediction> {
-  const out = new Map<string, AppPrediction>();
-  for (const rows of team.rows.values()) {
-    const byCourse = new Map<string, TrainingRep[]>();
-    for (const row of rows) {
-      // A planned rep's own time is never used for its own estimate (only earlier dates are), so any plausible placeholder works.
-      const usable = isPlanned(row) ? { ...row, timeS: row.distanceM } : row;
-      byCourse.set(row.course || "", [...(byCourse.get(row.course || "") ?? []), usable]);
-    }
-    for (const list of byCourse.values()) {
-      for (const [id, target] of predictTrainingTargets(list)) {
-        out.set(id, {
-          mean: target.targetS,
-          lo: target.lowS,
-          hi: target.highS,
-          nominal: 0.6826894921370859,
-          sd: (target.highS - target.lowS) / 2,
-          confidence: target.confidence,
-          model: "atual",
-          factors: [],
-          newKind: false,
-        });
-      }
-    }
-  }
-  return out;
-}
-
-/** The state model's estimates in the shape the training dashboard draws (when it is the champion). */
-export function asTrainingTargets(predictions: Map<string, AppPrediction>): Map<string, TrainingTarget> {
-  const out = new Map<string, TrainingTarget>();
-  for (const [id, prediction] of predictions) {
-    out.set(id, {
-      targetS: prediction.mean,
-      lowS: prediction.lo ?? prediction.mean,
-      highS: prediction.hi ?? prediction.mean,
-      levelS: prediction.mean,
-      confidence: prediction.confidence === "alta" || prediction.confidence === "média" ? prediction.confidence : "baixa",
-      groupN: 0,
-      trainN: 0,
-      basis: tx("Modelo de estado: histórico do atleta e da equipa"),
-    });
-  }
-  return out;
-}
-
-export function predictionsFor(model: ModelId, team: TeamData): Map<string, AppPrediction> {
-  if (model === "estado") return statePredictions(team);
-  if (model === "v3") return v3Predictions(team);
-  try {
-    return legacyPredictions(team);
-  } catch (error) {
-    console.warn("Modelo atual indisponível; sem estimativas.", error);
-    return new Map();
-  }
 }
 
 /* ---------- Data quality and honesty about what the model knows ---------- */

@@ -7,7 +7,6 @@ import { RepDots } from "@/components/charts/rep-dots";
 import { StackedBars } from "@/components/charts/stacked-bars";
 import { useT } from "@/i18n/provider";
 import type { RepState } from "@/lib/explained-times";
-import { clock } from "@/lib/race-story";
 import { COST_LEVELS, costPoints } from "@/lib/training-cost";
 import { type Dashboard, type Session, type SetRead, sessionId } from "@/lib/training-dashboard";
 import type { Athlete, Workout } from "@/lib/types";
@@ -15,8 +14,6 @@ import { EXTRA_MIN_ML, ZONES } from "./custo";
 import { TemposSerie } from "./tempos-serie";
 import { dayMonth, joinNodes, Lnk, num, Panel, pts, setName, signedPct, type T } from "./texto";
 
-const tenths = (s: number) => clock(s);
-const stateOf = (pct: number): RepState => (pct < -1 ? "faster" : pct > 1 ? "slower" : "normal");
 
 type Read = { a: Athlete; own: SetRead };
 
@@ -127,13 +124,13 @@ function SetPanel({
   const title = setTitle(set, reads, t);
   const vsLast = reads.flatMap(({ a, own }) => {
     if (!own.last?.pairs.length) return [];
-    const points = own.last.pairs.map(({ rep, before, today }) => {
+    const points = own.last.pairs.map(({ rep, before, today, beforeWritten, todayWritten, state }) => {
       const pct = (today / before - 1) * 100;
       return {
         pct,
-        state: stateOf(pct),
+        state,
         late: own.cells.find((cell) => cell.rep === rep)?.late ?? false,
-        tip: [`R${rep}: ${tenths(today)} vs ${tenths(before)} (${signedPct(pct)})`, a.name, t("hoje vs {date}", { date: dayMonth(own.last!.date) })],
+        tip: [`R${rep}: ${todayWritten} vs ${beforeWritten} (${signedPct(pct)})`, a.name, t("hoje vs {date}", { date: dayMonth(own.last!.date) })],
       };
     });
     return [{ a, points }];

@@ -1,63 +1,81 @@
 import { addDays, seasonEnd } from "../dates";
+import type { MessageKey, MessageVars } from "@/i18n";
+import { flattenInner } from "../set";
 import { hasClockTime } from "../swim-time";
-import type { Athlete, TimeLog, Workout } from "../types";
+import type { Athlete, TimeLog, Workout, WorkoutBlock } from "../types";
 import { dayNumber } from "./backtest";
-import { modelKeyOf, persistentAlerts, PROMOTION_MIN_REPS, PROMOTION_MIN_WEEKS, promotionReport, reconcile, type LedgerEntry, type Outcome } from "./ledger";
+import { HEALTH, modelKeyOf, persistentAlerts, PROMOTION_MIN_REPS, PROMOTION_MIN_WEEKS, reconcile, trackRecord, type LedgerEntry, type Outcome } from "./ledger";
 import { MODELS } from "./models";
 import { fpnCategory } from "./realism";
 
 /*
- * The v3 pilot (one club), to the letter of docs/ml/piloto-v3-pre-registo.md §2–§4: v3@3.0 in shadow
- * against atual@1 on the same real reps. Blind until the look that decides: before it only counts
- * come out, and no error metric of v3@3.0 is computed at all.
+ * The rede@1.0 pilot (one club): the one series, measured on its own, no comparison with another model. Blind until the
+ * look that decides: before it only counts come out, and no error metric is computed at all. The verdict uses only the
+ * absolute criteria D1–D5 of docs/ml/piloto-rede-pre-registo.md (PILOT_DOC): PASSA, NÃO PASSA, or INCONCLUSIVO when
+ * look 2 has too little data. Nothing compares with another model.
  */
 
-/** Fixed in the pre-registration before the first pilot time. */
+/** Fixed before the first pilot time. */
 export const PILOT = {
   rodagemWeeks: 2,
   looks: [
     { look: 1, afterE0: 44, lastWeek: 8 },
     { look: 2, afterE0: 72, lastWeek: 12 },
   ],
-  validWeekPairs: 30,
-  athletePairs: 20,
+  validWeekReps: 30,
+  athleteReps: 20,
   minAthletes: 6,
-  c2MaxPp: -0.05,
-  c3Share: 0.75,
-  subgroupPairs: 200,
-  harmPp: 0.1,
-  c8MaxShare: 0.5,
-  coverageSlack: 0.01,
+  subgroupReps: 200,
+  /** D1 — proposta, o dono decide: mean error of the day horizon, %. */
+  maxMapePct: 3,
+  /** D2 — v3 pre-registration, HEALTH.coverageGap: |coverage − nominal 0.80|. */
+  coverageBand: HEALTH.coverageGap,
+  /** D4 — limit proposta, o dono decide: |mean signed error| of an athlete with ≥ athleteReps reps, %. */
+  athleteBiasPct: 2,
+  /** D4 — v3 C8: share of such athletes allowed over the limit. */
+  athleteBiasShare: 0.5,
+  /** D5 — v3 pre-registration, HEALTH.biasPct: |mean signed error| of an intensity zone with ≥ subgroupReps reps, %. */
+  seriesBiasPct: HEALTH.biasPct,
 } as const;
 
-const CHAMPION = modelKeyOf(MODELS.atual.id, MODELS.atual.version);
-const CHALLENGER = modelKeyOf(MODELS.v3.id, MODELS.v3.version);
+/** The pre-registration these criteria come from; the report and the page cite it. */
+export const PILOT_DOC = { path: "docs/ml/piloto-rede-pre-registo.md", criteria: ["D1", "D2", "D3", "D4", "D5"] } as const;
+
+const REDE = { key: modelKeyOf(MODELS.rede.id, MODELS.rede.version), nominal: MODELS.rede.nominal };
 
 export type PilotInput = {
-  /** Monday fixed in the start addendum (§8). */
+  /** Monday fixed in the start addendum. */
   d0: string;
   /** Day the report runs. */
   today: string;
   /** The pilot team: only its rows count. */
   athletes: Pick<Athlete, "id" | "gender" | "dateOfBirth" | "primaryStroke">[];
-  workouts: Pick<Workout, "id" | "date">[];
+  workouts: (Pick<Workout, "id" | "date"> & { blocks?: Pick<WorkoutBlock, "id" | "segments" | "noSendOff">[] })[];
   timeLogs: TimeLog[];
   entries: LedgerEntry[];
 };
 
-export type PilotWeek = { week: number; start: string; timedReps: number; pairs: number; valid: boolean };
-export type Sufficiency = { from: string; to: string; pairs: number; validWeeks: number; athletes: number; s1: boolean; s2: boolean; s3: boolean; met: boolean };
-export type Subgroup = { dimension: "sexo" | "escalão" | "estilo"; value: string; pairs: number; dMapePp: number; judged: boolean };
-export type Criteria = {
-  c1: { hiPp: number; pass: boolean };
-  c2: { meanPp: number; pass: boolean };
-  c3: { better: number; needed: number; weeks: number; pass: boolean };
-  c4: { v3: number | null; atual: number | null; pass: boolean };
-  c5: { v3: number | null; atual: number | null; pass: boolean };
-  c6: { alerts: string[]; pass: boolean };
-  c7: { subgroups: Subgroup[]; pass: boolean };
-  c8: { athletes: number; worse: number; pass: boolean };
+/** rede / base: the week's rede@1.0 predictions in the ledger by `details.camada`, timed or not. Counts only, shown while
+ * blind, so a network layer that never runs is seen in week 1 (pre-registration §3). */
+export type PilotWeek = { week: number; start: string; timedReps: number; reps: number; valid: boolean; rede: number; base: number };
+export type Sufficiency = { from: string; to: string; reps: number; validWeeks: number; athletes: number; s1: boolean; s2: boolean; s3: boolean; met: boolean };
+export type Measure = { n: number; mapePct: number; crpsPct: number | null; coverage: number | null };
+export type Subgroup = { dimension: "sexo" | "escalão" | "estilo"; value: string; reps: number; mapePct: number; judged: boolean };
+export type Measures = {
+  /** Every rede@1.0 prediction. */
+  total: Measure;
+  /** Only those the network made (details.camada = "rede"), not the base's. */
+  camadaRede: Measure;
+  /** Persistent health alerts of the whole series. */
+  alerts: string[];
+  subgroups: Subgroup[];
+  /** Mean signed error per intensity zone of the set (A1, A2, …, P400); judged from PILOT.subgroupReps reps. */
+  series: { zone: string; reps: number; biasPct: number; judged: boolean }[];
+  /** D1–D5 of PILOT_DOC. */
+  criteria: Criterion[];
 };
+/** value: what was measured (D1 %, D2 coverage, D3 alert count, D4 share of biased athletes, D5 worst series bias %). */
+export type Criterion = { id: string; value: number | null; met: boolean };
 export type PilotReport = {
   e0: string;
   lookDates: [string, string];
@@ -65,22 +83,25 @@ export type PilotReport = {
   weeks: PilotWeek[];
   /** The look this report is; 0 before look 1. An insufficient look 1 stays the report until look 2. */
   look: 0 | 1 | 2;
-  /** While v3 errors stay hidden (before look 1, or after an insufficient look 1): the date of the next look. */
+  /** While errors stay hidden (before look 1, or after an insufficient look 1): the date of the next look. */
   nextLook: string | null;
   /** Counts only, for the period of the look that applies. */
   sufficiency: Sufficiency;
   /** Only in a look whose sufficiencies are met; null otherwise (blind or insufficient). */
-  criteria: Criteria | null;
+  measures: Measures | null;
+  /** PASSA / NÃO PASSA when the look's sufficiencies are met (D1–D5 all met or not); INCONCLUSIVO after an insufficient look 2. */
   verdict: "PASSA" | "NÃO PASSA" | "INCONCLUSIVO" | null;
 };
-
-type Pair = { atual: Outcome; v3: Outcome; week: number };
 
 const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
 /** True when the timestamp falls on or before the UTC day `cut`, whatever offset it was written with; an unreadable one does not. */
 const onOrBefore = (timestamp: string, cut: string) => {
   const time = Date.parse(timestamp);
   return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) <= cut;
+};
+const measure = (outcomes: Outcome[]): Measure => {
+  const { n, mapePct, crpsPct, coverage } = trackRecord(outcomes);
+  return { n, mapePct, crpsPct, coverage };
 };
 
 export function pilotReport(input: PilotInput): PilotReport {
@@ -90,28 +111,21 @@ export function pilotReport(input: PilotInput): PilotReport {
   const lookDates = PILOT.looks.map((item) => addDays(e0, item.afterE0)) as [string, string];
   const team = new Map(input.athletes.map((athlete) => [athlete.id, athlete]));
 
-  // Only the pilot team, only the two keys, only from D0.
-  const entries = input.entries.filter(
-    (entry) => team.has(entry.athleteId) && entry.targetDate >= d0 && [CHAMPION, CHALLENGER].includes(modelKeyOf(entry.model, entry.modelVersion)),
-  );
+  // Only the pilot team, only rede@1.0, only from D0.
+  const entries = input.entries.filter((entry) => team.has(entry.athleteId) && entry.targetDate >= d0 && modelKeyOf(entry.model, entry.modelVersion) === REDE.key);
   /*
    * The rows as they stood at the end of a day (UTC): times by recordedAt, predictions by predictedAt.
    * A look reads what existed at the end of the day before it, closed before its gate opens, so every run
-   * on the look day or later gives the same look (pre-registration §13.11). null reads everything: the
-   * weeks table and the look still ahead.
+   * on the look day or later gives the same look. null reads everything: the weeks table and the look still ahead.
    */
   const asOf = (cut: string | null) => {
-    const outcomes = reconcile(
-      cut ? entries.filter((entry) => onOrBefore(entry.predictedAt, cut)) : entries,
-      cut ? input.timeLogs.filter((log) => onOrBefore(log.recordedAt, cut)) : input.timeLogs,
-    );
-    const champion = new Map(outcomes.filter((item) => item.modelKey === CHAMPION).map((item) => [item.repKey, item]));
-    const pairs: Pair[] = outcomes
-      .filter((item) => item.modelKey === CHALLENGER && champion.has(item.repKey))
-      .map((v3) => ({ atual: champion.get(v3.repKey)!, v3, week: weekOf(v3.date) }));
-    const pairsByWeek = new Map<number, number>();
-    for (const pair of pairs) pairsByWeek.set(pair.week, (pairsByWeek.get(pair.week) ?? 0) + 1);
-    return { outcomes, pairs, pairsByWeek };
+    const seen = cut ? entries.filter((entry) => onOrBefore(entry.predictedAt, cut)) : entries;
+    const logs = cut ? input.timeLogs.filter((log) => onOrBefore(log.recordedAt, cut)) : input.timeLogs;
+    const outcomes = reconcile(seen, logs);
+    const network = new Set(seen.filter((entry) => entry.details.camada === "rede").map((entry) => entry.id));
+    const repsByWeek = new Map<number, number>();
+    for (const item of outcomes) repsByWeek.set(weekOf(item.date), (repsByWeek.get(weekOf(item.date)) ?? 0) + 1);
+    return { outcomes, network, repsByWeek };
   };
   type Rows = ReturnType<typeof asOf>;
   const now = asOf(null);
@@ -123,106 +137,115 @@ export function pilotReport(input: PilotInput): PilotReport {
     if (!date || date < d0 || !team.has(log.athleteId) || log.skipped || !hasClockTime(log.mm, log.ss, log.cc)) continue;
     timedByWeek.set(weekOf(date), (timedByWeek.get(weekOf(date)) ?? 0) + 1);
   }
+  const camadaByWeek = new Map<number, { rede: number; base: number }>();
+  for (const entry of entries) {
+    const counts = camadaByWeek.get(weekOf(entry.targetDate)) ?? { rede: 0, base: 0 };
+    if (entry.details.camada === "rede") counts.rede += 1;
+    else counts.base += 1;
+    camadaByWeek.set(weekOf(entry.targetDate), counts);
+  }
   const lastWeek = Math.max(0, weekOf(today));
   const weeks: PilotWeek[] = Array.from({ length: lastWeek }, (_, index) => {
     const week = index + 1;
-    const pairCount = now.pairsByWeek.get(week) ?? 0;
-    return { week, start: addDays(d0, 7 * index), timedReps: timedByWeek.get(week) ?? 0, pairs: pairCount, valid: week > PILOT.rodagemWeeks && pairCount >= PILOT.validWeekPairs };
+    const reps = now.repsByWeek.get(week) ?? 0;
+    const camada = camadaByWeek.get(week) ?? { rede: 0, base: 0 };
+    return { week, start: addDays(d0, 7 * index), timedReps: timedByWeek.get(week) ?? 0, reps, valid: week > PILOT.rodagemWeeks && reps >= PILOT.validWeekReps, ...camada };
   });
 
-  // The pairs that enter a look: evaluation weeks up to its last week, valid weeks only (§4.1).
+  // The reps that enter a look: evaluation weeks up to its last week, valid weeks only.
   const entering = (rows: Rows, lastWeekOfLook: number) =>
-    rows.pairs.filter((pair) => pair.week > PILOT.rodagemWeeks && pair.week <= lastWeekOfLook && (rows.pairsByWeek.get(pair.week) ?? 0) >= PILOT.validWeekPairs);
-  const sufficiency = (list: Pair[], lastWeekOfLook: number): Sufficiency => {
+    rows.outcomes.filter((item) => {
+      const week = weekOf(item.date);
+      return week > PILOT.rodagemWeeks && week <= lastWeekOfLook && (rows.repsByWeek.get(week) ?? 0) >= PILOT.validWeekReps;
+    });
+  const sufficiency = (list: Outcome[], lastWeekOfLook: number): Sufficiency => {
     const perAthlete = new Map<string, number>();
-    for (const pair of list) perAthlete.set(pair.v3.athleteId, (perAthlete.get(pair.v3.athleteId) ?? 0) + 1);
-    const validWeeks = new Set(list.map((pair) => pair.week)).size;
-    const athletes = [...perAthlete.values()].filter((count) => count >= PILOT.athletePairs).length;
+    for (const item of list) perAthlete.set(item.athleteId, (perAthlete.get(item.athleteId) ?? 0) + 1);
+    const validWeeks = new Set(list.map((item) => weekOf(item.date))).size;
+    const athletes = [...perAthlete.values()].filter((count) => count >= PILOT.athleteReps).length;
     const s1 = list.length >= PROMOTION_MIN_REPS;
     const s2 = validWeeks >= PROMOTION_MIN_WEEKS;
     const s3 = athletes >= PILOT.minAthletes;
-    return { from: e0, to: addDays(d0, 7 * lastWeekOfLook - 1), pairs: list.length, validWeeks, athletes, s1, s2, s3, met: s1 && s2 && s3 };
+    return { from: e0, to: addDays(d0, 7 * lastWeekOfLook - 1), reps: list.length, validWeeks, athletes, s1, s2, s3, met: s1 && s2 && s3 };
   };
 
   const base = { e0, lookDates, weeks };
   const [first, second] = PILOT.looks;
   if (today < lookDates[0]) {
-    return { ...base, look: 0, nextLook: lookDates[0], sufficiency: sufficiency(entering(now, first.lastWeek), first.lastWeek), criteria: null, verdict: null };
+    return { ...base, look: 0, nextLook: lookDates[0], sufficiency: sufficiency(entering(now, first.lastWeek), first.lastWeek), measures: null, verdict: null };
   }
   const atLook1 = asOf(addDays(lookDates[0], -1));
   const list1 = entering(atLook1, first.lastWeek);
   const suff1 = sufficiency(list1, first.lastWeek);
-  if (suff1.met) return decide(1, suff1, list1, atLook1.outcomes);
-  // Look 1 was insufficient: its S1–S3 stay the report (§9 records them) and, until look 2, only counts come out.
-  if (today < lookDates[1]) return { ...base, look: 1, nextLook: lookDates[1], sufficiency: suff1, criteria: null, verdict: null };
+  if (suff1.met) return decide(1, suff1, list1, atLook1);
+  // Look 1 was insufficient: its S1–S3 stay the report and, until look 2, only counts come out.
+  if (today < lookDates[1]) return { ...base, look: 1, nextLook: lookDates[1], sufficiency: suff1, measures: null, verdict: null };
   const atLook2 = asOf(addDays(lookDates[1], -1));
   const list2 = entering(atLook2, second.lastWeek);
   const suff2 = sufficiency(list2, second.lastWeek);
-  if (!suff2.met) return { ...base, look: 2, nextLook: null, sufficiency: suff2, criteria: null, verdict: "INCONCLUSIVO" };
-  return decide(2, suff2, list2, atLook2.outcomes);
+  if (!suff2.met) return { ...base, look: 2, nextLook: null, sufficiency: suff2, measures: null, verdict: "INCONCLUSIVO" };
+  return decide(2, suff2, list2, atLook2);
 
-  function decide(look: 1 | 2, suff: Sufficiency, list: Pair[], outcomes: Outcome[]): PilotReport {
-    // The first and only place an error of v3@3.0 is computed: per pair, |v3 error| − |atual error|, in pp.
-    const d = (pair: Pair) => Math.abs(pair.v3.errorPct) - Math.abs(pair.atual.errorPct);
-    const promotion = promotionReport(
-      list.flatMap((pair) => [pair.atual, pair.v3]),
-      "atual",
-      "v3",
-    );
-    const weekly = new Map<number, number[]>();
-    for (const pair of list) weekly.set(pair.week, [...(weekly.get(pair.week) ?? []), d(pair)]);
-    const weeklyMeans = [...weekly.values()].map(mean);
-    const needed = Math.ceil(PILOT.c3Share * weeklyMeans.length);
-    const better = weeklyMeans.filter((value) => value < 0).length;
-    const { crpsPct: crpsV3, coverage: covV3 } = promotion.challenger;
-    const { crpsPct: crpsAtual, coverage: covAtual } = promotion.champion;
+  function decide(look: 1 | 2, suff: Sufficiency, list: Outcome[], rows: Rows): PilotReport {
+    // The first and only place an error of rede@1.0 is computed.
+    const inPeriod = rows.outcomes.filter((item) => item.date >= suff.from && item.date <= suff.to);
+    const alerts = persistentAlerts(inPeriod, REDE.nominal).map((alert) => alert.kind);
 
-    // C6: every reconciled v3@3.0 rep of the team dated in the period, paired or not.
-    const v3InPeriod = outcomes.filter((item) => item.modelKey === CHALLENGER && item.date >= suff.from && item.date <= suff.to);
-    const alerts = persistentAlerts(v3InPeriod, MODELS.v3.nominal).map((alert) => alert.kind);
-
-    const groups = new Map<string, { dimension: Subgroup["dimension"]; value: string; d: number[] }>();
-    const add = (dimension: Subgroup["dimension"], value: string, d: number) => {
+    const groups = new Map<string, { dimension: Subgroup["dimension"]; value: string; list: Outcome[] }>();
+    const add = (dimension: Subgroup["dimension"], value: string, item: Outcome) => {
       const key = `${dimension}:${value}`;
-      const group = groups.get(key) ?? { dimension, value, d: [] };
-      group.d.push(d);
+      const group = groups.get(key) ?? { dimension, value, list: [] };
+      group.list.push(item);
       groups.set(key, group);
     };
-    const perAthlete = new Map<string, number[]>();
-    for (const pair of list) {
-      const athlete = team.get(pair.v3.athleteId)!;
-      const value = d(pair);
+    for (const item of list) {
+      const athlete = team.get(item.athleteId)!;
       const sex = athlete.gender === "M" || athlete.gender === "F" ? athlete.gender : null;
-      if (sex) add("sexo", sex, value);
-      if (sex && athlete.dateOfBirth) add("escalão", fpnCategory(Number(athlete.dateOfBirth.slice(0, 4)), sex, seasonEnd(pair.v3.date)), value);
-      if (athlete.primaryStroke) add("estilo", athlete.primaryStroke, value);
-      perAthlete.set(athlete.id, [...(perAthlete.get(athlete.id) ?? []), value]);
+      if (sex) add("sexo", sex, item);
+      if (sex && athlete.dateOfBirth) add("escalão", fpnCategory(Number(athlete.dateOfBirth.slice(0, 4)), sex, seasonEnd(item.date)), item);
+      if (athlete.primaryStroke) add("estilo", athlete.primaryStroke, item);
     }
     const subgroups = [...groups.values()].map((group) => ({
       dimension: group.dimension,
       value: group.value,
-      pairs: group.d.length,
-      dMapePp: mean(group.d),
-      judged: group.d.length >= PILOT.subgroupPairs,
+      reps: group.list.length,
+      mapePct: mean(group.list.map((item) => Math.abs(item.errorPct))),
+      judged: group.list.length >= PILOT.subgroupReps,
     }));
-    const eligible = [...perAthlete.values()].filter((list) => list.length >= PILOT.athletePairs);
-    const worse = eligible.filter((list) => mean(list) > PILOT.harmPp).length;
+    const total = measure(list);
 
-    const criteria: Criteria = {
-      c1: { hiPp: promotion.dMape.hi, pass: promotion.dMape.hi < 0 },
-      c2: { meanPp: promotion.dMape.mean, pass: promotion.dMape.mean <= PILOT.c2MaxPp },
-      c3: { better, needed, weeks: weeklyMeans.length, pass: better >= needed },
-      c4: { v3: crpsV3, atual: crpsAtual, pass: crpsV3 != null && crpsAtual != null && crpsV3 <= crpsAtual },
-      c5: {
-        v3: covV3,
-        atual: covAtual,
-        pass: covV3 != null && covAtual != null && Math.abs(covV3 - MODELS.v3.nominal) <= Math.abs(covAtual - MODELS.atual.nominal) + PILOT.coverageSlack,
-      },
-      c6: { alerts, pass: alerts.length === 0 },
-      c7: { subgroups, pass: subgroups.every((group) => !group.judged || group.dMapePp <= PILOT.harmPp) },
-      c8: { athletes: eligible.length, worse, pass: eligible.length > 0 && worse / eligible.length <= PILOT.c8MaxShare },
-    };
-    const pass = Object.values(criteria).every((item) => item.pass);
-    return { ...base, look, nextLook: null, sufficiency: suff, criteria, verdict: pass ? "PASSA" : "NÃO PASSA" };
+    // D5 groups: the intensity zone of the set the rep belongs to. repKey = workoutId|blockId|athleteId|repNumber and
+    // repNumber = (round − 1) · inner + position + 1, so the position in the block's flattened set is (repNumber − 1) % inner.
+    const innerOf = new Map(input.workouts.flatMap((workout) => (workout.blocks ?? []).map((block) => [`${workout.id}|${block.id}`, flattenInner(block)] as const)));
+    const byZone = new Map<string, Outcome[]>();
+    for (const item of list) {
+      const [workoutId, blockId, , repNumber] = item.repKey.split("|");
+      const inner = innerOf.get(`${workoutId}|${blockId}`);
+      const zone = inner?.length ? inner[(Number(repNumber) - 1) % inner.length]?.intensity : undefined;
+      if (zone) byZone.set(zone, [...(byZone.get(zone) ?? []), item]);
+    }
+    const series = [...byZone].map(([zone, group]) => ({ zone, reps: group.length, biasPct: mean(group.map((item) => item.errorPct)), judged: group.length >= PILOT.subgroupReps }));
+    const byAthlete = new Map<string, number[]>();
+    for (const item of list) byAthlete.set(item.athleteId, [...(byAthlete.get(item.athleteId) ?? []), item.errorPct]);
+    const athletesJudged = [...byAthlete.values()].filter((errors) => errors.length >= PILOT.athleteReps);
+    const biased = athletesJudged.filter((errors) => Math.abs(mean(errors)) > PILOT.athleteBiasPct).length;
+    const biasedShare = athletesJudged.length ? biased / athletesJudged.length : 0;
+
+    const criteria: Criterion[] = [
+      { id: "D1", value: total.mapePct, met: total.mapePct <= PILOT.maxMapePct },
+      { id: "D2", value: total.coverage, met: total.coverage != null && Math.abs(total.coverage - REDE.nominal) <= PILOT.coverageBand },
+      { id: "D3", value: alerts.length, met: alerts.length === 0 },
+      { id: "D4", value: biasedShare, met: biasedShare <= PILOT.athleteBiasShare },
+      { id: "D5", value: series.filter((group) => group.judged).reduce((worst, group) => Math.max(worst, Math.abs(group.biasPct)), 0), met: series.every((group) => !group.judged || Math.abs(group.biasPct) <= PILOT.seriesBiasPct) },
+    ];
+    const measures: Measures = { total, camadaRede: measure(list.filter((item) => rows.network.has(item.id))), alerts, subgroups, series, criteria };
+    return { ...base, look, nextLook: null, sufficiency: suff, measures, verdict: criteria.every((item) => item.met) ? "PASSA" : "NÃO PASSA" };
   }
+}
+
+/** The header line of the report: blind counts, an insufficient look, or the verdict (PASSA, NÃO PASSA, INCONCLUSIVO) translated. */
+export function pilotHeadline(report: Pick<PilotReport, "look" | "nextLook" | "verdict">, t: (key: MessageKey, vars?: MessageVars) => string): string {
+  if (report.verdict) return t("Olhar {look}: {verdict}", { look: report.look, verdict: t(report.verdict) });
+  const blind = t("Às cegas: só contagens até ao olhar de {date}.", { date: report.nextLook ?? "" });
+  return report.look ? `${t("Olhar {look}: insuficiente.", { look: report.look })} ${blind}` : blind;
 }

@@ -804,6 +804,16 @@ def retention_job(request: Request, dry: bool = False, session: Session = Depend
     return privacy.run_retention(session, dry_run=dry)
 
 
+@router.post("/internal/rede-train", include_in_schema=False)
+def rede_train_job(request: Request, session: Session = Depends(get_auth_session)):
+    """Nightly, from the aquastats-ai cron (03:30 UTC): trains the network model on every club taking part."""
+    if not privacy.cron_allowed(request.headers.get("x-cron-key")):
+        raise HTTPException(status_code=404)
+    from ..domain import rede_train  # numpy and lightgbm only here, not in every cold start
+
+    return rede_train.run(session)
+
+
 @router.post("/internal/backup-branch", include_in_schema=False)
 def backup_branch_job(request: Request):
     """Daily, from Cloud Scheduler (docs/runbooks.md): Neon branch of production, kept 7 days."""

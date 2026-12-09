@@ -114,8 +114,8 @@ describe("peças de gráfico", () => {
       createElement(VisitRange, {
         label: "x",
         visits: [
-          { label: "1/10", bestS: 70, worstS: 72, tip: ["70"] },
-          { label: "8/10", bestS: 68, worstS: 71, tip: ["68"] },
+          { label: "1/10", bestS: 70, worstS: 72, bestWritten: "1:10,0", worstWritten: "1:12,0", tip: ["70"] },
+          { label: "8/10", bestS: 68, worstS: 71, bestWritten: "1:08,0", worstWritten: "1:11,0", tip: ["68"] },
         ],
       }),
     );

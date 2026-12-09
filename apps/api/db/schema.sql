@@ -39,6 +39,7 @@ create table if not exists teams (
   name text not null,
   join_code text not null unique,
   settings jsonb not null default '{}',
+  ml_rede boolean not null default true,  -- rows go into the network model's training (migration 021)
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   deleted_at timestamptz
@@ -180,6 +181,7 @@ create table if not exists time_logs (
   mm smallint not null default 0,
   ss smallint not null default 0,
   cc smallint not null default 0,
+  precision_cs smallint not null default 1 check (precision_cs in (1, 10, 100)),
   splits jsonb not null default '[]',
   stroke text not null default 'free',
   recorded_by uuid not null references users(id),

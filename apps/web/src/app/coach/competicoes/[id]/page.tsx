@@ -5,10 +5,11 @@ import { useParams, useRouter } from "next/navigation";
 import { Fragment, useEffect, useState } from "react";
 import { MeetFilesDrop } from "@/components/competicoes/meet-files-drop";
 import { MeetInfoPanel } from "@/components/competicoes/meet-info-panel";
-import { RaceStories } from "@/components/competicoes/race-story";
+import { RaceStories, useMeetScreen } from "@/components/competicoes/race-story";
 import { ConfirmButton } from "@/components/ui/confirm-button";
 import { DateField } from "@/components/ui/date-field";
 import { formatApiError, type ApiError } from "@/lib/api";
+import type { Screen } from "@/lib/ml/rede/use-screen-prediction";
 import { COURSE_LABEL, STROKES, STROKE_LABEL, formatDatePt, formatDateRange, formatEvent } from "@/lib/labels";
 import { goalsForEvent } from "@/lib/goals";
 import { formatRaceClock } from "@/lib/race";
@@ -34,6 +35,9 @@ export default function CompetitionPage() {
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
+  const entries = meet ? meetEntries.filter((entry) => entry.competitionId === meet.id) : [];
+  const selected = meet ? athletes.filter((athlete) => meet.athleteIds.includes(athlete.id) || entries.some((entry) => entry.athleteId === athlete.id)) : [];
+  const screen = useMeetScreen(meet, selected);
 
   if (!meet) {
     return (
@@ -46,8 +50,6 @@ export default function CompetitionPage() {
     );
   }
 
-  const entries = meetEntries.filter((entry) => entry.competitionId === meet.id);
-  const selected = athletes.filter((athlete) => meet.athleteIds.includes(athlete.id) || entries.some((entry) => entry.athleteId === athlete.id));
   const others = athletes.filter((athlete) => athlete.active !== false && !selected.includes(athlete));
   const hasStartList = entries.some((entry) => entry.heat || entry.lane);
 
@@ -107,6 +109,7 @@ export default function CompetitionPage() {
             entries={entries.filter((entry) => entry.athleteId === athlete.id)}
             results={meetResults}
             goals={goals}
+            screen={screen}
             adding={adding === athlete.id}
             onAdd={() => setAdding(athlete.id)}
             onCloseAdd={() => setAdding(null)}
@@ -227,6 +230,7 @@ function AthleteEvents({
   entries,
   results,
   goals,
+  screen,
   adding,
   onAdd,
   onCloseAdd,
@@ -236,6 +240,7 @@ function AthleteEvents({
   entries: MeetEntry[];
   results: MeetResult[];
   goals: Goal[];
+  screen: Screen | null | undefined;
   adding: boolean;
   onAdd: () => void;
   onCloseAdd: () => void;
@@ -372,7 +377,7 @@ function AthleteEvents({
           </tbody>
         </table>
       </div>
-      <RaceStories meet={meet} athlete={athlete} entries={sorted} results={results} />
+      <RaceStories meet={meet} athlete={athlete} entries={sorted} results={results} screen={screen} />
     </article>
   );
 }

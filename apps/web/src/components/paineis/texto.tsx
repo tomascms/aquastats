@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, type ReactNode } from "react";
-import { intlLocale } from "@/i18n";
+import { intlLocale, type MessageKey } from "@/i18n";
 import type { useT } from "@/i18n/provider";
 import { weekdayIndexMonday, WEEKDAYS, weekStartMonday } from "@/lib/dates";
 import { formatDistance } from "@/lib/distances";
@@ -51,23 +51,33 @@ export function setName(set: { reps: number; distanceM: number; intensity: Inten
   return set.restSeconds == null ? base : `${base} ${t("a {time}", { time: formatSendOff(set.restSeconds) })}`;
 }
 
+/** What a set is compared with (spec §6.7): the athlete's usual or the predicted range. */
+export type Vs = "habitual" | "previsto";
+const READ: Record<Vs, Record<RepState | "none", MessageKey>> = {
+  habitual: {
+    faster: "{a} de {b} mais rápidas do que costuma",
+    slower: "{a} de {b} mais lentas do que costuma",
+    normal: "dentro do habitual",
+    none: "ainda sem habitual para comparar",
+  },
+  previsto: {
+    faster: "{a} de {b} mais rápidas do que o previsto",
+    slower: "{a} de {b} mais lentas do que o previsto",
+    normal: "dentro do previsto",
+    none: "sem previsão",
+  },
+};
+
 /** "1 de 4 mais lentas do que costuma, 1 saída atrasada": one athlete's read of one main set. */
-export function readSetBody(set: SetRead, t: T): string {
-  const of = set.cells.length;
-  const count = (state: RepState) => set.cells.filter((cell) => cell.state === state).length;
-  const read =
-    set.state === "faster"
-      ? t("{a} de {b} mais rápidas do que costuma", { a: count("faster"), b: of })
-      : set.state === "slower"
-        ? t("{a} de {b} mais lentas do que costuma", { a: count("slower"), b: of })
-        : set.state === "normal"
-          ? t("dentro do habitual")
-          : t("ainda sem habitual para comparar");
+export function readSetBody(set: SetRead, t: T, vs: Vs = "habitual"): string {
+  const prev = vs === "previsto";
+  const state = prev ? (set.statePrevisto ?? null) : set.state;
+  const read = state ? t(READ[vs][state], { a: set.cells.filter((cell) => (prev ? cell.vsPrevisto : cell.state) === state).length, b: set.cells.length }) : t(READ[vs].none);
   const late = set.cells.filter((cell) => cell.late).length;
   return `${read}${!late ? "" : late === 1 ? t(", 1 saída atrasada") : t(", {n} saídas atrasadas", { n: late })}`;
 }
 /** "4×100 A2 a 1'30: 1 de 4 mais lentas do que costuma, 1 saída atrasada". */
-export const readSet = (set: SetRead, t: T) => `${setName(set, t)}: ${readSetBody(set, t)}`;
+export const readSet = (set: SetRead, t: T, vs: Vs = "habitual") => `${setName(set, t)}: ${readSetBody(set, t, vs)}`;
 
 /** "+3,0 %" / "−2,1 %" (true minus sign). */
 export const signedPct = (pct: number) => `${pct > 0 ? "+" : pct < 0 ? "−" : ""}${num(Math.abs(pct), 1)} %`;

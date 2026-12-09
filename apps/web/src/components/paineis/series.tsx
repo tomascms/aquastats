@@ -4,13 +4,45 @@ import { ChartFrame, TipTarget } from "@/components/charts/chart-tip";
 import { labelStep } from "@/components/charts/heat-grid";
 import { Legend, STATE_FILL } from "@/components/charts/legend";
 import { RepDots } from "@/components/charts/rep-dots";
+import { useSyncExternalStore } from "react";
 import { useT } from "@/i18n/provider";
 import type { RepState } from "@/lib/explained-times";
 import { type Dashboard, type Session, sessionId } from "@/lib/training-dashboard";
 import type { Athlete } from "@/lib/types";
-import { type Col, columns, joinNodes, Lnk, Panel, readSet, setName, signedPct, workoutLabel } from "./texto";
+import { Seg } from "./filtros";
+import { type Col, columns, joinNodes, Lnk, Panel, readSet, setName, signedPct, type Vs, workoutLabel } from "./texto";
 
 const STATE_WORD = { faster: "mais rápido do que costuma", normal: "dentro do habitual", slower: "mais lento do que costuma" } as const;
+const PREVISTO_WORD = { faster: "mais rápido do que o previsto", normal: "dentro do previsto", slower: "mais lento do que o previsto" } as const;
+
+/* The team grid's "vs habitual | vs previsto" (spec §6.7): opens on "vs habitual" and keeps the choice on this device. */
+const MODO_KEY = "aq_t2_modo";
+/** The stored choice: only "previsto" changes it; anything else (nothing, an unknown value) is "habitual". */
+export const modoOf = (value: string | null | undefined): Vs => (value === "previsto" ? "previsto" : "habitual");
+const modoListeners = new Set<() => void>();
+function subscribeModo(listener: () => void) {
+  modoListeners.add(listener);
+  window.addEventListener("storage", listener);
+  return () => {
+    modoListeners.delete(listener);
+    window.removeEventListener("storage", listener);
+  };
+}
+function readModo(): Vs {
+  try {
+    return modoOf(localStorage.getItem(MODO_KEY));
+  } catch {
+    return "habitual";
+  }
+}
+function saveModo(modo: Vs) {
+  try {
+    localStorage.setItem(MODO_KEY, modo);
+  } catch {
+    // storage off (private mode): the grid keeps the default
+  }
+  for (const listener of modoListeners) listener();
+}
 const RECENT = 5;
 const ML = 92;
 const TOP = 32;
@@ -68,10 +100,6 @@ export function Series({
     return (
       <Panel title={title} answer={answer}>
         <TeamGrid dashboard={dashboard} athletes={athletes} cols={columns(dashboard.workouts, weekly, t)} weekly={weekly} label={title} onWorkout={onWorkout} onAthlete={onAthlete} />
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <Legend items={(["faster", "normal", "slower"] as const).map((state) => ({ label: t(STATE_WORD[state]), fill: STATE_FILL[state] }))} />
-          <span className="text-xs text-mute">{t("cada quadrado é uma série")}</span>
-        </div>
       </Panel>
     );
   }
@@ -168,6 +196,8 @@ function TeamGrid({
   onAthlete?: (id: string) => void;
 }) {
   const t = useT();
+  const modo = useSyncExternalStore(subscribeModo, readModo, () => "habitual" as const);
+  const words = modo === "previsto" ? PREVISTO_WORD : STATE_WORD;
   const cell = (athleteId: string, col: Col) => {
     const list = col.workouts.map((w) => dashboard.sessions.get(sessionId(athleteId, w.id))).filter((s): s is Session => s != null);
     return { assigned: list.length > 0, present: list.filter((s) => s.present), sets: list.filter((s) => s.present).flatMap((s) => s.sets.map((set) => ({ s, set }))) };
@@ -186,7 +216,7 @@ function TeamGrid({
           <th>{a.name}</th>
           {cols.map((col) => (
             <td key={col.id}>
-              {col.long}: {cell(a.id, col).sets.map(({ set }) => readSet(set, t)).join("; ")}
+              {col.long}: {cell(a.id, col).sets.map(({ set }) => readSet(set, t, modo)).join("; ")}
             </td>
           ))}
         </tr>
@@ -194,66 +224,82 @@ function TeamGrid({
     </tbody>
   );
   return (
-    <ChartFrame width={width} height={height} label={label} table={table}>
-      {cols.map((col, i) => {
-        const x = ML + i * cw + cw / 2;
-        const open = !weekly && onWorkout ? () => onWorkout(col.id) : undefined;
-        return (
-          <TipTarget key={col.id} tip={[col.long]} onSelect={open} hit={{ x: x - cw / 2, y: 0, width: cw, height: TOP - 2 }}>
-            {i % step === 0 && (
-              <text x={x} y={13} textAnchor="middle" fontSize={11} fill="var(--mute)">
-                {col.label}
-              </text>
-            )}
-            {col.sub && step === 1 && (
-              <text x={x} y={26} textAnchor="middle" fontSize={10} fill="var(--mute)">
-                {col.sub}
-              </text>
-            )}
-          </TipTarget>
-        );
-      })}
-      {athletes.map((a, r) => {
-        const y0 = TOP + r * rowH;
-        return (
-          <g key={a.id}>
-            <TipTarget tip={[a.name]} onSelect={onAthlete && (() => onAthlete(a.id))} hit={{ x: 0, y: y0, width: ML - 4, height: rowH }}>
-              <text x={0} y={y0 + 18} fontSize={12} fill="var(--mist)">
-                {a.name.length > 14 ? `${a.name.slice(0, 13)}…` : a.name}
-              </text>
+    <>
+      <Seg
+        label={t("Comparar com")}
+        value={modo}
+        options={[
+          ["habitual", t("vs habitual")],
+          ["previsto", t("vs previsto")],
+        ]}
+        onChange={saveModo}
+      />
+      <ChartFrame width={width} height={height} label={label} table={table}>
+        {cols.map((col, i) => {
+          const x = ML + i * cw + cw / 2;
+          const open = !weekly && onWorkout ? () => onWorkout(col.id) : undefined;
+          return (
+            <TipTarget key={col.id} tip={[col.long]} onSelect={open} hit={{ x: x - cw / 2, y: 0, width: cw, height: TOP - 2 }}>
+              {i % step === 0 && (
+                <text x={x} y={13} textAnchor="middle" fontSize={11} fill="var(--mute)">
+                  {col.label}
+                </text>
+              )}
+              {col.sub && step === 1 && (
+                <text x={x} y={26} textAnchor="middle" fontSize={10} fill="var(--mute)">
+                  {col.sub}
+                </text>
+              )}
             </TipTarget>
-            {cols.map((col, i) => {
-              const x0 = ML + i * cw;
-              const { assigned, present, sets } = cell(a.id, col);
-              if (!assigned) return null;
-              if (!present.length)
-                return weekly ? null : (
-                  <TipTarget key={col.id} tip={[t("faltou"), a.name, col.long]} hit={{ x: x0, y: y0, width: cw, height: rowH }}>
-                    <text x={x0 + cw / 2} y={y0 + 18} textAnchor="middle" fontSize={11} fill="var(--line-strong)">
-                      –
-                    </text>
-                  </TipTarget>
-                );
-              const across = Math.min(perRow, sets.length);
-              const left = x0 + (cw - (across * (SQ + GAP) - GAP)) / 2;
-              return sets.map(({ s, set }, j) => {
-                const x = left + (j % perRow) * (SQ + GAP);
-                const y = y0 + 6 + Math.floor(j / perRow) * (SQ + GAP);
-                const tip = [readSet(set, t), a.name, workoutLabel(s.workout, dashboard.workouts).long, ...(onWorkout ? [t("clica para abrir este treino")] : [])];
-                return (
-                  <TipTarget key={`${col.id}-${j}`} tip={tip} onSelect={onWorkout && (() => onWorkout(s.workout.id))} hit={{ x: x - 2, y: y - 1, width: SQ + 4, height: SQ + 2 }}>
-                    {set.state ? (
-                      <rect x={x} y={y} width={SQ} height={SQ} rx={2.5} fill={STATE_FILL[set.state]} />
-                    ) : (
-                      <rect x={x + 0.5} y={y + 0.5} width={SQ - 1} height={SQ - 1} rx={2.5} fill="none" stroke="var(--line-strong)" />
-                    )}
-                  </TipTarget>
-                );
-              });
-            })}
-          </g>
-        );
-      })}
-    </ChartFrame>
+          );
+        })}
+        {athletes.map((a, r) => {
+          const y0 = TOP + r * rowH;
+          return (
+            <g key={a.id}>
+              <TipTarget tip={[a.name]} onSelect={onAthlete && (() => onAthlete(a.id))} hit={{ x: 0, y: y0, width: ML - 4, height: rowH }}>
+                <text x={0} y={y0 + 18} fontSize={12} fill="var(--mist)">
+                  {a.name.length > 14 ? `${a.name.slice(0, 13)}…` : a.name}
+                </text>
+              </TipTarget>
+              {cols.map((col, i) => {
+                const x0 = ML + i * cw;
+                const { assigned, present, sets } = cell(a.id, col);
+                if (!assigned) return null;
+                if (!present.length)
+                  return weekly ? null : (
+                    <TipTarget key={col.id} tip={[t("faltou"), a.name, col.long]} hit={{ x: x0, y: y0, width: cw, height: rowH }}>
+                      <text x={x0 + cw / 2} y={y0 + 18} textAnchor="middle" fontSize={11} fill="var(--line-strong)">
+                        –
+                      </text>
+                    </TipTarget>
+                  );
+                const across = Math.min(perRow, sets.length);
+                const left = x0 + (cw - (across * (SQ + GAP) - GAP)) / 2;
+                return sets.map(({ s, set }, j) => {
+                  const x = left + (j % perRow) * (SQ + GAP);
+                  const y = y0 + 6 + Math.floor(j / perRow) * (SQ + GAP);
+                  const tip = [readSet(set, t, modo), a.name, workoutLabel(s.workout, dashboard.workouts).long, ...(onWorkout ? [t("clica para abrir este treino")] : [])];
+                  const state = modo === "previsto" ? set.statePrevisto : set.state;
+                  return (
+                    <TipTarget key={`${col.id}-${j}`} tip={tip} onSelect={onWorkout && (() => onWorkout(s.workout.id))} hit={{ x: x - 2, y: y - 1, width: SQ + 4, height: SQ + 2 }}>
+                      {state ? (
+                        <rect x={x} y={y} width={SQ} height={SQ} rx={2.5} fill={STATE_FILL[state]} />
+                      ) : (
+                        <rect x={x + 0.5} y={y + 0.5} width={SQ - 1} height={SQ - 1} rx={2.5} fill="none" stroke="var(--line-strong)" />
+                      )}
+                    </TipTarget>
+                  );
+                });
+              })}
+            </g>
+          );
+        })}
+      </ChartFrame>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <Legend items={(["faster", "normal", "slower"] as const).map((state) => ({ label: t(words[state]), fill: STATE_FILL[state] }))} />
+        <span className="text-xs text-mute">{t("cada quadrado é uma série")}</span>
+      </div>
+    </>
   );
 }

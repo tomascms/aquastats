@@ -7,7 +7,7 @@ import { costPoints } from "@/lib/training-cost";
 import { type Dashboard, type Session, sessionId } from "@/lib/training-dashboard";
 import type { Athlete, Workout } from "@/lib/types";
 import { EXTRA_MIN_ML, ZONES } from "./custo";
-import { TemposSerie } from "./tempos-serie";
+import { TabelaSerie } from "./tabela-serie";
 import { levelName, num, Panel, pts, readSet } from "./texto";
 
 /** One athlete in one workout (spec 6.2): what the coach sees is exactly what the swimmer sees. */
@@ -27,7 +27,7 @@ export function TreinoAtleta({
   const t = useT();
   const s = dashboard.sessions.get(sessionId(athlete.id, workout.id));
   const title = t("{name} neste treino", { name: athlete.name });
-  const note = role === "coach" ? <p className="text-sm text-mute">{t("É exatamente isto que {name} vê na sua conta.", { name: athlete.name })}</p> : null;
+  const note = role === "coach" ? <p className="text-sm text-mute">{t("{name} vê isto na sua conta, exceto o previsto, que só o treinador vê.", { name: athlete.name })}</p> : null;
   if (!s?.present)
     return (
       <Panel title={title} answer={t("{name} faltou a este treino.", { name: athlete.name })}>
@@ -43,9 +43,9 @@ export function TreinoAtleta({
             <p className="text-[0.95rem] font-semibold text-mist">{readSet(set, t)}</p>
             <h3 className="text-sm font-semibold">
               <span>{t("Tempos")}</span>{" "}
-              <span className="font-normal text-mute">· {t("azul ou laranja: mais rápido ou mais lento do que o atleta costuma (±1 %) · ● saída atrasada")}</span>
+              <span className="font-normal text-mute">· {t("dentro: habitual ±1 % ou intervalo previsto de 80 % · ● saída atrasada")}</span>
             </h3>
-            <TemposSerie set={set} sessions={[s]} athletes={[athlete]} />
+            <TabelaSerie set={set} session={s} />
           </div>
         ))}
       </Panel>

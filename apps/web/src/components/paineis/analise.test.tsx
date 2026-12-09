@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { clock } from "@/lib/race-story";
 import { describe, it } from "node:test";
 import { type ComponentProps, createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -124,7 +125,7 @@ describe("Análise", () => {
   });
 });
 
-const rep = (pct: number): RepCell => ({ logId: `l${pct}`, rep: 1, timeS: 70, pct, state: pct < -1 ? "faster" : pct > 1 ? "slower" : "normal", late: false });
+const rep = (pct: number): RepCell => ({ logId: `l${pct}`, rep: 1, timeS: 70, written: clock(70), lowS: 70, widthS: 0, pct, state: pct < -1 ? "faster" : pct > 1 ? "slower" : "normal", late: false });
 const mainSet = (pcts: number[], state: SetRead["state"]): SetRead => ({
   key: "k",
   typeKey: "t",
@@ -195,12 +196,14 @@ const trend = (key: string, window: 1 | 2, pct: number, state: SetTrend["state"]
   intensity: window === 2 ? "A2" : "A3",
   restSeconds: 90,
   visits: [
-    { date: "2026-11-17", workoutId: "w1", bestS: 70, worstS: 72 },
-    { date: "2026-11-18", workoutId: "w2", bestS: 69, worstS: 71 },
+    { date: "2026-11-17", workoutId: "w1", bestS: 70, worstS: 72, bestWritten: "1:10,0", worstWritten: "1:12,0" },
+    { date: "2026-11-18", workoutId: "w2", bestS: 69, worstS: 71, bestWritten: "1:09,0", worstWritten: "1:11,0" },
   ],
   window,
   firstBestS: 70,
   lastBestS: 70 * (1 + pct / 100),
+  firstBestWritten: clock(70),
+  lastBestWritten: clock(70 * (1 + pct / 100)),
   pct,
   state,
 });

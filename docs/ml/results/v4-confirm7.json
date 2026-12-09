@@ -1,0 +1,83 @@
+{
+ "titulo": "Torneio v4, confirm7 única, concorrente B (dados sintéticos do gerador 7)",
+ "concorrente": "B",
+ "teste": "B",
+ "referencia": "v3.0",
+ "sementes": [
+  23001,
+  23984
+ ],
+ "decisao": {
+  "ganho": true,
+  "criteria": {
+   "leaks": 0,
+   "c0": true,
+   "dmape": -0.3010661973998536,
+   "lo": -0.31712642098148475,
+   "hi": -0.28683153990012594,
+   "c1": true,
+   "dm": {
+    "stat": -7.912923054980392,
+    "p": 3.436907567720099e-10
+   },
+   "cells": {
+    "polarizada|pequeno|baixa": -0.13830339011315929,
+    "polarizada|pequeno|alta": -0.18689684110278076,
+    "polarizada|medio|baixa": -0.0971587315476274,
+    "polarizada|medio|alta": -0.26066170773164077,
+    "polarizada|grande|baixa": -0.19555258392326166,
+    "polarizada|grande|alta": -0.3134060295061462,
+    "limiar|pequeno|baixa": -0.07056397694970681,
+    "limiar|pequeno|alta": -0.2983405632207252,
+    "limiar|medio|baixa": -0.24543187773134806,
+    "limiar|medio|alta": -0.33409157531577754,
+    "limiar|grande|baixa": -0.2688771629190223,
+    "limiar|grande|alta": -0.37225036264323397,
+    "piramidal|pequeno|baixa": -0.12663907030987126,
+    "piramidal|pequeno|alta": -0.21961526971983905,
+    "piramidal|medio|baixa": -0.17329163313424661,
+    "piramidal|medio|alta": -0.2754760123526697,
+    "piramidal|grande|baixa": -0.23736348315630845,
+    "piramidal|grande|alta": -0.3443083993386491,
+    "alta|pequeno|baixa": -0.10164870965162466,
+    "alta|pequeno|alta": -0.11016526906448981,
+    "alta|medio|baixa": -0.11362119309223648,
+    "alta|medio|alta": -0.1862936527186587,
+    "alta|grande|baixa": -0.1499881793587974,
+    "alta|grande|alta": -0.20104847827048827
+   },
+   "falhadas": [],
+   "c3": true,
+   "cobertura": 0.8074588588368155,
+   "c4": true,
+   "vazias": 0,
+   "vaziasPorCelula": {},
+   "n": 51059446,
+   "clusters": 984,
+   "outros": {
+    "próxima rep": {
+     "n": 51059446,
+     "dmape": -0.45198784129836383,
+     "cobertura": 0.8094127186573862
+    },
+    "semana": {
+     "n": 51059446,
+     "dmape": 0.0,
+     "cobertura": 0.794581907527943
+    },
+    "mês": {
+     "n": 51059446,
+     "dmape": 0.0,
+     "cobertura": 0.7849832330730733
+    }
+   },
+   "c2": true,
+   "p_holm": 3.436907567720099e-10
+  },
+  "reasons": []
+ },
+ "segundos": {
+  "gerar": 241.8,
+  "total": 70684.4
+ }
+}

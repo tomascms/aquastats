@@ -33,10 +33,13 @@ _TIME_LOGS_JSON = text(
     """
     select coalesce(json_agg(json_build_object(
              'id', t.id, 'workoutId', t.workout_id, 'blockId', t.block_id, 'athleteId', t.athlete_id,
-             'repNumber', t.rep_number, 'mm', t.mm, 'ss', t.ss, 'cc', t.cc, 'splits', t.splits,
+             'repNumber', t.rep_number, 'mm', t.mm, 'ss', t.ss, 'cc', t.cc, 'precisionCs', t.precision_cs, 'splits', t.splits,
              'stroke', t.stroke, 'pending', false,
              'skipped', jsonb_path_exists(t.splits, '$[*] ? (@.skipped == true)'),
-             'recordedAt', t.recorded_at)), '[]')::text,
+             'recordedAt', t.recorded_at)
+             -- A fixed order, the unique key: without it the order follows the plan, which differs between
+             -- roles under RLS and between runs, so the same data would give a different body and ETag.
+             order by t.workout_id, t.block_id, t.athlete_id, t.rep_number), '[]')::text,
            coalesce(array_agg(distinct t.workout_id), '{}')
     from time_logs t
     where t.workout_id = any(:workouts) and (cast(:athlete as uuid) is null or t.athlete_id = cast(:athlete as uuid))
@@ -76,12 +79,15 @@ def team_snapshot(session: Session, team_id: UUID, athlete_id: UUID | None = Non
     if athlete_id:  # a swimmer: only their workouts or the ones they logged a time in (filter_swimmer_snapshot stays as the second barrier)
         logged = select(TimeLog.workout_id).where(TimeLog.athlete_id == athlete_id)
         workout_filter.append(or_(Workout.athlete_ids.any(athlete_id), Workout.id.in_(logged)))
-    # Only the columns workout_out reads: the rest of the row is never sent.
-    workouts = session.execute(
-        select(Workout.id, Workout.title, Workout.workout_date, Workout.shift, Workout.athlete_ids, Workout.blocks, Workout.extra)
+    # Only the columns workout_out reads: the rest of the row is never sent. Blocks are the bulk of a workout
+    # (45 MB over 4 seasons of demo data): they come as JSON text and are spliced in, never parsed (snapshot_body).
+    rows = session.execute(
+        select(Workout.id, Workout.title, Workout.workout_date, Workout.shift, Workout.athlete_ids,
+               func.coalesce(cast(Workout.blocks, Text), "[]").label("blocks"), Workout.extra)
         .where(*workout_filter).order_by(Workout.workout_date.desc())
     ).all()
-    workout_ids = [row.id for row in workouts]
+    workouts = [{**workout_out(row), "blocks": RawJSON(row.blocks)} for row in rows]
+    workout_ids = [row.id for row in rows]
     time_logs_json, logged_workouts = "[]", []
     if workout_ids:
         time_logs_json, logged_workouts = session.execute(
@@ -99,25 +105,12 @@ def team_snapshot(session: Session, team_id: UUID, athlete_id: UUID | None = Non
     shown_entries = session.execute(select(entry_table).where(entry_table.c.competition_id.in_(meet_ids))).all() if meet_ids else []
     entry_ids = [row.id for row in shown_entries]
     shown_results = session.execute(select(result_table).where(result_table.c.entry_id.in_(entry_ids))).all() if entry_ids else []
-    if before:  # older history: the app merges only these (loadOlderHistory)
-        return {
-            "teamName": team.name if team else "Equipa",
-            "workouts": [workout_out(row) for row in workouts],
-            "timeLogs": RawJSON(time_logs_json),
-            "competitions": [competition_out(row) for row in shown_meets],
-            "meetEntries": [entry_out(row) for row in shown_entries],
-            "meetResults": [result_out(row) for row in shown_results],
-            **{key: [] for key in ("athletes", "raceSessions", "seasonPlans", "attendance", "personalRecords", "goals",
-                                   "hrSessions")},
-            "_loggedWorkoutIds": [str(item) for item in logged_workouts],
-        }
-    races = session.scalars(
-        select(RaceSession).where(RaceSession.team_id == team_id, RaceSession.deleted_at.is_(None)).order_by(RaceSession.session_date.desc())
-    ).all()
-    plans = session.scalars(
-        select(SeasonPlan).where(SeasonPlan.team_id == team_id, SeasonPlan.deleted_at.is_(None)).order_by(SeasonPlan.start_date.desc())
-    ).all()
+    # Attendance follows the same window: every season of it made most of the first load.
     attendance_filter = [AttendanceSession.team_id == team_id, AttendanceSession.deleted_at.is_(None)]
+    if since:
+        attendance_filter.append(AttendanceSession.session_date >= since)
+    if before:
+        attendance_filter.append(AttendanceSession.session_date < before)
     marks = AttendanceSession.marks
     if athlete_id:  # a swimmer: sessions and marks of their own, cut in SQL
         marks = func.jsonb_path_query_array(
@@ -130,11 +123,29 @@ def team_snapshot(session: Session, team_id: UUID, athlete_id: UUID | None = Non
                AttendanceSession.group_name, marks.label("marks"), AttendanceSession.created_at)
         .where(*attendance_filter).order_by(AttendanceSession.session_date.desc())
     ).all()
+    if before:  # older history: the app merges only these (loadOlderHistory)
+        return {
+            "teamName": team.name if team else "Equipa",
+            "workouts": workouts,
+            "timeLogs": RawJSON(time_logs_json),
+            "competitions": [competition_out(row) for row in shown_meets],
+            "meetEntries": [entry_out(row) for row in shown_entries],
+            "meetResults": [result_out(row) for row in shown_results],
+            "attendance": [attendance_out(row) for row in attendance],
+            **{key: [] for key in ("athletes", "raceSessions", "seasonPlans", "personalRecords", "goals", "hrSessions")},
+            "_loggedWorkoutIds": [str(item) for item in logged_workouts],
+        }
+    races = session.scalars(
+        select(RaceSession).where(RaceSession.team_id == team_id, RaceSession.deleted_at.is_(None)).order_by(RaceSession.session_date.desc())
+    ).all()
+    plans = session.scalars(
+        select(SeasonPlan).where(SeasonPlan.team_id == team_id, SeasonPlan.deleted_at.is_(None)).order_by(SeasonPlan.start_date.desc())
+    ).all()
     return {
         "teamName": team.name if team else "Equipa",
         "joinCode": team.join_code if team else None,
         "athletes": [athlete_out(row) for row in athletes],
-        "workouts": [workout_out(row) for row in workouts],
+        "workouts": workouts,
         "timeLogs": RawJSON(time_logs_json),
         "competitions": [competition_out(row) for row in shown_meets],
         "meetEntries": [entry_out(row) for row in shown_entries],
@@ -149,11 +160,27 @@ def team_snapshot(session: Session, team_id: UUID, athlete_id: UUID | None = Non
     }
 
 
+def _dumps(value) -> str:
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"), default=str)
+
+
+def _workouts_json(workouts: list[dict]) -> str:
+    """Workouts with their blocks' JSON text (RawJSON, from team_snapshot) spliced in untouched."""
+    parts = []
+    for item in workouts:
+        blocks = item.get("blocks")
+        if isinstance(blocks, RawJSON):
+            parts.append(_dumps({key: value for key, value in item.items() if key != "blocks"})[:-1] + ',"blocks":' + blocks + "}")
+        else:
+            parts.append(_dumps(item))
+    return "[" + ",".join(parts) + "]"
+
+
 def snapshot_body(data: dict) -> bytes:
-    """The response body, with the time logs' JSON spliced in untouched (no re-parsing, no jsonable_encoder)."""
-    rest = {key: value for key, value in data.items() if key != "timeLogs" and not key.startswith("_")}
-    head = json.dumps(rest, ensure_ascii=False, separators=(",", ":"), default=str)
-    return (head[:-1] + ',"timeLogs":' + str(data["timeLogs"]) + "}").encode("utf-8")
+    """The response body, with the time logs' and blocks' JSON spliced in untouched (no re-parsing, no jsonable_encoder)."""
+    rest = {key: value for key, value in data.items() if key not in ("timeLogs", "workouts") and not key.startswith("_")}
+    head = _dumps(rest)
+    return (head[:-1] + ',"workouts":' + _workouts_json(data["workouts"]) + ',"timeLogs":' + str(data["timeLogs"]) + "}").encode("utf-8")
 
 
 def filter_swimmer_snapshot(data: dict, athlete_id: str) -> dict:

@@ -1,5 +1,6 @@
 import { isPlausibleRep, type TrainingRep } from "../training-context";
 import type { Gear, Intensity, Stroke, WellnessEntry } from "../types";
+import { precisionVarLog } from "./precision";
 
 /*
  * Aquastats state-space model (phase 2): what a rep should take, for one athlete, on one day.
@@ -761,7 +762,8 @@ export class AthleteFilter {
     }
     let hph = 0;
     for (let a = 0; a < obs.idx.length; a += 1) hph += obs.val[a] * ph[obs.idx[a]];
-    const noise = this.obsNoise(f.meanS) + extra.variance;
+    // A time written in whole seconds or tenths is an interval: its width adds to the observation noise (0 when exact).
+    const noise = this.obsNoise(f.meanS) + extra.variance + precisionVarLog(row);
     let innovation = y - f.logMean;
     const s = hph + noise;
     const zScore = innovation / Math.sqrt(s);

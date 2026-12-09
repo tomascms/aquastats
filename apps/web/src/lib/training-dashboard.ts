@@ -1,18 +1,38 @@
 import { athleteVolumeM } from "./athlete-volume";
-import { stateOf, type RepState } from "./explained-times";
+import { classify, habitualBand } from "./compare";
+import type { RepState } from "./explained-times";
+import { levelAt } from "./habitual";
+import { writtenTime } from "./swim-time";
 import { swumShare } from "./load";
 import { outsideNormal, type Flag, type MetricPoint } from "./normal-band";
 import { flattenInner } from "./set";
 import { setTrends, setTypeKey, type SetTrend } from "./set-evolution";
 import { annotateTrainingReps, isPlausibleRep, type TrainingRep } from "./training-context";
 import { thresholdSpeed, workoutCost, type Usual, type WorkoutCost } from "./training-cost";
-import { groupKey } from "./training-prediction";
+import type { ScreenPrediction } from "./ml/rede/screen";
+import { groupKey } from "./group-key";
 import type { Athlete, AttendanceSession, GymType, Intensity, Shift, TimeLog, WellnessEntry, Workout } from "./types";
 
 /* Data behind the training dashboards (spec 6.1, 6.2): one read per athlete × workout, built once per screen. */
 
 /** `rep`: the rep's number in its segment as written (R3 = the third), even when an earlier one has no time. */
-export type RepCell = { logId: string; rep: number; timeS: number; pct: number | null; state: RepState | null; late: boolean };
+export type RepCell = {
+  logId: string;
+  rep: number;
+  /** Midpoint of the written interval (charts, usual, means). */
+  timeS: number;
+  /** The time as written ("31", "1:13,4"); what is shown. */
+  written: string;
+  lowS: number;
+  widthS: number;
+  pct: number | null;
+  state: RepState | null;
+  late: boolean;
+  /** The prediction shown for this rep (ml/rede/screen.ts); null without one. */
+  previsto?: ScreenPrediction | null;
+  /** The written interval against the predicted 80 % interval; null without one. */
+  vsPrevisto?: RepState | null;
+};
 export type SetRead = {
   key: string;
   typeKey: string;
@@ -26,8 +46,10 @@ export type SetRead = {
   cells: RepCell[];
   /** null: no rep has a usual yet (first time this kind of set). */
   state: RepState | null;
+  /** The same majority rule over vsPrevisto; null: no rep has a predicted interval. */
+  statePrevisto?: RepState | null;
   /** The same rep number (R1 with R1…) last time and today; reps without a time on either day are left out. */
-  last: { date: string; pairs: { rep: number; before: number; today: number }[] } | null;
+  last: { date: string; pairs: { rep: number; before: number; today: number; beforeWritten: string; todayWritten: string; state: RepState }[] } | null;
 };
 export type Session = {
   workout: Workout;
@@ -49,6 +71,8 @@ export type DashboardInput = {
   to: string;
   group: string;
   historyLoaded: boolean;
+  /** The screen's predictions by time log id (ml/rede/screen.ts `screenPredictions`). */
+  previsto?: Map<string, ScreenPrediction>;
 };
 export type Dashboard = {
   athletes: Athlete[];
@@ -91,24 +115,6 @@ function quantile(sorted: number[], p: number): number {
   return sorted[i] + (h - i) * ((sorted[i + 1] ?? sorted[i]) - sorted[i]);
 }
 
-// The model's level (training-prediction levelFor, frozen there and not exported), computed the same way:
-// weighted median of every earlier rep of the same kind, half-life 28 days, at least 2 reps.
-const LEVEL_HALF_LIFE_DAYS = 28;
-const MIN_LEVEL_REFS = 2;
-const dayNumber = (iso: string) => Math.round(Date.parse(`${iso}T12:00:00Z`) / 86_400_000);
-
-/** `byTime`: the reps of one kind sorted by time. */
-function levelAt(byTime: TrainingRep[], date: string): Usual | null {
-  const earlier = byTime.filter((row) => row.date < date);
-  if (earlier.length < MIN_LEVEL_REFS) return null;
-  const today = dayNumber(date);
-  const weights = earlier.map((row) => Math.pow(0.5, (today - dayNumber(row.date)) / LEVEL_HALF_LIFE_DAYS));
-  const total = weights.reduce((sum, w) => sum + w, 0);
-  let acc = 0;
-  const i = weights.findIndex((w) => (acc += w) >= total / 2);
-  return { levelS: earlier[i < 0 ? earlier.length - 1 : i].timeS, n: earlier.length };
-}
-
 /** The usual level of each rep from `start` on and how many earlier reps of the same kind it rests on. */
 function usualOf(rows: TrainingRep[], start: string): Map<string, Usual> {
   const byKind = new Map<string, TrainingRep[]>();
@@ -127,8 +133,15 @@ function usualOf(rows: TrainingRep[], start: string): Map<string, Usual> {
   return out;
 }
 
+/** The set's state: faster or slower if at least half the reps are; null if no rep has one. */
+function majority(states: (RepState | null | undefined)[]): RepState | null {
+  const count = (state: RepState) => states.filter((s) => s === state).length;
+  if (states.every((s) => s == null)) return null;
+  return count("faster") >= states.length / 2 ? "faster" : count("slower") >= states.length / 2 ? "slower" : "normal";
+}
+
 /** Main sets of one workout: each rep against the athlete's usual, and the last time they swam the same kind of set. */
-function setReads(rows: TrainingRep[], usual: Map<string, Usual>, byType: Map<string, TrainingRep[]>, workouts: Map<string, Workout>): SetRead[] {
+function setReads(rows: TrainingRep[], usual: Map<string, Usual>, byType: Map<string, TrainingRep[]>, workouts: Map<string, Workout>, previsto?: Map<string, ScreenPrediction>): SetRead[] {
   const sets = new Map<string, TrainingRep[]>();
   for (const row of rows) push(sets, `${row.blockId}|${row.segmentIndex}|${row.round}`, row);
   return [...sets].map(([key, list]) => {
@@ -137,16 +150,22 @@ function setReads(rows: TrainingRep[], usual: Map<string, Usual>, byType: Map<st
     const cells: RepCell[] = list.map((row) => {
       const level = usual.get(row.log.id)?.levelS;
       const pct = level == null ? null : (row.timeS / level - 1) * 100;
-      return { logId: row.log.id, rep: planRep(row, workouts), timeS: row.timeS, pct, state: pct == null ? null : stateOf(pct), late: row.restSeconds != null && row.timeS > row.restSeconds };
+      const p = previsto?.get(row.log.id) ?? null;
+      return {
+        logId: row.log.id,
+        rep: planRep(row, workouts),
+        timeS: row.timeS,
+        written: writtenTime(row.log),
+        lowS: row.lowS,
+        widthS: row.precisionS,
+        pct,
+        state: level == null ? null : classify(row.lowS, row.precisionS, habitualBand(level)),
+        late: row.restSeconds != null && row.timeS > row.restSeconds,
+        previsto: p,
+        vsPrevisto: p?.lo != null && p.hi != null ? classify(row.lowS, row.precisionS, { lo: p.lo, hi: p.hi }) : null,
+      };
     });
-    const count = (state: RepState) => cells.filter((cell) => cell.state === state).length;
-    const state: RepState | null = cells.every((cell) => cell.state == null)
-      ? null
-      : count("faster") >= cells.length / 2
-        ? "faster"
-        : count("slower") >= cells.length / 2
-          ? "slower"
-          : "normal";
+    const state = majority(cells.map((cell) => cell.state));
     const typeKey = setTypeKey(first);
     const earlier = (byType.get(typeKey) ?? []).filter((row) => when(row) < when(first));
     const previous = earlier.at(-1);
@@ -155,7 +174,10 @@ function setReads(rows: TrainingRep[], usual: Map<string, Usual>, byType: Map<st
       : [];
     const pairs = cells.flatMap((cell) => {
       const was = prevSet.find((p) => planRep(p, workouts) === cell.rep);
-      return was ? [{ rep: cell.rep, before: was.timeS, today: cell.timeS }] : [];
+      // Today against the last time: today's written interval against the band around the previous midpoint.
+      return was
+        ? [{ rep: cell.rep, before: was.timeS, today: cell.timeS, beforeWritten: writtenTime(was.log), todayWritten: cell.written, state: classify(cell.lowS, cell.widthS, habitualBand(was.timeS)) }]
+        : [];
     });
     return {
       key,
@@ -169,6 +191,7 @@ function setReads(rows: TrainingRep[], usual: Map<string, Usual>, byType: Map<st
       restSeconds: first.restSeconds,
       cells,
       state,
+      statePrevisto: majority(cells.map((cell) => cell.vsPrevisto)),
       last: previous ? { date: previous.date, pairs } : null,
     };
   });
@@ -228,7 +251,7 @@ export function buildDashboard(input: DashboardInput): Dashboard {
       const present = isPresent(id, w);
       const wRows = byWorkout.get(w.id) ?? [];
       const entry = day.get(w.date);
-      const sets = present ? setReads(wRows.filter((row) => row.blockType === "main"), usual, byType, workoutById) : [];
+      const sets = present ? setReads(wRows.filter((row) => row.blockType === "main"), usual, byType, workoutById, input.previsto) : [];
       const known = sets.flatMap((set) => set.cells).filter((cell) => cell.state);
       return {
         workout: w,

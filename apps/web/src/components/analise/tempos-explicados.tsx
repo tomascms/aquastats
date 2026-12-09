@@ -21,18 +21,20 @@ import {
   type Who,
 } from "@/lib/explained-times";
 import { formatDatePt } from "@/lib/labels";
+import { explainRede, learnedRede, screenInputs } from "@/lib/ml/rede/explain";
+import { useScreen } from "@/lib/ml/rede/use-screen-prediction";
 import { formatSeconds } from "@/lib/race";
 import { leadIn, raceProfileLines } from "@/lib/race-story";
 import { raceRecords } from "@/lib/rankings";
 import { useAppState } from "@/lib/store";
 import { annotateTrainingReps, isPlausibleRep } from "@/lib/training-context";
-import { explainTrainingTargets, learnedPatterns, MIN_FACTOR_SUPPORT } from "@/lib/training-prediction";
-import type { Athlete } from "@/lib/types";
+import type { Athlete, TimeLog } from "@/lib/types";
 import { StateLegend } from "./tempos-reps";
 
-/** 26 weeks shown, plus the 6 weeks each usual time looks back on. */
+/** 26 weeks shown, plus the 6 weeks before them whose reps count towards each factor's support. */
 const SHOWN_DAYS = 182;
 const LOOKBACK_DAYS = 42;
+const NONE: TimeLog[] = [];
 
 const WEEK_TITLE: Record<WeekRead["state"], Record<Who, MessageKey>> = {
   slower: { F: "Semana mais lenta do que o costume", M: "Semana mais lenta do que o costume", "": "Semana mais lenta do que o costume" },
@@ -49,43 +51,62 @@ const TAGS_NOTE: Record<Who, MessageKey> = {
 export function TemposExplicados({ athlete }: { athlete: Athlete }) {
   const t = useT();
   const say = useSay();
-  const { workouts, timeLogs, competitions, meetEntries, meetResults, raceSessions, attendance } = useAppState();
+  const app = useAppState();
+  const { workouts, timeLogs, competitions, meetEntries, meetResults, raceSessions, attendance } = app;
   const who: Who = athlete.gender ?? "";
 
-  const data = useMemo(() => {
-    const wellness = athlete.wellness ?? [];
-    const all = annotateTrainingReps(workouts, timeLogs, athlete.id, wellness).filter(isPlausibleRep);
+  const reps = useMemo(() => {
+    const all = annotateTrainingReps(workouts, timeLogs, athlete.id, athlete.wellness ?? []).filter(isPlausibleRep);
     const last = all.reduce((max, row) => (row.date > max ? row.date : max), "");
     if (!last) return null;
     const from = addDays(last, -SHOWN_DAYS);
     const rows = all.filter((row) => row.date >= addDays(from, -LOOKBACK_DAYS));
-    const explained = explainTrainingTargets(rows);
-    const list: ExplainedRep[] = rows.filter((row) => row.date >= from && explained.has(row.log.id)).map((row) => ({ ...explained.get(row.log.id)!, row }));
-    const days = new Set(all.map((row) => row.date));
     const shown = rows.filter((row) => row.date >= from);
-    // ponytail: margin ≈ ± 2 residual SD / √(sessions with the factor); ignores the ridge shrinkage. Bootstrap by session if it matters.
-    const { effects, residualSd } = learnedPatterns(shown);
+    return { last, from, rows, shown, logs: shown.map((row) => row.log), earlier: rows.filter((row) => row.date < from).map((row) => row.log) };
+  }, [athlete, workouts, timeLogs]);
+  // One Worker job: the day base and inputs of every rep, the screen's predictions of the shown ones (Ruling 42).
+  const screen = useScreen(app, reps?.logs ?? NONE, reps?.from ?? "", reps?.last ?? "", athlete.id, reps?.earlier ?? NONE);
+
+  const data = useMemo(() => {
+    if (!reps || !screen) return null;
+    const { last, from, rows, shown } = reps;
+    const wellness = athlete.wellness ?? [];
+    const { base, features } = screenInputs(screen.reps);
+    const explained = explainRede(rows, screen.predictions, base, features);
+    const list: ExplainedRep[] = shown.filter((row) => explained.has(row.log.id)).map((row) => ({ ...explained.get(row.log.id)!, row }));
+    // ponytail: margin ≈ ± 2 residual SD / √(sessions with the factor), the residual being the screen's own out-of-sample
+    // log error on these reps. Bootstrap by session if it matters.
+    const residualSd = Math.sqrt(list.reduce((sum, rep) => sum + Math.log(rep.actualS / rep.expectedS) ** 2, 0) / Math.max(1, list.length));
     const repsPerSession = shown.length / Math.max(1, new Set(shown.map(sessionKey)).size);
-    const profile = effects
-      .filter((effect) => effect.support >= MIN_FACTOR_SUPPORT)
-      .map((effect) => ({ ...effect, marginPct: (200 * residualSd) / Math.sqrt(Math.max(1, effect.support / repsPerSession)) }));
+    // No model (none trained yet, or ML_REDE=off): nothing learned to list.
+    const profile = screen.model
+      ? learnedRede(shown, screen.model, features).effects.map((effect) => ({ ...effect, marginPct: (200 * residualSd) / Math.sqrt(Math.max(1, effect.support / repsPerSession)) }))
+      : [];
     const paces = shown.map((row) => (row.timeS / row.distanceM) * 100).sort((a, b) => a - b);
     const name = athlete.name.trim();
     const allRaces = raceRecords(competitions, meetEntries, meetResults, raceSessions, athlete.id, athlete.seedRecords).filter((race) => race.date && race.timeS > 0);
     return {
       list,
-      weeks: readWeeks(list, days),
+      weeks: readWeeks(list),
       abnormal: abnormalDays(list),
+      learned: screen.model != null,
       profile,
       name,
       lines: profileLines(profile, loadPoints(list, weeklyKm(workouts, athlete.id, attendance)), paces[Math.floor(paces.length / 2)] ?? 0),
       races: allRaces.filter((race) => race.date >= from && race.date <= last),
       raceLines: raceProfileLines(allRaces.map((record) => ({ record, leadIn: leadIn(record.date, athlete.id, workouts, wellness, attendance) }))),
     };
-  }, [athlete, workouts, timeLogs, competitions, meetEntries, meetResults, raceSessions, attendance]);
+  }, [reps, screen, athlete, workouts, competitions, meetEntries, meetResults, raceSessions, attendance]);
 
   const [picked, setPicked] = useState<string | null>(null);
 
+  if (reps && screen === undefined) {
+    return (
+      <Section>
+        <p className="mt-2 text-sm text-mute">{t("A carregar…")}</p>
+      </Section>
+    );
+  }
   if (!data || !data.weeks.length) {
     return (
       <Section>
@@ -147,9 +168,12 @@ export function TemposExplicados({ athlete }: { athlete: Athlete }) {
               </li>
             ))}
           </ul>
-        ) : (
+        ) : null}
+        {!data.learned ? (
+          <p className="mt-2 text-sm text-mute">{t("Ainda sem padrões aprendidos.")}</p>
+        ) : !data.lines.length ? (
           <p className="mt-2 text-sm text-mute">{t("Ainda sem dados suficientes para dizer o que costuma coincidir com os tempos.")}</p>
-        )}
+        ) : null}
         <p className="mt-2 text-xs text-mute">{t("Associações nos registos do atleta, não causas.")}</p>
       </div>
 
@@ -189,14 +213,16 @@ export function TemposExplicados({ athlete }: { athlete: Athlete }) {
           head={[t("Semana"), t("s por 100 m"), "%", t("Reps")]}
           rows={data.weeks.map((item) => [formatDatePt(item.week), secText(item.per100S), pctText(item.pct), String(item.n)])}
         />
-        <DetailsTable
-          caption={t("Fatores aprendidos")}
-          head={[t("Fator"), "%", t("Margem"), t("Reps")]}
-          rows={[...data.profile].sort((x, y) => Math.abs(y.pct) - Math.abs(x.pct)).map((effect) => [effect.label, pctText(effect.pct), `± ${pctText(effect.marginPct).replace("+", "")}`, String(effect.support)])}
-        />
+        {data.learned ? (
+          <DetailsTable
+            caption={t("Fatores aprendidos")}
+            head={[t("Fator"), "%", t("Margem"), t("Reps")]}
+            rows={[...data.profile].sort((x, y) => Math.abs(y.pct) - Math.abs(x.pct)).map((effect) => [effect.label, pctText(effect.pct), `± ${pctText(effect.marginPct).replace("+", "")}`, String(effect.support)])}
+          />
+        ) : null}
         <ul className="mt-2 space-y-0.5 text-xs text-mute">
-          <li>{t("Normal = diferença abaixo de 1 % face ao habitual (mediana ponderada das reps iguais anteriores).")}</li>
-          <li>{t("Só mostramos fatores vistos em 8 ou mais repetições e que se destacam da margem. O efeito combinado do contexto do dia ainda não se confirmou nos dados, por isso não entra na explicação.")}</li>
+          <li>{t("Normal = diferença abaixo de 1 % face ao nível habitual para esse tipo de repetição.")}</li>
+          <li>{t("Só mostramos fatores vistos em 8 ou mais repetições e que se destacam da margem.")}</li>
           {data.abnormal.length ? <li>{t("Dias fora do normal (todas as reps no mesmo sentido): {days}.", { days: data.abnormal.map((day) => formatDatePt(day).slice(0, 5)).join(", ") })}</li> : null}
         </ul>
       </details>

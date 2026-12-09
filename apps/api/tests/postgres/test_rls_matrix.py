@@ -24,6 +24,7 @@ TEAM_OF = {
     "hr_sessions": "team_id",
     "polar_links": "team_id",
     "prediction_ledger": "team_id",
+    "ml_rede_rows": "team_id",
     "time_logs": "(select w.team_id from workouts w where w.id = time_logs.workout_id)",
     "meet_entries": "(select c.team_id from competitions c where c.id = meet_entries.competition_id)",
     "meet_results": "(select c.team_id from meet_entries me join competitions c on c.id = me.competition_id where me.id = meet_results.entry_id)",
@@ -43,8 +44,12 @@ ATHLETE_OF = {
     "hr_sessions": "athlete_id",
     "polar_links": "athlete_id",
     "prediction_ledger": "athlete_id",
+    "ml_rede_rows": "athlete_id",
 }
 COACH_ONLY = {"audit_logs", "outbox_events", "team_invites"}
+# Readable from any team, written only in system context: the network model (each club is served only its own
+# conformal factor by the API, domain/rede.py).
+ANY_TEAM = {"ml_rede_models"}
 USER_OWNED = {"profiles", "idempotency_keys", "refresh_tokens", "password_reset_tokens", "email_verification_tokens", "oauth_accounts"}
 SYSTEM_ONLY = {"oauth_states", "saga_instances", "saga_logs"}
 NOT_FOR_THE_API = {"schema_migrations"}
@@ -64,6 +69,8 @@ def expected_sql(table: str, actor: dict) -> str | None:
     """Rows the actor may see, as a WHERE clause (admin side); None means none at all."""
     if actor["team"] is None or table in SYSTEM_ONLY or table in NOT_FOR_THE_API:
         return None
+    if table in ANY_TEAM:
+        return "true"
     if table in USER_OWNED:
         return f"user_id = '{actor['user']}'"
     if table == "parental_consents":  # yourself; a coach also the team's athletes (heart-rate uploads check it)
@@ -94,7 +101,7 @@ def test_every_table_is_classified(admin_engine):
     """A new table must be classified here (and get RLS + grants in a migration) before it ships."""
     with admin_engine.connect() as conn:
         tables = set(public_tables(conn))
-    known = set(TEAM_OF) | USER_OWNED | SYSTEM_ONLY | NOT_FOR_THE_API | {"users", "parental_consents"}
+    known = set(TEAM_OF) | USER_OWNED | SYSTEM_ONLY | NOT_FOR_THE_API | ANY_TEAM | {"users", "parental_consents"}
     assert tables - known == set(), f"unclassified tables: {sorted(tables - known)}"
 
 

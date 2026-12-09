@@ -1,6 +1,5 @@
 // Bundles the model's Web Worker into public/ml.worker.js (run by predev/prebuild; see src/lib/ml/ml-client.ts).
-// Next inlines NEXT_PUBLIC_* into the page bundle; the worker gets the same value here, or it would read `process`,
-// which does not exist in a worker, fail to load and leave the model running inline.
+// The worker must not read `process` (it does not exist in a worker): a NEXT_PUBLIC_* it needs goes in `define` here.
 import { build } from "esbuild";
 
 await build({
@@ -10,6 +9,5 @@ await build({
   minify: true,
   target: "es2022",
   outfile: "public/ml.worker.js",
-  define: { "process.env.NEXT_PUBLIC_ML_CHAMPION": JSON.stringify(process.env.NEXT_PUBLIC_ML_CHAMPION ?? "") },
   logLevel: "info",
 });

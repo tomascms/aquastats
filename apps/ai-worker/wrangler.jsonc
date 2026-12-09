@@ -5,8 +5,8 @@
   "compatibility_date": "2026-09-20",
   "workers_dev": true,
   "ai": { "binding": "AI" },
-  // API jobs (src/index.ts JOBS): warm-up ping, daily backup branch, daily retention. UTC.
-  "triggers": { "crons": ["*/5 * * * *", "0 2 * * *", "0 3 * * *"] },
+  // API jobs (src/index.ts JOBS): warm-up ping, daily backup branch, daily retention, nightly network model. UTC.
+  "triggers": { "crons": ["*/5 * * * *", "0 2 * * *", "0 3 * * *", "30 3 * * *"] },
   "vars": { "API_URL": "https://aquastats-api.vercel.app" },
   "observability": { "enabled": true }
 }

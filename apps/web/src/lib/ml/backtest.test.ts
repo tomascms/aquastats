@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { isPlausibleRep } from "../training-context";
-import { predictTrainingTargets } from "../training-prediction";
+import { annotateTrainingReps, isPlausibleRep, type TrainingRep } from "../training-context";
 import {
   bootstrapMean,
   checkCausality,
+  checkSessionLeak,
   dayNumber,
   erf,
   evaluationRows,
@@ -15,12 +15,12 @@ import {
   originOf,
   pairedSample,
   runBacktest,
+  sessionKey,
   teamData,
   type Predictor,
   type TeamData,
 } from "./backtest";
-import { legacyPredict } from "./legacy-baseline";
-import { REFERENCE_PREDICTORS } from "./predictors";
+import { lastValuePredictor, REFERENCE_PREDICTORS } from "./predictors";
 import { V1 } from "./registry";
 import { DEFAULT_VARIANT, generateDataset, SYNTHETIC_PREFIX } from "./synthetic";
 
@@ -168,37 +168,6 @@ describe("history buckets", () => {
   });
 });
 
-describe("legacy baseline engine", () => {
-  it("matches the production model exactly at the day horizon", () => {
-    let total = 0;
-    for (const [name, seed] of [["esparso", 3], ["tipico", 5]] as const) {
-      const ds = generateDataset(name, seed);
-      const data = teamData(ds);
-      const fast = legacyPredict(data, HORIZONS.day);
-      let compared = 0;
-      for (const rows of data.rows.values()) {
-        const byCourse = new Map<string, typeof rows>();
-        for (const row of rows) byCourse.set(row.course || "", [...(byCourse.get(row.course || "") ?? []), row]);
-        for (const list of byCourse.values()) {
-          for (const [id, target] of predictTrainingTargets(list)) {
-            const mine = fast.get(id);
-            assert.ok(mine, `missing ${id}`);
-            assert.ok(Math.abs(mine.mean - target.targetS) < 1e-9 * target.targetS, `${id}: ${mine.mean} vs ${target.targetS}`);
-            assert.ok(Math.abs(mine.hi! - target.highS) < 1e-7 * target.targetS, `${id} band`);
-            assert.equal(mine.confidence, target.confidence);
-            compared += 1;
-          }
-        }
-      }
-      let produced = 0;
-      for (const id of fast.keys()) if (id) produced += 1;
-      assert.equal(produced, compared);
-      total += compared;
-    }
-    assert.ok(total > 1000, `only ${total} compared`);
-  });
-});
-
 describe("causality check", () => {
   it("passes for every reference predictor in every horizon", () => {
     for (const predictor of REFERENCE_PREDICTORS) {
@@ -306,5 +275,165 @@ describe("causality check", () => {
   it("v1.0 has no leak in any horizon", () => {
     assert.ok((team.races?.size ?? 0) > 0);
     for (const h of [HORIZONS.rep, HORIZONS.day, HORIZONS.semana, HORIZONS.mes]) assert.deepEqual(checkCausality(V1, team, h), [], h.name);
+  });
+});
+
+describe("session leak check", () => {
+  const rows = [...team.rows.values()].flat();
+
+  it("sessionKey distingue o mesmo workoutId em duas datas e em dois turnos", () => {
+    const base = rows[0];
+    const otherDate: TrainingRep = { ...base, date: base.date === "2030-01-01" ? "2030-01-02" : "2030-01-01" };
+    const otherShift: TrainingRep = { ...base, shift: base.shift === "morning" ? "afternoon" : "morning" };
+    assert.notEqual(sessionKey(base), sessionKey(otherDate));
+    assert.notEqual(sessionKey(base), sessionKey(otherShift));
+  });
+
+  it("apanha um preditor que espreita a série em curso dos colegas", () => {
+    const peek: Predictor = {
+      name: "peek-series",
+      description: "mean of teammates' reps in the same series",
+      predict(input: TeamData) {
+        const out = new Map();
+        const key = (r: TrainingRep) => `${sessionKey(r)}|${r.blockId}|${r.round}|${r.segmentIndex}`;
+        const total = new Map<string, { sum: number; n: number }>();
+        for (const list of input.rows.values()) {
+          for (const r of list) {
+            const t = total.get(key(r)) ?? { sum: 0, n: 0 };
+            total.set(key(r), { sum: t.sum + r.timeS, n: t.n + 1 });
+          }
+        }
+        for (const list of input.rows.values()) {
+          for (const row of list) {
+            const t = total.get(key(row))!;
+            if (t.n > 1) out.set(row.log.id, { mean: (t.sum - row.timeS) / (t.n - 1) });
+          }
+        }
+        return out;
+      },
+    };
+    assert.ok(checkSessionLeak(peek, team, HORIZONS.rep).length > 0);
+  });
+
+  const sessionPeek: Predictor = {
+    name: "peek-session",
+    description: "mean of teammates' times in the whole session",
+    predict(input: TeamData) {
+      const out = new Map();
+      const total = new Map<string, { sum: number; n: number }>();
+      for (const list of input.rows.values()) {
+        for (const r of list) {
+          const t = total.get(sessionKey(r)) ?? { sum: 0, n: 0 };
+          total.set(sessionKey(r), { sum: t.sum + r.timeS, n: t.n + 1 });
+        }
+      }
+      for (const list of input.rows.values()) {
+        for (const row of list) {
+          const t = total.get(sessionKey(row))!;
+          const mates = list.filter((r) => sessionKey(r) === sessionKey(row));
+          const n = t.n - mates.length;
+          if (n > 0) out.set(row.log.id, { mean: (t.sum - mates.reduce((s, r) => s + r.timeS, 0)) / n });
+        }
+      }
+      return out;
+    },
+  };
+
+  it("apanha no horizonte dia um preditor que espreita a sessão dos colegas, uma vez por rep", () => {
+    const found = checkSessionLeak(sessionPeek, team, HORIZONS.day);
+    assert.ok(found.length > 0);
+    assert.ok(found.every((v) => v.cutoff.endsWith("#dia")));
+    assert.equal(new Set(found.map((v) => v.logId)).size, found.length);
+  });
+
+  it("apanha um preditor que espreita as séries seguintes do próprio atleta", () => {
+    const ownLater: Predictor = {
+      name: "own-later",
+      description: "time of the athlete's next rep in a later series of the same session",
+      predict(input: TeamData) {
+        const out = new Map();
+        for (const list of input.rows.values()) {
+          list.forEach((row, i) => {
+            const next = list.slice(i + 1).find((r) => sessionKey(r) === sessionKey(row) && (r.blockId !== row.blockId || r.round !== row.round || r.segmentIndex !== row.segmentIndex));
+            if (next) out.set(row.log.id, { mean: next.timeS });
+          });
+        }
+        return out;
+      },
+    };
+    assert.ok(checkSessionLeak(ownLater, team, HORIZONS.rep).length > 0);
+    // Teammates are never read, so the day horizon (which leaves the athlete's own reps alone) stays clean.
+    assert.deepEqual(checkSessionLeak(ownLater, team, HORIZONS.day), []);
+  });
+
+  // Equipa em que a ordem da sessão (s1, s3, s2) difere da do atleta A (s1, s2, s3): o colega B só nada s3.
+  describe("ordem das séries da sessão diferente da do atleta", () => {
+    const base = rows.find(isPlausibleRep)!;
+    const rep = (id: string, serie: number, timeS: number): TrainingRep => ({ ...base, blockId: `b${serie}`, round: 1, segmentIndex: 0, timeS, log: { ...base.log, id } });
+    const mixed: TeamData = {
+      ...team,
+      rows: new Map([
+        ["A", [rep("a1", 1, base.timeS), rep("a2", 2, base.timeS + 1), rep("a3", 3, base.timeS + 2)]],
+        ["B", [rep("b3", 3, base.timeS + 3)]],
+      ]),
+    };
+    const own = (r: TrainingRep, list: TrainingRep[]) => {
+      const order = [...new Set(list.map((x) => x.blockId))];
+      return order.indexOf(r.blockId);
+    };
+
+    it("lastValuePredictor não é apanhado por mexer em reps próprias já nadadas", () => {
+      assert.deepEqual(checkSessionLeak(lastValuePredictor, mixed, HORIZONS.rep), []);
+    });
+
+    it("continua a apanhar quem espreita a rep seguinte do próprio atleta", () => {
+      const peekOwn: Predictor = {
+        name: "peek-own-next",
+        description: "next rep of the athlete in the athlete's own order",
+        predict(input: TeamData) {
+          const out = new Map();
+          for (const list of input.rows.values()) list.forEach((row) => { const next = list.find((r) => own(r, list) === own(row, list) + 1); if (next) out.set(row.log.id, { mean: next.timeS }); });
+          return out;
+        },
+      };
+      assert.ok(checkSessionLeak(peekOwn, mixed, HORIZONS.rep).length > 0);
+    });
+
+    it("continua a apanhar quem espreita os colegas na série j", () => {
+      const peekMates: Predictor = {
+        name: "peek-mates",
+        description: "teammates' time in the same series",
+        predict(input: TeamData) {
+          const out = new Map();
+          for (const [id, list] of input.rows) for (const row of list) {
+            const mate = [...input.rows].filter(([other]) => other !== id).flatMap(([, l]) => l).find((r) => r.blockId === row.blockId);
+            if (mate) out.set(row.log.id, { mean: mate.timeS });
+          }
+          return out;
+        },
+      };
+      assert.ok(checkSessionLeak(peekMates, mixed, HORIZONS.rep).length > 0);
+    });
+  });
+
+  it("devolve [] para horizontes que não são rep nem dia", () => {
+    assert.deepEqual(checkSessionLeak(sessionPeek, team, HORIZONS.semana), []);
+  });
+
+  it("aceita lastValuePredictor", () => {
+    assert.deepEqual(checkSessionLeak(lastValuePredictor, team, HORIZONS.rep), []);
+    assert.deepEqual(checkSessionLeak(lastValuePredictor, team, HORIZONS.day), []);
+  });
+
+  it("TrainingRep.focus vem do workout", () => {
+    const athlete = dataset.athletes[0];
+    const mine = new Set(dataset.timeLogs.filter((l) => l.athleteId === athlete.id).map((l) => l.workoutId));
+    const target = dataset.workouts.find((w) => mine.has(w.id))!;
+    const withFocus = dataset.workouts.map((w) => (w.id === target.id ? { ...w, focus: "Limiar" } : { ...w, focus: undefined }));
+    const reps = annotateTrainingReps(withFocus, dataset.timeLogs, athlete.id);
+    const on = reps.filter((r) => r.workoutId === target.id);
+    assert.ok(on.length > 0);
+    assert.ok(on.every((r) => r.focus === "Limiar"));
+    assert.ok(reps.filter((r) => r.workoutId !== target.id).every((r) => r.focus === ""));
   });
 });

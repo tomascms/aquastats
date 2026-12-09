@@ -12,7 +12,7 @@ const MT = 22;
 const MB = 26;
 
 /** One visit of a kind of set per column: a line from the best rep to the worst, a dot on the best; faster on top. */
-export function VisitRange({ label, visits }: { label: string; visits: { label: string; bestS: number; worstS: number; tip: string[] }[] }) {
+export function VisitRange({ label, visits }: { label: string; visits: { label: string; bestS: number; worstS: number; bestWritten: string; worstWritten: string; tip: string[] }[] }) {
   const t = useT();
   const lo = Math.min(...visits.map((visit) => visit.bestS));
   const hi = Math.max(...visits.map((visit) => visit.worstS));
@@ -25,8 +25,8 @@ export function VisitRange({ label, visits }: { label: string; visits: { label: 
       {visits.map((visit, i) => (
         <tr key={i}>
           <th>{visit.label}</th>
-          <td>{clock(visit.bestS)}</td>
-          <td>{clock(visit.worstS)}</td>
+          <td>{visit.bestWritten}</td>
+          <td>{visit.worstWritten}</td>
         </tr>
       ))}
     </tbody>

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from aquastats_ml.seeds import SEED_SETS, resolve
+from aquastats_ml.seeds import SEED_SETS, check_confirm7, check_dev_once, resolve
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -53,7 +53,7 @@ def test_export_prefix_is_exact(tmp_path, guards_before_close):
 def test_seed_sets_match_ts():
     src = (ROOT / "apps/web/src/lib/ml/runs.ts").read_text(encoding="utf-8")
     ts = {}
-    for name in ("V2_SEED_SETS", "V3_SEED_SETS"):
+    for name in ("V2_SEED_SETS", "V3_SEED_SETS", "V4_SEED_SETS"):
         body = re.search(name + r" = \{(.*?)\} as const", src).group(1)
         ts |= {k: (int(a), int(b)) for k, a, b in re.findall(r"(\w+): \[(\d+), (\d+)\]", body)}
     assert ts == {k: (r.start, r.stop - 1) for k, r in SEED_SETS.items()}
@@ -98,3 +98,87 @@ def test_v3_sets_dev5_once_and_confirm5_spent(tmp_path):
         check_dev_once("P1", [5115], runs)
     check_dev_once("P2", [5101], runs)
     check_dev_once("P1", [5001], runs)
+
+
+def test_v4_sets():
+    assert len(resolve("tune7")) == 200
+    d = resolve("dev7")
+    assert d[0] == 21001 and d[-1] == 22000
+
+
+def test_confirm7_gasto_resolve_recusa(tmp_path):
+    for s in ("23001", "24000", "confirm7"):  # confirm7 gasto em 2026-12-01: recusa mesmo com o registo vazio
+        with pytest.raises(ValueError, match="gastas"):
+            resolve(s, tmp_path / "runs.jsonl")
+
+
+def test_confirm7_fresh(tmp_path):
+    check_confirm7(tmp_path / "runs.jsonl")  # a guarda de uso único continua a valer por si
+
+
+def _anuladas():
+    base = {"experiment": "v4-B", "fase": "confirm7", "seedSet": "g7confirm7", "seeds": [23001, 23002]}
+    return [{**base, "date": "2026-11-30T21:29:31.940Z", "status": "inicio", "kind": "confirmacao", "token": "73c10ebfafe812ef76cd3c91bf9c2459"},
+            {**base, "date": "2026-11-30T21:29:33.452Z", "status": "aborted", "kind": "confirmacao", "token": "73c10ebfafe812ef76cd3c91bf9c2459"}]
+
+
+def _escrever(p, rows):
+    p.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    return p
+
+
+def _inicio(token):
+    return {"experiment": "v4-B", "fase": "confirm7", "seedSet": "g7confirm7", "seeds": [23001], "date": "2026-12-01T10:00:00.000Z",
+            "status": "inicio", "kind": "confirmacao", "token": token}
+
+
+def test_confirm7_anuladas_nao_contam(tmp_path):
+    check_confirm7(_escrever(tmp_path / "r.jsonl", _anuladas()))
+
+
+def test_confirm7_aborted_com_outra_data_conta(tmp_path):
+    rows = _anuladas()[:1] + [{**_anuladas()[1], "date": "2026-11-30T21:29:33.453Z"}]
+    with pytest.raises(ValueError, match="confirm7"):
+        check_confirm7(_escrever(tmp_path / "r.jsonl", rows))
+
+
+def test_confirm7_token_da_corrida(tmp_path, monkeypatch):
+    monkeypatch.delenv("AQUASTATS_CONFIRM7_TOKEN", raising=False)
+    runs = _escrever(tmp_path / "r.jsonl", _anuladas() + [_inicio("T")])
+    with pytest.raises(ValueError, match="confirm7"):
+        check_confirm7(runs)  # sem a variável, o inicio gasta
+    monkeypatch.setenv("AQUASTATS_CONFIRM7_TOKEN", "T")
+    check_confirm7(runs)
+    monkeypatch.setenv("AQUASTATS_CONFIRM7_TOKEN", "outro")
+    with pytest.raises(ValueError, match="confirm7"):
+        check_confirm7(runs)
+    monkeypatch.setenv("AQUASTATS_CONFIRM7_TOKEN", "T")
+    with pytest.raises(ValueError, match="confirm7"):  # qualquer outra linha continua a gastar
+        check_confirm7(_escrever(tmp_path / "r2.jsonl", _anuladas() + [_inicio("T"), {**_inicio("T"), "status": "aborted"}]))
+
+
+def test_confirm7_gerador_em_subprocesso_com_token(tmp_path):
+    """Reprodução do erro de 2026-11-30: o gerador (outro processo) chama check_confirm7 depois do inicio da corrida."""
+    import os
+    import subprocess
+    import sys
+    runs = _escrever(tmp_path / "r.jsonl", _anuladas() + [_inicio("T")])
+    code = "import sys; from pathlib import Path; from aquastats_ml.seeds import check_confirm7; check_confirm7(Path(sys.argv[1]))"
+    env = {k: v for k, v in os.environ.items() if k != "AQUASTATS_CONFIRM7_TOKEN"}
+    assert subprocess.run([sys.executable, "-c", code, str(runs)], env={**env, "AQUASTATS_CONFIRM7_TOKEN": "T"}).returncode == 0
+    assert subprocess.run([sys.executable, "-c", code, str(runs)], env=env).returncode != 0
+
+
+def test_confirm7_once(tmp_path):
+    runs = tmp_path / "runs.jsonl"
+    runs.write_text(json.dumps({"seedSet": "g7confirm7", "seeds": [23005], "status": "aborted"}) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="confirm7"):
+        check_confirm7(runs)
+
+
+def test_dev7_once(tmp_path):
+    runs = tmp_path / "runs.jsonl"
+    runs.write_text(json.dumps({"seedSet": "g7dev7", "experiment": "v4-v4", "seeds": [21001]}) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError):
+        check_dev_once("v4-v4", [21001], runs)
+    check_dev_once("v4-B", [21001], runs)

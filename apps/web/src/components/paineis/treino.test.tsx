@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { clock } from "@/lib/race-story";
 import { describe, it } from "node:test";
 import { type ComponentProps, createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -30,6 +31,9 @@ const rep = (timeS: number, pct: number, late = false, k = 1): RepCell => ({
   logId: `l${timeS}`,
   rep: k,
   timeS,
+  written: clock(timeS),
+  lowS: timeS,
+  widthS: 0,
   pct,
   state: pct < -1 ? "faster" : pct > 1 ? "slower" : "normal",
   late,
@@ -71,8 +75,8 @@ function dashboard(): Dashboard {
           mainSet([rep(70, 0), rep(92.3, 3, true, 2)], {
             date: "2026-11-10",
             pairs: [
-              { rep: 1, before: 71, today: 70 },
-              { rep: 2, before: 91, today: 92.3 },
+              { rep: 1, before: 71, today: 70, beforeWritten: clock(71), todayWritten: clock(70), state: "faster" },
+              { rep: 2, before: 91, today: 92.3, beforeWritten: clock(91), todayWritten: clock(92.3), state: "slower" },
             ],
           }),
         ]),
@@ -207,7 +211,7 @@ describe("Treino, vista de um atleta", () => {
   it("X neste treino, com a nota da conta e as séries com tempos", () => {
     const out = view({ athleteId: "a1" });
     assert.ok(out.includes("Ana neste treino"));
-    assert.ok(out.includes("É exatamente isto que Ana vê na sua conta."));
+    assert.ok(out.includes("Ana vê isto na sua conta, exceto o previsto, que só o treinador vê."));
     assert.ok(out.includes("2×100 A2 a 1&#x27;30: dentro do habitual, 1 saída atrasada"));
     assert.equal(count(out, ">Tempos<"), 1);
     assert.equal(count(out, "Bruno"), 1, "only the chip");

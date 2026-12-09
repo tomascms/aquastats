@@ -167,5 +167,21 @@ def test_cron_needs_a_long_secret(monkeypatch):
 def test_privacy_texts_do_not_mention_rpe():
     for text in (privacy.HEALTH_BLOCKED, privacy.HEALTH_NO_BIRTH, privacy.HEALTH_NOT_AUTHORISED):
         assert "RPE" not in text
-    assert privacy.TERMS_VERSION == "2026-11-22"
+    assert privacy.TERMS_VERSION == "2026-12-09"
     assert privacy.HEALTH_CONSENT_VERSION == "2026-11-22"
+
+
+def test_rede_rows_export_the_agreed_fields_with_nan_as_null():
+    """The export is written with json.dumps: a NaN would come out as bare NaN, which is not JSON. Missing = null."""
+    nan = float("nan")
+    row = SimpleNamespace(
+        rep_id="r", team_id="t", athlete_id="a", workout_id="w", base_mean=70.0, updated_at=None,
+        rep_date=date(2026, 12, 1), feature_version="1", base_version="1.0.1+p1", features=[nan, 0.5], health=[1.5, nan, -0.5],
+        time_mid=70.5, precision_cs=100, oos_correction=nan, oos_porque=[["sleepDelta", -0.008]],
+    )
+    assert privacy._rede_row(row) == {
+        "rep_date": date(2026, 12, 1), "feature_version": "1", "base_version": "1.0.1+p1", "features": [None, 0.5],
+        "health": [1.5, None, -0.5], "time_mid": 70.5, "precision_cs": 100, "oos_correction": None,
+        "oos_porque": [["sleepDelta", -0.008]],
+    }
+    assert privacy._rede_row(SimpleNamespace(**{**vars(row), "health": None}))["health"] is None

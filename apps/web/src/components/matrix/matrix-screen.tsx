@@ -24,13 +24,13 @@ import {
 import { actions, emptyParts, useAppState } from "@/lib/store";
 import { useRecordPredictions } from "@/lib/ml/use-record-predictions";
 import { sessionFor } from "@/lib/heart-rate";
-import { isTimeComplete } from "@/lib/time-save";
+import { isTimeComplete, isTimeConfirmed } from "@/lib/time-save";
 import { pushToast } from "@/lib/toast";
 import {
   canAcceptSecondsDigit,
   clockStartField,
   commitClockParts,
-  formatTime,
+  formatTimeAsWritten,
   hasClockTime,
   isEmptyParts,
   isSubMinuteDistance,
@@ -68,7 +68,7 @@ function partsFromLog(log: TimeLog | undefined, splitAt: number | null): TimePar
   if (!log) return emptyParts();
   if (splitAt == null) {
     if (!hasClockTime(log.mm, log.ss, log.cc)) return emptyParts();
-    return partsFromNumbers(log.mm, log.ss, log.cc);
+    return partsFromNumbers(log.mm, log.ss, log.cc, log.precisionCs);
   }
   const split = (log.splits ?? []).find((item) => sameMeters(item.atM, splitAt));
   if (!split) return emptyParts();
@@ -79,7 +79,7 @@ export function MatrixScreen() {
   const t = useT();
   const params = useParams<{ id: string }>();
   const router = useRouter();
-  const { athletes, workouts, timeLogs, hrSessions, competitions, meetEntries, meetResults, raceSessions, historyLoaded } = useAppState();
+  const { athletes, workouts, timeLogs, hrSessions, competitions, meetEntries, meetResults, raceSessions, seasonPlans, historyLoaded } = useAppState();
   const races = useMemo(() => siteRaces(athletes, { competitions, meetEntries, meetResults, raceSessions }), [athletes, competitions, meetEntries, meetResults, raceSessions]);
   const seedWorkout = workouts.find((item) => item.id === params.id);
   const dayWorkouts = useMemo(
@@ -118,7 +118,8 @@ export function MatrixScreen() {
   const saveErrors = useRef(0);
   workoutIdRef.current = workout?.id;
   // Before any time of this session exists, store what the models predict for it (prediction ledger).
-  useRecordPredictions(workout, { athletes, workouts, timeLogs, races, historyLoaded });
+  // The same plans and race sessions the network model's training rows are built with (use-rede-sync.ts).
+  useRecordPredictions(workout, { athletes, workouts, timeLogs, races, plans: seasonPlans, raceSessions, historyLoaded });
 
   const present = workout ? athletes.filter((athlete) => workout.athleteIds.includes(athlete.id)) : [];
   const presentIds = present.map((athlete) => athlete.id);
@@ -199,7 +200,8 @@ export function MatrixScreen() {
     const currentWorkoutId = workoutIdRef.current;
     if (!currentCell || !currentWorkoutId || !workout) return saveChain.current;
     const raw = partsRef.current;
-    const currentParts = commitClockParts(raw);
+    // Hundredths stay as typed ("4" is tenths, not "40"): the save reads the precision from them.
+    const currentParts = { ...commitClockParts(raw), cc: raw.cc };
     partsRef.current = currentParts;
     if (raw.mm !== currentParts.mm || raw.ss !== currentParts.ss || raw.cc !== currentParts.cc) {
       setParts(currentParts);
@@ -211,7 +213,7 @@ export function MatrixScreen() {
       ? flattenInner(block)[splitRepNumber(currentCell.repNumber, innerCount(block)).innerRep - 1]?.distanceM
       : undefined;
     if (!isEmptyParts(currentParts) && !logHasTime(existing)) {
-      const complete = isTimeComplete(currentParts, distanceM);
+      const complete = isTimeConfirmed(raw, distanceM);
       if (!complete) return saveChain.current;
     }
     return queueSave(currentWorkoutId, currentCell, currentParts, splitAtRef.current, strokeRef.current, true);
@@ -402,6 +404,8 @@ export function MatrixScreen() {
 
   function commitActive() {
     const key = FIELDS[fieldRef.current];
+    // Hundredths stay as typed: padding "4" to "40" would turn tenths into hundredths.
+    if (key === "cc") return partsRef.current;
     const padded = padClockDigit(key, partsRef.current[key]);
     if (padded === partsRef.current[key]) return partsRef.current;
     const next = { ...partsRef.current, [key]: padded };
@@ -431,7 +435,7 @@ export function MatrixScreen() {
         const nextParts = commitActive();
         if (field < 2) setField((current) => (current + 1) as Field);
         else {
-          if (workout && cell && isTimeComplete(nextParts, activeRepDistance())) {
+          if (workout && cell && isTimeConfirmed(nextParts, activeRepDistance())) {
             queueSave(workout.id, cell, nextParts, splitAt, stroke, true);
           }
           move(1, 0);
@@ -867,7 +871,7 @@ function Row({
             }`}
           >
             {hasFinal ? (
-              <span className={log?.pending ? "text-sand" : "text-mist"}>{formatTime(log!.mm, log!.ss, log!.cc)}</span>
+              <span className={log?.pending ? "text-sand" : "text-mist"}>{formatTimeAsWritten(log!)}</span>
             ) : splits ? (
               <span className="text-sand">{t("{count} parc.", { count: splits })}</span>
             ) : (

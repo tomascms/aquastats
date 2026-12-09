@@ -7,6 +7,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AthleteChips } from "@/components/analise/athlete-chips";
 import { HistoryStatus } from "@/components/ui/history-status";
 import { useT } from "@/i18n/provider";
+import { useScreenPrediction } from "@/lib/ml/rede/use-screen-prediction";
 import { useAppState } from "@/lib/store";
 import { COST_VISIBLE } from "@/lib/training-cost";
 import { adjacentWorkouts, buildDashboard, type Dashboard, sessionId } from "@/lib/training-dashboard";
@@ -97,15 +98,21 @@ export function TreinoPaineis({ workout, role }: { workout: Workout; role: "coac
   const router = useRouter();
   const pathname = usePathname();
   const search = useSearchParams();
-  const { athletes, workouts, timeLogs, attendance, historyLoaded, historyError, swimmerId, teamName } = useAppState();
+  const app = useAppState();
+  const { athletes, workouts, timeLogs, attendance, historyLoaded, historyError, swimmerId, teamName } = app;
   const athleteId = role === "swimmer" ? swimmerId || null : search.get("atleta") || null;
   const pool = useMemo(
     () => athletes.filter((a) => (role === "swimmer" ? a.id === swimmerId : workout.athleteIds.includes(a.id))),
     [athletes, role, swimmerId, workout.athleteIds],
   );
+  const logs = useMemo(() => {
+    const ids = new Set(pool.map((a) => a.id));
+    return timeLogs.filter((log) => log.workoutId === workout.id && ids.has(log.athleteId) && !log.skipped);
+  }, [pool, timeLogs, workout.id]);
+  const previsto = useScreenPrediction(app, logs, workout.date, workout.date);
   const dashboard = useMemo(
-    () => buildDashboard({ athletes: pool, workouts, timeLogs, attendance, from: workout.date, to: workout.date, group: "", historyLoaded }),
-    [attendance, historyLoaded, pool, timeLogs, workout.date, workouts],
+    () => buildDashboard({ athletes: pool, workouts, timeLogs, attendance, from: workout.date, to: workout.date, group: "", historyLoaded, previsto }),
+    [attendance, historyLoaded, pool, previsto, timeLogs, workout.date, workouts],
   );
   const nav = useMemo(() => adjacentWorkouts(workouts, workout), [workouts, workout]);
   return (

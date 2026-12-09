@@ -7,6 +7,7 @@ import { NoAthletes } from "@/components/analise/athlete-chips";
 import { HistoryStatus } from "@/components/ui/history-status";
 import { useT } from "@/i18n/provider";
 import { addDays, todayIso } from "@/lib/dates";
+import { useScreenPrediction } from "@/lib/ml/rede/use-screen-prediction";
 import { useAppState } from "@/lib/store";
 import { COST_VISIBLE } from "@/lib/training-cost";
 import { buildDashboard, type Dashboard } from "@/lib/training-dashboard";
@@ -80,7 +81,8 @@ export function AnalisePaineis({ role }: { role: "coach" | "swimmer" }) {
   const router = useRouter();
   const pathname = usePathname();
   const search = useSearchParams();
-  const { athletes, workouts, timeLogs, attendance, historyLoaded, historyError, swimmerId } = useAppState();
+  const app = useAppState();
+  const { athletes, workouts, timeLogs, attendance, historyLoaded, historyError, swimmerId } = app;
   const asked = Number(search.get("periodo"));
   const period: Period = PERIODS.includes(asked as Period) ? (asked as Period) : 4;
   const weekly = search.get("ver") === "semana";
@@ -90,6 +92,14 @@ export function AnalisePaineis({ role }: { role: "coach" | "swimmer" }) {
   const groups = useMemo(() => [...new Set(pool.map((a) => a.groupName).filter((g): g is string => Boolean(g)))].sort(), [pool]);
   const to = todayIso();
   const from = addDays(to, -7 * period + 1);
+
+  // The predicted comparison (spec §6.7): the athlete panel's, or the team grid's "vs previsto" (the athletes on screen).
+  const logs = useMemo(() => {
+    const ids = new Set(view ? [view] : pool.filter((a) => !group || a.groupName === group).map((a) => a.id));
+    const inRange = new Set(workouts.filter((w) => w.date >= from && w.date <= to).map((w) => w.id));
+    return timeLogs.filter((log) => ids.has(log.athleteId) && inRange.has(log.workoutId) && !log.skipped);
+  }, [from, group, pool, timeLogs, to, view, workouts]);
+  const previsto = useScreenPrediction(app, logs, from, to, view ?? undefined);
 
   const dashboard = useMemo(
     () =>
@@ -102,8 +112,9 @@ export function AnalisePaineis({ role }: { role: "coach" | "swimmer" }) {
         to,
         group: view ? "" : group,
         historyLoaded,
+        previsto,
       }),
-    [attendance, from, group, historyLoaded, pool, timeLogs, to, view, workouts],
+    [attendance, from, group, historyLoaded, pool, previsto, timeLogs, to, view, workouts],
   );
 
   // "Ver evolução" on the profile lands here with vista=evolucao: go to that panel once, after the history is in

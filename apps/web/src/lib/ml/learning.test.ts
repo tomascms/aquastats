@@ -5,9 +5,11 @@ import type { Athlete, TimeLog } from "../types";
 import { attribute } from "./attribution";
 import { checkCausality, dayNumber, HORIZONS, isPlanned, teamData, type TeamData } from "./backtest";
 import { runStateModel } from "./forecaster";
-import { ledgerItems, promotionReport, reconcile, reconstructedOutcomes, trackRecord, type LedgerEntry, type Outcome } from "./ledger";
+import { ledgerItems, reconcile, reconstructedOutcomes, trackRecord, type LedgerEntry } from "./ledger";
 import { weeklyReport } from "./monitoring";
-import { appTeam, legacyPredictions, MODELS, statePredictions } from "./production";
+import { appTeam } from "./production";
+import { baseDay } from "./rede/base";
+import { predictRede, withGroupPrev } from "./rede/predict";
 import { PREDICTORS } from "./registry";
 import { DEFAULT_OPTIONS, IX } from "./state-model";
 import { DEFAULT_VARIANT, generateDataset } from "./synthetic";
@@ -98,6 +100,9 @@ describe("causality of the new models", () => {
 
 /* ---------- App side: planned reps, ledger, attribution, monitoring ---------- */
 
+/** What the app predicts with no network model: the base, or the habitual where it has nothing. */
+const baseOnly = (data: TeamData, want: (row: TrainingRep) => boolean) => predictRede({ team: data, plans: [], races: [], base: baseDay(data, withGroupPrev(data, want)) }, null, true, want);
+
 const appAthletes: Athlete[] = dataset.athletes.map((athlete) => ({
   id: athlete.id,
   name: athlete.name,
@@ -117,8 +122,7 @@ const logsBefore = dataset.timeLogs.filter((log) => !plannedIds.has(log.workoutI
 
 describe("app: predicting a session before it is swum", () => {
   const { team: app, planned } = appTeam(appAthletes, dataset.workouts, logsBefore, lastWorkouts);
-  const state = statePredictions(app);
-  const legacy = legacyPredictions(app);
+  const state = baseOnly(app, isPlanned);
 
   it("creates planned reps with no time and predicts every one of them", () => {
     assert.ok(planned.length > 10);
@@ -127,17 +131,17 @@ describe("app: predicting a session before it is swum", () => {
       const prediction = state.get(row.log.id);
       assert.ok(prediction && prediction.mean > 0 && prediction.lo! < prediction.mean && prediction.hi! > prediction.mean, row.log.id);
     }
-    assert.ok(planned.filter((row) => legacy.has(row.log.id)).length > planned.length * 0.3, "the current model also predicts planned reps it has history for");
   });
 
   it("explains each prediction with at most three factors", () => {
-    for (const row of planned) assert.ok(state.get(row.log.id)!.factors.length <= 3);
+    for (const row of planned) assert.ok(state.get(row.log.id)!.porque.length <= 3);
   });
 
   it("records only planned reps, and reconciles them with the times entered later (corrections re-pair)", () => {
-    const items = ledgerItems(state, planned);
+    // Each day recorded on its own day (only today's session goes to the ledger).
+    const items = [...lastDates].flatMap((date) => ledgerItems(state, planned, date));
     assert.equal(items.length, planned.filter((row) => state.has(row.log.id)).length);
-    const entries: LedgerEntry[] = items.map((item, i) => ({ ...item, id: `e${i}`, model: "estado", modelVersion: "2.0", role: "challenger", horizon: "day", predictedAt: "" }));
+    const entries: LedgerEntry[] = items.map((item, i) => ({ ...item, id: `e${i}`, model: "rede", modelVersion: "1.0", role: "champion", horizon: "day", predictedAt: "" }));
     const realLogs = dataset.timeLogs.filter((log) => plannedIds.has(log.workoutId));
     const outcomes = reconcile(entries, realLogs);
     assert.ok(outcomes.length > 0 && outcomes.length <= entries.length);
@@ -149,44 +153,10 @@ describe("app: predicting a session before it is swum", () => {
   });
 });
 
-describe("champion / challenger on real data", () => {
-  const outcome = (model: string, key: number, error: number, week: number): Outcome => ({
-    id: `${model}${key}`,
-    athleteId: "a",
-    model,
-    modelKey: `${model}@${MODELS[model as keyof typeof MODELS].version}`,
-    date: new Date(Date.UTC(2026, 0, 5 + week * 7)).toISOString().slice(0, 10),
-    repKey: `k${key}`,
-    meanS: 30 * (1 + error),
-    loS: 30 * (1 + error) - 0.6,
-    hiS: 30 * (1 + error) + 0.6,
-    sdS: 0.47,
-    actualS: 30,
-    errorPct: error * 100,
-    inside: Math.abs(error) * 30 <= 0.6,
-    crpsPct: null,
-    logId: `l${key}`,
-  });
-
-  it("is not ready without enough evidence, ready when clearly better over enough weeks", () => {
-    const few = [outcome("atual", 1, 0.02, 0), outcome("estado", 1, 0.01, 0)];
-    assert.equal(promotionReport(few, "atual", "estado").ready, false);
-    const many: Outcome[] = [];
-    for (let k = 0; k < 300; k += 1) {
-      const week = k % 10;
-      const noise = ((k * 37) % 11) / 1000;
-      many.push(outcome("atual", k, 0.018 + noise, week), outcome("estado", k, 0.008 + noise, week));
-    }
-    const report = promotionReport(many, "atual", "estado");
-    assert.equal(report.paired, 300);
-    assert.ok(report.dMape.hi < 0);
-    assert.ok(!report.missing.includes("reps") && !report.missing.includes("weeks") && !report.missing.includes("mape"));
-  });
-});
 
 describe("error attribution", () => {
   const { team: app } = appTeam(appAthletes, dataset.workouts, dataset.timeLogs);
-  const outcomes = reconstructedOutcomes(statePredictions(app), app.rows.get(athleteId)!);
+  const outcomes = reconstructedOutcomes(baseOnly(app, (row) => row.log.athleteId === athleteId), app.rows.get(athleteId)!);
 
   it("blames a typing error on the data, and a whole day off on the day", () => {
     const one = outcomes[outcomes.length - 1];
@@ -209,7 +179,7 @@ describe("error attribution", () => {
 describe("weekly learning report", () => {
   it("says what changed in a week", () => {
     const { team: app } = appTeam(appAthletes, dataset.workouts, dataset.timeLogs);
-    const outcomes = reconstructedOutcomes(statePredictions(app), app.rows.get(athleteId)!);
+    const outcomes = reconstructedOutcomes(baseOnly(app, (row) => row.log.athleteId === athleteId), app.rows.get(athleteId)!);
     const week = outcomes[Math.floor(outcomes.length * 0.7)].date;
     const monday = new Date(Date.UTC(Number(week.slice(0, 4)), Number(week.slice(5, 7)) - 1, Number(week.slice(8, 10))));
     monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));

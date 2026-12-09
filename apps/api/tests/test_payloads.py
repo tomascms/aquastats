@@ -20,6 +20,15 @@ def test_valid_password_requires_eight_chars_and_mix():
     assert valid_password("validpass123") is True
 
 
+def test_save_time_accepts_precision_and_leaves_its_check_to_the_command():
+    # The coach's device sends precisionCs on every save; the schema forbids unknown fields, so a missing field
+    # here turned every save into a 422. The value is checked by commands._precision_cs (400, "Tempo inválido.").
+    base = {"workoutId": str(uuid4()), "blockId": "b1", "athleteId": str(uuid4()), "repNumber": 1}
+    assert parse_body(SaveTimeBody, {**base, "precisionCs": 10}).model_dump(mode="json")["precisionCs"] == 10
+    assert parse_body(SaveTimeBody, base).model_dump(mode="json")["precisionCs"] is None
+    assert parse_body(SaveTimeBody, {**base, "precisionCs": 5}).model_dump(mode="json")["precisionCs"] == 5
+
+
 def test_delete_account_confirm_phrase():
     body = parse_body(DeleteAccountBody, {"confirm": "ELIMINAR", "password": "validpass123"})
     assert body.confirm == "ELIMINAR"

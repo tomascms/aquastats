@@ -1,0 +1,210 @@
+{
+ "titulo": "Torneio v4, decisão de dev7 (dados sintéticos do gerador 7)",
+ "decisao": {
+  "v4": {
+   "ganho": false,
+   "criteria": {
+    "leaks": 0,
+    "c0": true,
+    "dmape": -0.5356045801856238,
+    "lo": -0.5791623223740404,
+    "hi": -0.4969899606826045,
+    "c1": true,
+    "dm": {
+     "stat": -2.4823172809703546,
+     "p": 0.016682225360139778
+    },
+    "cells": {
+     "polarizada|pequeno|baixa": 0.07687431765738563,
+     "polarizada|pequeno|alta": -0.18526963017039957,
+     "polarizada|medio|baixa": -0.05107226704260644,
+     "polarizada|medio|alta": -0.2703559093841442,
+     "polarizada|grande|baixa": -0.4441269183819988,
+     "polarizada|grande|alta": -0.6536083935516753,
+     "limiar|pequeno|baixa": -0.18998119400585212,
+     "limiar|pequeno|alta": -0.27877086007546875,
+     "limiar|medio|baixa": -0.30694100850088224,
+     "limiar|medio|alta": -0.6577267768038929,
+     "limiar|grande|baixa": -0.6436240651827755,
+     "limiar|grande|alta": -0.668077212025205,
+     "piramidal|pequeno|baixa": -0.06706838612732649,
+     "piramidal|pequeno|alta": -0.2962339737784002,
+     "piramidal|medio|baixa": -0.006485931085915314,
+     "piramidal|medio|alta": -0.5994588536973035,
+     "piramidal|grande|baixa": -0.4144499699010039,
+     "piramidal|grande|alta": -0.6386039737212327,
+     "alta|pequeno|baixa": 0.37163970480612146,
+     "alta|pequeno|alta": 0.10435653377610858,
+     "alta|medio|baixa": 0.2955912391492019,
+     "alta|medio|alta": 0.06026726351056136,
+     "alta|grande|baixa": -0.02644462791148502,
+     "alta|grande|alta": -0.3570767752535245
+    },
+    "falhadas": [
+     "polarizada|pequeno|baixa",
+     "alta|pequeno|baixa",
+     "alta|pequeno|alta",
+     "alta|medio|baixa",
+     "alta|medio|alta"
+    ],
+    "c3": false,
+    "cobertura": 0.7956043023601832,
+    "c4": true,
+    "vazias": 189511,
+    "vaziasPorCelula": {
+     "alta|grande|alta": 17592,
+     "alta|grande|baixa": 9663,
+     "alta|medio|alta": 11583,
+     "alta|medio|baixa": 3961,
+     "alta|pequeno|alta": 3637,
+     "alta|pequeno|baixa": 2332,
+     "limiar|grande|alta": 17107,
+     "limiar|grande|baixa": 9201,
+     "limiar|medio|alta": 9781,
+     "limiar|medio|baixa": 4220,
+     "limiar|pequeno|alta": 4514,
+     "limiar|pequeno|baixa": 2632,
+     "piramidal|grande|alta": 17465,
+     "piramidal|grande|baixa": 9231,
+     "piramidal|medio|alta": 9373,
+     "piramidal|medio|baixa": 3454,
+     "piramidal|pequeno|alta": 4884,
+     "piramidal|pequeno|baixa": 2406,
+     "polarizada|grande|alta": 16262,
+     "polarizada|grande|baixa": 9550,
+     "polarizada|medio|alta": 8926,
+     "polarizada|medio|baixa": 4553,
+     "polarizada|pequeno|alta": 4402,
+     "polarizada|pequeno|baixa": 2782
+    },
+    "n": 52279119,
+    "clusters": 984,
+    "outros": {
+     "próxima rep": {
+      "n": 52279119,
+      "dmape": -0.544655578222763,
+      "cobertura": 0.79693810448489
+     },
+     "semana": {
+      "n": 52279119,
+      "dmape": -0.5016371543881231,
+      "cobertura": 0.7805618147467251
+     },
+     "mês": {
+      "n": 48795712,
+      "dmape": -0.29226741796256783,
+      "cobertura": 0.7761010844559456
+     }
+    },
+    "c2": true,
+    "p_holm": 0.016682225360139778
+   },
+   "reasons": [
+    "(3) célula polarizada|pequeno|baixa: hi 0.07687431765738563 não é < +0.05 pp",
+    "(3) célula alta|pequeno|baixa: hi 0.37163970480612146 não é < +0.05 pp",
+    "(3) célula alta|pequeno|alta: hi 0.10435653377610858 não é < +0.05 pp",
+    "(3) célula alta|medio|baixa: hi 0.2955912391492019 não é < +0.05 pp",
+    "(3) célula alta|medio|alta: hi 0.06026726351056136 não é < +0.05 pp"
+   ]
+  },
+  "B": {
+   "ganho": true,
+   "criteria": {
+    "leaks": 0,
+    "c0": true,
+    "dmape": -0.31133420327225386,
+    "lo": -0.32948292798839846,
+    "hi": -0.2964619188148073,
+    "c1": true,
+    "dm": {
+     "stat": -7.732843688878015,
+     "p": 6.397020075285143e-10
+    },
+    "cells": {
+     "polarizada|pequeno|baixa": -0.1244742175458127,
+     "polarizada|pequeno|alta": -0.20271795894349903,
+     "polarizada|medio|baixa": -0.1685894518579805,
+     "polarizada|medio|alta": -0.2501001493781468,
+     "polarizada|grande|baixa": -0.23892278077366852,
+     "polarizada|grande|alta": -0.3082510048368308,
+     "limiar|pequeno|baixa": -0.2139114591980484,
+     "limiar|pequeno|alta": -0.25957338275232494,
+     "limiar|medio|baixa": -0.29030742922882574,
+     "limiar|medio|alta": -0.386024343902864,
+     "limiar|grande|baixa": -0.2954415512285929,
+     "limiar|grande|alta": -0.34979553669458957,
+     "piramidal|pequeno|baixa": -0.14603682314245736,
+     "piramidal|pequeno|alta": -0.25178492088395515,
+     "piramidal|medio|baixa": -0.22935434524968856,
+     "piramidal|medio|alta": -0.27623282497978036,
+     "piramidal|grande|baixa": -0.27146560011085813,
+     "piramidal|grande|alta": -0.3092928130573442,
+     "alta|pequeno|baixa": -0.021741424560618196,
+     "alta|pequeno|alta": -0.10799957224094558,
+     "alta|medio|baixa": -0.11696431576475866,
+     "alta|medio|alta": -0.17049089339038953,
+     "alta|grande|baixa": -0.14867551107805213,
+     "alta|grande|alta": -0.23395435413431365
+    },
+    "falhadas": [],
+    "c3": true,
+    "cobertura": 0.8074136488793399,
+    "c4": true,
+    "vazias": 0,
+    "vaziasPorCelula": {},
+    "n": 52468630,
+    "clusters": 984,
+    "outros": {
+     "próxima rep": {
+      "n": 52468630,
+      "dmape": -0.47603345405846104,
+      "cobertura": 0.8095141230102635
+     },
+     "semana": {
+      "n": 52468630,
+      "dmape": 0.0,
+      "cobertura": 0.7944821886906519
+     },
+     "mês": {
+      "n": 52468630,
+      "dmape": 0.0,
+      "cobertura": 0.7849658357765392
+     }
+    },
+    "c2": true,
+    "p_holm": 1.2794040150570287e-09
+   },
+   "reasons": []
+  }
+ },
+ "confirm7": "B",
+ "regra": "Quem falha em dev7 pára. Se passam os dois, só o de maior ganho em dev7 vai a confirm7, uma vez, relatado passe ou não. Se nenhum passa, confirm7 não corre.",
+ "adenda": {
+  "data": "2026-11-30",
+  "secao": "Adenda 2026-11-30 (falso positivo no teste de fugas entre atletas)",
+  "fugas": {
+   "v4": {
+    "antes": 0,
+    "depois": 0,
+    "tempo": 0,
+    "rep": 0,
+    "dia": 0
+   },
+   "B": {
+    "antes": 161,
+    "depois": 0,
+    "tempo": 0,
+    "rep": 0,
+    "dia": 0
+   }
+  },
+  "original": {
+   "commit": "4a4ab9c",
+   "confirm7": null,
+   "ganho": {
+    "v4": false,
+    "B": false
+   }
+  }
+ }
+}

@@ -16,11 +16,13 @@ interface Env {
 }
 
 // Cron expression (UTC) → API job. The ping keeps a Vercel instance warm without touching the database (Neon's
-// free compute hours would not last a month awake).
-export const JOBS: Record<string, { path: string; method: "GET" | "POST"; cron: boolean }> = {
+// free compute hours would not last a month awake). `log`: the API's answer goes to the Worker logs (the network
+// training's trained/n/seconds, to watch its time against Vercel's 300 s); the others' answers may carry account ids.
+export const JOBS: Record<string, { path: string; method: "GET" | "POST"; cron: boolean; log?: true }> = {
   "*/5 * * * *": { path: "/api/v1/health", method: "GET", cron: false },
   "0 2 * * *": { path: "/api/v1/auth/internal/backup-branch", method: "POST", cron: true },
   "0 3 * * *": { path: "/api/v1/auth/internal/retention", method: "POST", cron: true },
+  "30 3 * * *": { path: "/api/v1/auth/internal/rede-train", method: "POST", cron: true, log: true },
 };
 
 export async function runJob(schedule: string, env: Env, fetcher: typeof fetch = fetch): Promise<number | null> {
@@ -32,7 +34,9 @@ export async function runJob(schedule: string, env: Env, fetcher: typeof fetch =
   const headers: Record<string, string> = { "x-edge-auth": edge, Origin: "https://aquastats.net" };
   if (job.cron) headers["x-cron-key"] = cronKey;
   const response = await fetcher(`${api}${job.path}`, { method: job.method, headers });
-  if (!response.ok) console.error(`job ${job.path}: ${response.status}`);
+  const answer = job.log ? ` ${(await response.text().catch(() => "")).slice(0, 500)}` : "";
+  if (!response.ok) console.error(`job ${job.path}: ${response.status}${answer}`);
+  else if (job.log) console.log(`job ${job.path}: ${response.status}${answer}`);
   return response.status;
 }
 

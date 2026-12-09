@@ -575,6 +575,19 @@ def _athlete_for_time(session: Session, team_id: UUID, athlete_id: UUID, workout
     return row
 
 
+def _precision_cs(value) -> int:
+    """How precisely the time was written, in centiseconds: 1 hundredths, 10 tenths, 100 whole seconds (default 1)."""
+    if value is None:
+        return 1
+    try:
+        number = int(value) if isinstance(value, (int, str)) and not isinstance(value, bool) else 0
+    except ValueError:
+        number = 0
+    if number not in (1, 10, 100):
+        raise HTTPException(status_code=400, detail="Tempo inválido.")
+    return number
+
+
 def save_time(session: Session, payload: dict, body: dict, request) -> dict:
     workout = _owned_workout(session, payload["team_uuid"], as_uuid(body.get("workoutId"), "workoutId"))
     athlete = _athlete_for_time(session, payload["team_uuid"], as_uuid(body.get("athleteId"), "athleteId"), workout)
@@ -590,6 +603,7 @@ def save_time(session: Session, payload: dict, body: dict, request) -> dict:
         raise HTTPException(status_code=400, detail="Tempo inválido.")
     if not 1 <= rep_number <= 400 or not 0 <= mm <= 99 or not 0 <= ss <= 59 or not 0 <= cc <= 99:
         raise HTTPException(status_code=400, detail="Tempo inválido.")
+    precision_cs = _precision_cs(body.get("precisionCs"))
     splits = body.get("splits") if isinstance(body.get("splits"), list) else []
     skipped = bool(body.get("skipped"))
     if skipped:
@@ -612,7 +626,7 @@ def save_time(session: Session, payload: dict, body: dict, request) -> dict:
     # never hit the unique key, and an older edit arriving late does not overwrite a newer one.
     insert = pg_insert(TimeLog).values(
         id=uuid4(), workout_id=workout.id, block_id=block_id, athlete_id=athlete.id, rep_number=rep_number,
-        mm=mm, ss=ss, cc=cc, splits=splits, stroke=stroke, recorded_by=payload["user_id"], recorded_at=now,
+        mm=mm, ss=ss, cc=cc, precision_cs=precision_cs, splits=splits, stroke=stroke, recorded_by=payload["user_id"], recorded_at=now,
         client_updated_at=edited_at,
     )
     written = session.execute(
@@ -620,7 +634,7 @@ def save_time(session: Session, payload: dict, body: dict, request) -> dict:
             index_elements=[TimeLog.workout_id, TimeLog.block_id, TimeLog.athlete_id, TimeLog.rep_number],
             set_={
                 "mm": insert.excluded.mm, "ss": insert.excluded.ss, "cc": insert.excluded.cc,
-                "splits": insert.excluded.splits,
+                "precision_cs": insert.excluded.precision_cs, "splits": insert.excluded.splits,
                 "stroke": func.coalesce(func.nullif(insert.excluded.stroke, ""), TimeLog.stroke),
                 "recorded_by": insert.excluded.recorded_by, "recorded_at": insert.excluded.recorded_at,
                 "client_updated_at": insert.excluded.client_updated_at,

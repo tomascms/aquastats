@@ -8,7 +8,7 @@ export type FiltrosValue = { period: Period; weekly: boolean; group: string; vie
 
 const PERIODS: Period[] = [2, 4, 8];
 
-function Seg<V extends string | number | boolean>({ label, value, options, onChange }: { label: string; value: V; options: [V, string][]; onChange: (value: V) => void }) {
+export function Seg<V extends string | number | boolean>({ label, value, options, onChange }: { label: string; value: V; options: [V, string][]; onChange: (value: V) => void }) {
   return (
     <div className="flex items-center gap-2">
       <span className="text-xs font-medium text-mute">{label}</span>

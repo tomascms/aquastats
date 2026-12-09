@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, SmallInteger, String, Text
+from sqlalchemy import REAL, BigInteger, Boolean, Date, DateTime, Float, ForeignKey, Integer, SmallInteger, String, Text
 from sqlalchemy.dialects.postgresql import ARRAY, INET, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -189,6 +189,8 @@ class TimeLog(Base):
     mm: Mapped[int] = mapped_column(SmallInteger, default=0)
     ss: Mapped[int] = mapped_column(SmallInteger, default=0)
     cc: Mapped[int] = mapped_column(SmallInteger, default=0)
+    # How precisely the time was written, in centiseconds (migration 020): 1 hundredths, 10 tenths, 100 seconds.
+    precision_cs: Mapped[int] = mapped_column(SmallInteger, default=1, server_default="1")
     splits: Mapped[list] = mapped_column(JSONB, default=list)
     stroke: Mapped[str] = mapped_column(Text, default="free")
     recorded_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
@@ -447,6 +449,45 @@ class PredictionLedger(Base):
     details: Mapped[dict] = mapped_column(JSONB, default=dict)
     predicted_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     predicted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class MlRedeRow(Base):
+    """A training row of the network model (migration 021), sent by a coach's device: one per rep and version.
+    NaN = missing. Health (sleep, recovery) has its own column, cleared when health consent is withdrawn."""
+
+    __tablename__ = "ml_rede_rows"
+    rep_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("time_logs.id", ondelete="CASCADE"), primary_key=True)
+    feature_version: Mapped[str] = mapped_column(Text, primary_key=True)
+    base_version: Mapped[str] = mapped_column(Text, primary_key=True)
+    team_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("teams.id", ondelete="CASCADE"))
+    athlete_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("athletes.id", ondelete="CASCADE"))
+    workout_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("workouts.id", ondelete="CASCADE"))
+    rep_date: Mapped[date] = mapped_column(Date)
+    base_mean: Mapped[float] = mapped_column(REAL)
+    base_lo: Mapped[float] = mapped_column(REAL)
+    base_hi: Mapped[float] = mapped_column(REAL)
+    features: Mapped[list] = mapped_column(ARRAY(REAL))
+    health: Mapped[list | None] = mapped_column(ARRAY(REAL), nullable=True)
+    time_mid: Mapped[float] = mapped_column(REAL)
+    precision_cs: Mapped[int] = mapped_column(SmallInteger)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Written by the nightly training (system context).
+    oos_correction: Mapped[float | None] = mapped_column(REAL, nullable=True)
+    oos_porque: Mapped[list | None] = mapped_column(JSONB, nullable=True)
+    oos_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class MlRedeModel(Base):
+    """One nightly training of the network model; the newest is active. Written only in system context."""
+
+    __tablename__ = "ml_rede_models"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    trained_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    feature_version: Mapped[str] = mapped_column(Text)
+    base_version: Mapped[str] = mapped_column(Text)
+    n_rows: Mapped[int] = mapped_column(Integer)
+    model: Mapped[dict] = mapped_column(JSONB)  # {"columns", "categorical", "dump"}
+    conformal: Mapped[dict] = mapped_column(JSONB)  # {"global": x, "teams": {"<team_id>": x}}
 
 
 class PolarLink(Base):

@@ -3,6 +3,7 @@ the inactive-account retention job, with the API on aquastats_api and the auth f
 from __future__ import annotations
 
 import base64
+import math
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -119,6 +120,18 @@ def test_export_has_my_data_and_no_secrets(api_engine, client_for, team):
     assert data["times"] and data["heartRate"]
 
 
+def test_export_includes_my_rede_rows_with_nan_as_null(world, api_engine, client_for, team):
+    with psycopg.connect(world.admin_url) as conn:  # a missing feature, as the devices store it
+        conn.execute("update ml_rede_rows set features[1] = 'NaN' where athlete_id = %s", (team.athletes[0],))
+    response = client_for(api_engine, team.swimmers[0], "swimmer", team).get("/api/v1/auth/export")
+    assert response.status_code == 200 and "NaN" not in response.text  # valid JSON
+    rows = response.json()["redeRows"]
+    assert len(rows) == 2  # the seed: two times of their own, none of their teammates'
+    assert all(set(row) == {"rep_date", "feature_version", "base_version", "features", "health", "time_mid", "precision_cs",
+                            "oos_correction", "oos_porque"} for row in rows)
+    assert all(row["features"] == [None] + [0.5] * 30 and row["health"] == [1.0] * 3 for row in rows)
+
+
 def test_retention_warns_then_deletes_after_30_days(world, anonymous, monkeypatch):
     from app.core.config import get_settings
 
@@ -184,6 +197,33 @@ def test_adult_health_consent_is_explicit_and_revocable(world, api_engine, admin
     assert {"consent.health.grant", "consent.health.withdraw"} <= set(actions)
     me = swimmer.get("/api/v1/auth/me").json()
     assert (me["consent"], me["healthConsent"]) == ("health_missing", False)
+
+
+def test_withdrawing_health_consent_clears_rede_health_and_gym_and_keeps_other_features(world, api_engine, admin_engine, client_for, team):
+    """The purge deletes the whole wellness block, gym included: the gym features of the training rows go too, as NaN
+    (missing), never 0; the other features stay."""
+    from app.domain.rede import GYM
+
+    _adult(world, team)
+    with psycopg.connect(world.admin_url) as conn:  # the nightly corrections, inferred partly from their sleep
+        conn.execute("update ml_rede_rows set oos_correction = 0.012, oos_porque = %s, oos_at = now() where team_id = %s",
+                     (Jsonb([["sleepDelta", 0.008]]), team.team))
+    swimmer = client_for(api_engine, team.swimmers[0], "swimmer", team)
+    query = text("select rep_id, health, features, oos_correction, oos_porque, oos_at, updated_at from ml_rede_rows where athlete_id = :a")
+    with admin_engine.connect() as conn:
+        stamped = {row.rep_id: row.updated_at for row in conn.execute(query, {"a": str(team.athletes[0])})}
+    assert swimmer.put("/api/v1/auth/health-consent", json={"grant": True}).status_code == 200
+    assert swimmer.put("/api/v1/auth/health-consent", json={"grant": False}).status_code == 200
+    with admin_engine.connect() as conn:
+        mine = conn.execute(query, {"a": str(team.athletes[0])}).all()
+        teammate = conn.execute(query, {"a": str(team.athletes[1])}).all()
+    assert mine and all(row.health is None for row in mine)
+    assert all(math.isnan(value) if i in GYM else value == 0.5 for row in mine for i, value in enumerate(row.features))
+    assert all((row.oos_correction, row.oos_porque, row.oos_at) == (None, None, None) for row in mine)
+    # a nightly training that read these rows before the purge must not write a correction back (rede_train.run)
+    assert all(row.updated_at > stamped[row.rep_id] for row in mine)
+    # only the athlete who withdrew
+    assert teammate and all(row.health == [1.0] * 3 and row.features == [0.5] * 31 and row.oos_correction is not None for row in teammate)
 
 
 def test_under_13_cannot_withdraw_a_consent_that_is_the_guardians(world, api_engine, admin_engine, client_for, team):

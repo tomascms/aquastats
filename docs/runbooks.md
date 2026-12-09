@@ -148,8 +148,8 @@ cd apps/ai-worker && ../web/node_modules/.bin/wrangler rollback
 Depois de um `vercel rollback`, os deploys seguintes já não passam sozinhos a produção. Para voltar ao normal:
 `npx vercel@65.4.0 promote <URL_DO_DEPLOY_NOVO>`.
 
-Modelo de previsão: `npx wrangler secret put ML_CHAMPION` com `atual` (reverte já, sem rebuild); `ML_SHADOW=off`
-para parar o desafiante.
+Modelo de previsão: `npx wrangler secret put ML_REDE` com `off` (desliga a camada da rede e os ecrãs passam à base, sem
+rebuild); `npx wrangler secret delete ML_REDE` volta a ligá-la.
 
 ## Migrações
 
@@ -161,7 +161,10 @@ para parar o desafiante.
 A migração 017 (RGPD) tem de ser aplicada **antes** do deploy da API que a usa: o modelo `User` lê
 `terms_version`, `terms_accepted_at` e `inactivity_notice_at`, e sem essas colunas qualquer login falha.
 
-### Migração 018 — PASSO DO DONO (não executado)
+Estado em 2026-12-09: produção e `staging-hardening` têm até à 021 (`schema_migrations`). A 020 e a 021 foram aplicadas
+nesse dia (ponto de restauro da produção: 11:02:48 UTC); a 021 deixou as 2 equipas de teste com `ml_rede = false`.
+
+### Migração 018 — aplicada (os passos ficam como referência)
 
 `apps/api/db/migrations/018_privacy_rls.sql` só foi testada em Postgres local. Com "autorizo" do dono:
 
@@ -212,6 +215,31 @@ que avisaria/apagaria (ids) e não grava nada. Correr à mão (valores fora do r
 curl -X POST "https://aquastats-api.vercel.app/api/v1/auth/internal/retention?dry=1" \
   -H "x-cron-key: $CRON_SECRET" -H "x-edge-auth: $EDGE_AUTH_TOKEN" -H "Origin: https://aquastats.net"
 ```
+
+## Modelo da rede: clube do piloto no treino — PASSO DO DONO (só se a equipa do piloto já existia antes da 021)
+
+`POST /api/v1/auth/internal/rede-train` treina o modelo da rede todas as noites (cron `30 3 * * *` UTC do
+`aquastats-ai`) só com as equipas com `teams.ml_rede = true`. A migração 021 põe `false` em **todas** as equipas que já
+existem quando corre (as de teste do dono); as criadas depois entram com `true`. Se a equipa do piloto já existia
+quando a 021 correu, o treino ignora-a em silêncio (`trained: false`) e o piloto mede só a base. Com "autorizo" do dono,
+depois de aplicar a 021 (secção Migrações):
+
+1. Ver as equipas: `select id, name, ml_rede from teams where deleted_at is null;`
+2. Se a equipa do piloto tem `ml_rede = false`: `update teams set ml_rede = true where id = '<id da equipa do piloto>';`
+   (só essa; as de teste ficam de fora).
+3. Correr o treino à mão (valores fora do repositório):
+
+   ```bash
+   curl -X POST "https://aquastats-api.vercel.app/api/v1/auth/internal/rede-train" \
+     -H "x-cron-key: $CRON_SECRET" -H "x-edge-auth: $EDGE_AUTH_TOKEN" -H "Origin: https://aquastats.net"
+   ```
+
+4. A resposta tem de dizer `"trained": true` (com `n` reps e `seconds`). `"trained": false` com "Menos de 200 reps com
+   alvo" quer dizer que o servidor ainda não tem linhas suficientes da equipa (os aparelhos dos treinadores enviam-nas
+   quando o histórico carrega): repetir no dia seguinte, até dar `true`. Nas noites seguintes a resposta do cron fica
+   nos logs do `aquastats-ai` (`job /api/v1/auth/internal/rede-train: 200 {...}`).
+5. Na página interna `coach/interno/piloto`, a coluna "Gravadas pela rede" tem de passar de 0 na semana a seguir ao
+   primeiro `trained: true`. Se só "Gravadas pela base" sobe, a camada da rede não está a correr: voltar ao passo 1.
 
 ## Branch diária de backup — PASSO DO DONO (não executado)
 

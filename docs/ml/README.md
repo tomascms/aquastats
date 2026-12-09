@@ -179,7 +179,7 @@ sorteadas de forma independente; testar uma matriz atleta × evento seria testar
   (P(quebra) 0,02) mas continua a falhar 4×50@45 (0,99), sem nunca ter feito um 4×50@45.
 - **Paridade**: em todas as experiências aceites nenhum subgrupo (sexo, escalão, estilo principal)
   piorou mais de 0,10 pp nem perdeu calibração (R10).
-- **Interruptor**: `ML_CHAMPION` / `ML_SHADOW` lidos em tempo de execução (reversão imediata, sem
+- **Interruptor**: `ML_REDE` lido em tempo de execução (reversão imediata, sem
   build); **alertas** de cobertura, viés e deriva a partir do ledger no painel "Histórico de acerto".
 
 ## 5. Aprendizagem contínua
@@ -216,8 +216,8 @@ Detalhe em [`monitorizacao.md`](monitorizacao.md).
   erro que sobra).
 - **Provas**: no arranque, 28 dias antes, a referência simples ganha; poucas provas por época →
   intervalos de prova só estabilizam com dezenas de provas da equipa.
-- **Horizonte de um ano**: as âncoras sazonais (3,36 % → 2,63 % na fase 6) estão prontas atrás de
-  `ML_YEAR_ANCHORS`, mas a app ainda não tem previsões a um ano para gravar em sombra.
+- **Horizonte de um ano**: as âncoras sazonais (3,36 % → 2,63 % na fase 6) estão prontas (o interruptor
+  `ML_YEAR_ANCHORS` foi retirado em 2026-12-07), mas a app ainda não tem previsões a um ano para gravar em sombra.
 - **Desempenho**: com 30 atletas e 4 épocas, o primeiro pedido de uma sessão do browser faz um
   passe completo (~3 s); o estado incremental vive em memória (um reload volta a calcular).
 - **Protocolo conservador**: componentes que só ganham com muitos dados falham a R1 (que exige

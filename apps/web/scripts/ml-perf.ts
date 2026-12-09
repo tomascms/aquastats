@@ -6,7 +6,7 @@
 import { dayNumber, HORIZONS, teamData, teamUpTo, type Dataset } from "../src/lib/ml/backtest";
 import { clearPipelineCache, runV1Pipeline, teamFingerprint } from "../src/lib/ml/pipeline";
 import { calibrated } from "../src/lib/ml/calibration";
-import { predictionsFor } from "../src/lib/ml/production";
+import { baseDay } from "../src/lib/ml/rede/base";
 import { ACCEPTED, ACCEPTED_CALIBRATION } from "../src/lib/ml/registry";
 import { stateModelPredictor } from "../src/lib/ml/predictors";
 import { DEFAULT_OPTIONS } from "../src/lib/ml/state-model";
@@ -20,7 +20,7 @@ const cases: { label: string; config: ScenarioConfig | keyof typeof SCENARIOS }[
   { label: "30 atletas, 4 épocas", config: { ...SCENARIOS.multiano, athletes: 30 } },
 ];
 
-const lines = ["| Equipa | Reps | Passe completo v1.0 (s) | Estado 2.0 em produção (s) | µs por rep (v1.0) | Memória extra (MB) | App: 1.º pedido (s) | App: mesmo dado (ms) | App: +1 dia novo (s) | Impressão digital (ms) |", "|---|---|---|---|---|---|---|---|---|---|"];
+const lines = ["| Equipa | Reps | Passe completo v1.0 (s) | Base da rede em produção (s) | µs por rep (v1.0) | Memória extra (MB) | App: 1.º pedido (s) | App: mesmo dado (ms) | App: +1 dia novo (s) | Impressão digital (ms) |", "|---|---|---|---|---|---|---|---|---|---|"];
 for (const { label, config } of cases) {
   const dataset = generateDataset(config as keyof typeof SCENARIOS, 1) as unknown as Dataset;
   const team = teamData(dataset);
@@ -32,7 +32,7 @@ for (const { label, config } of cases) {
   const v1Seconds = (performance.now() - started) / 1000;
   const heapAfter = process.memoryUsage().heapUsed;
   started = performance.now();
-  predictionsFor("estado", team);
+  baseDay(team, () => true);
   const v2Seconds = (performance.now() - started) / 1000;
   // The app's incremental pipeline: first request, the same data again, then one more day entered.
   const lastDay = Math.max(...[...team.rows.values()].flat().map((row) => dayNumber(row.date)));

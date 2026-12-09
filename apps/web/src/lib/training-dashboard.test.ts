@@ -3,7 +3,8 @@ import { describe, it } from "node:test";
 import { addDays } from "./dates";
 import { annotateTrainingReps, isPlausibleRep } from "./training-context";
 import { adjacentWorkouts, buildDashboard, sessionId, type DashboardInput } from "./training-dashboard";
-import { explainTrainingTargets } from "./training-prediction";
+import type { ScreenPrediction } from "./ml/rede/screen";
+import { habitualLevel } from "./habitual";
 import type { Athlete, AttendanceSession, AttendanceStatus, Intensity, Shift, TimeLog, WellnessEntry, Workout } from "./types";
 
 const FROM = "2026-11-01";
@@ -43,6 +44,19 @@ const log = (workoutId: string, repNumber: number, timeS: number, athleteId = "a
   pending: false,
   recordedAt: "",
 });
+describe("precisão do tempo nas reps", () => {
+  it("\"31\" em segundos inteiros é o intervalo [31, 32): ponto médio 31,5; sem precisão é exato", () => {
+    const w = workout("w1", "2026-11-02", "morning", {}, 2, 50);
+    const [whole, exact] = annotateTrainingReps([w], [{ ...log("w1", 1, 31), precisionCs: 100 }, log("w1", 2, 31)], "a");
+    assert.equal(whole.timeS, 31.5);
+    assert.equal(whole.lowS, 31);
+    assert.equal(whole.precisionS, 1);
+    assert.equal(exact.timeS, 31);
+    assert.equal(exact.lowS, 31);
+    assert.equal(exact.precisionS, 0);
+  });
+});
+
 const mark = (w: Workout, status: AttendanceStatus = "present", athleteId = "a"): AttendanceSession => ({
   id: `att-${w.id}`,
   workoutId: w.id,
@@ -103,7 +117,7 @@ describe("painéis: sessões", () => {
     const today = workout("w2", "2026-11-10");
     const timeLogs = [...[4, 3, 2, 1].map((k) => log("p1", k, 80 + k)), ...[1, 3, 4].map((k) => log("w2", k, 70 + k))];
     const d = buildDashboard(input({ workouts: [before, today], timeLogs, attendance: [mark(before), mark(today)] }));
-    assert.deepEqual(d.sessions.get(sessionId("a", "w2"))!.sets[0].last!.pairs, [
+    assert.deepEqual(d.sessions.get(sessionId("a", "w2"))!.sets[0].last!.pairs.map(({ rep, before, today }) => ({ rep, before, today })), [
       { rep: 1, before: 81, today: 71 },
       { rep: 3, before: 83, today: 73 },
       { rep: 4, before: 84, today: 74 },
@@ -208,16 +222,18 @@ describe("painéis: histórico, faixa do custo e navegação", () => {
     assert.notEqual(d.sessions.get(sessionId("a", "t2"))!.sets[0].state, null);
   });
 
-  it("o habitual de cada rep é o nível do modelo (explainTrainingTargets)", () => {
+  it("o habitual de cada rep é o nível habitual do atleta (habitualLevel)", () => {
     const workouts = Array.from({ length: 12 }, (_, k) => workout(`p${k}`, addDays(FROM, -30 + k * 4)));
     const timeLogs = workouts.flatMap((w, k) => [1, 2, 3, 4].map((r) => log(w.id, r, 70 + ((k * 5 + r * 3) % 7) * 0.3)));
     const d = buildDashboard(input({ workouts, timeLogs, attendance: workouts.map((w) => mark(w)) }));
-    const model = explainTrainingTargets(annotateTrainingReps(workouts, timeLogs, "a", [], "").filter(isPlausibleRep));
+    const reps = annotateTrainingReps(workouts, timeLogs, "a", [], "").filter(isPlausibleRep);
+    const byId = new Map(reps.map((rep) => [rep.log.id, rep]));
     const cells = workouts.filter((w) => w.date >= FROM).flatMap((w) => d.sessions.get(sessionId("a", w.id))!.sets.flatMap((set) => set.cells));
     assert.ok(cells.some((cell) => cell.pct != null));
     for (const cell of cells) {
-      const level = model.get(cell.logId);
-      assert.equal(cell.pct, level ? (level.actualS / level.levelS - 1) * 100 : null);
+      const rep = byId.get(cell.logId)!;
+      const level = habitualLevel(reps, rep);
+      assert.equal(cell.pct, level ? (rep.timeS / level.levelS - 1) * 100 : null);
     }
   });
 
@@ -239,5 +255,51 @@ describe("painéis: histórico, faixa do custo e navegação", () => {
     assert.deepEqual(adjacentWorkouts(list, b1), { prev: null, next: a2 });
     assert.deepEqual(adjacentWorkouts(list, a1), { prev: null, next: a2 });
     assert.deepEqual(adjacentWorkouts(list, none2), { prev: none, next: null });
+  });
+});
+
+describe("comparação com o intervalo na célula", () => {
+  const setup = (patch: Partial<TimeLog>) => {
+    const prior = Array.from({ length: 6 }, (_, k) => workout(`q${k}`, addDays(FROM, -30 + k * 4), "morning", {}, 1, 50));
+    const w = workout("t1", addDays(FROM, 5), "morning", {}, 1, 50);
+    const timeLogs = [...prior.map((p) => log(p.id, 1, 31.2)), { ...log(w.id, 1, 31), ...patch }];
+    const d = buildDashboard(input({ workouts: [...prior, w], timeLogs, attendance: [...prior, w].map((x) => mark(x)) }));
+    return d.sessions.get(sessionId("a", "t1"))!.sets[0].cells[0];
+  };
+  it("\"31\" (segundos inteiros) com habitual 31,2 é normal, mesmo com o ponto médio 31,5 a +1 %", () => {
+    const cell = setup({ precisionCs: 100 });
+    assert.equal(cell.written, "31");
+    assert.equal(cell.state, "normal");
+  });
+  it("corrigir para \"31,4\" (décimas) recalcula written e state", () => {
+    const cell = setup({ precisionCs: 10, cc: 40 });
+    assert.equal(cell.written, "31,4");
+    assert.equal(cell.state, "normal");
+    const slow = setup({ precisionCs: 10, ss: 32, cc: 0 });
+    assert.equal(slow.written, "32,0");
+    assert.equal(slow.state, "slower");
+  });
+});
+
+describe("comparação com o previsto", () => {
+  const w = workout("t1", "2026-11-10", "morning", {}, 3, 50);
+  const timeLogs = [log("t1", 1, 30), log("t1", 2, 31), log("t1", 3, 33)];
+  const prev = (mean: number, lo: number | null, hi: number | null): ScreenPrediction => ({ mean, lo, hi, source: "ledger", porque: [], revistaCom: [] });
+  const setOf = (previsto?: Map<string, ScreenPrediction>) => buildDashboard(input({ workouts: [w], timeLogs, previsto })).sessions.get(sessionId("a", "t1"))!.sets[0];
+
+  it("cada rep contra o seu intervalo previsto; a série segue a mesma regra de maioria", () => {
+    const set = setOf(new Map([["t1-a-1", prev(31, 30.5, 31.5)], ["t1-a-2", prev(32, 31.5, 32.5)], ["t1-a-3", prev(31, 30.5, 31.5)]]));
+    assert.deepEqual(set.cells.map((cell) => cell.vsPrevisto), ["faster", "faster", "slower"]);
+    assert.equal(set.cells[0].previsto!.mean, 31);
+    assert.equal(set.statePrevisto, "faster");
+  });
+
+  it("sem previsto ou sem intervalo → vsPrevisto null; sem nenhum → statePrevisto null", () => {
+    const set = setOf(new Map([["t1-a-1", prev(31, null, null)]]));
+    assert.deepEqual(set.cells.map((cell) => cell.vsPrevisto), [null, null, null]);
+    assert.equal(set.cells[0].previsto!.mean, 31);
+    assert.equal(set.cells[1].previsto, null);
+    assert.equal(set.statePrevisto, null);
+    assert.equal(setOf().cells[0].vsPrevisto, null);
   });
 });

@@ -5,20 +5,18 @@ import { HistoryStatus } from "@/components/ui/history-status";
 import { useT } from "@/i18n/provider";
 import { api } from "@/lib/api";
 import { weekdayIndexMonday } from "@/lib/dates";
-import { ledgerReport, modelKeyOf, PROMOTION_MIN_REPS, PROMOTION_MIN_WEEKS, type LedgerEntry } from "@/lib/ml/ledger";
-import { MODELS } from "@/lib/ml/models";
-import { PILOT, pilotReport } from "@/lib/ml/pilot-report";
+import { PROMOTION_MIN_REPS, PROMOTION_MIN_WEEKS, type LedgerEntry } from "@/lib/ml/ledger";
+import { PILOT, PILOT_DOC, pilotHeadline, pilotReport, type Measure } from "@/lib/ml/pilot-report";
 import { useAppState } from "@/lib/store";
 
 /*
- * Internal report of the v3 pilot (docs/ml/piloto-v3-pre-registo.md): no menu link, shown only to the
+ * Internal report of the rede@1.0 pilot (criteria D1–D5 of docs/ml/piloto-rede-pre-registo.md): no menu link, shown only to the
  * user ids in NEXT_PUBLIC_ML_REPORT_USERS. That is only a UI gate: the data stay behind the API and RLS
  * (the viewer must be a coach of the pilot team). D0 comes from the build (NEXT_PUBLIC_ML_PILOT_D0), so the
  * blind rule cannot be moved from the page.
  */
 const REPORT_USERS = (process.env.NEXT_PUBLIC_ML_REPORT_USERS ?? "").split(",").map((id) => id.trim()).filter(Boolean);
 const D0 = process.env.NEXT_PUBLIC_ML_PILOT_D0 ?? "";
-const ATUAL = modelKeyOf(MODELS.atual.id, MODELS.atual.version);
 /** GET /api/v1/predictions returns at most this many rows, newest first (apps/api predictions.py). */
 const LEDGER_CAP = 20000;
 
@@ -63,14 +61,6 @@ export default function PilotReportPage() {
     () => (ledger && today && historyLoaded ? pilotReport({ d0: D0, today, athletes, workouts, timeLogs, entries: ledger }) : null),
     [athletes, historyLoaded, ledger, timeLogs, today, workouts],
   );
-  // The model the coach sees keeps its weekly surveillance (monitoring §3); nothing of v3 goes in here.
-  const shown = useMemo(() => {
-    if (!ledger) return null;
-    const team = new Set(athletes.map((athlete) => athlete.id));
-    const rows = ledger.filter((entry) => team.has(entry.athleteId) && entry.targetDate >= D0 && modelKeyOf(entry.model, entry.modelVersion) === ATUAL);
-    return ledgerReport(rows, timeLogs)[0] ?? null;
-  }, [athletes, ledger, timeLogs]);
-
   if (userId == null) return <p className="text-sm text-mute">{t("A carregar…")}</p>;
   if (!allowed) return <p className="text-sm text-mute">{t("Página não disponível.")}</p>;
   if (!validD0) return <p className="text-sm text-mute">{t("D0 do piloto por fixar (NEXT_PUBLIC_ML_PILOT_D0, uma segunda-feira).")}</p>;
@@ -90,37 +80,27 @@ export default function PilotReportPage() {
     );
   }
 
-  const { sufficiency: s, criteria: c } = report;
-  const rows: [string, string, boolean][] = c
-    ? [
-        ["C1", `${t("ΔMAPE, limite superior do IC 95 %")}: ${num(c.c1.hiPp)} pp`, c.c1.pass],
-        ["C2", `${t("ΔMAPE, média das semanas")}: ${num(c.c2.meanPp)} pp`, c.c2.pass],
-        ["C3", `${t("Semanas a favor do v3")}: ${c.c3.better} / ${c.c3.weeks} (${t("mínimo")} ${c.c3.needed})`, c.c3.pass],
-        ["C4", `CRPS v3 / atual: ${num(c.c4.v3, 3)} / ${num(c.c4.atual, 3)}`, c.c4.pass],
-        ["C5", `${t("Cobertura v3 / atual")}: ${num(c.c5.v3)} / ${num(c.c5.atual)}`, c.c5.pass],
-        ["C6", `${t("Alertas persistentes do v3")}: ${c.c6.alerts.join(", ") || "—"}`, c.c6.pass],
-        [
-          "C7",
-          c.c7.subgroups.map((group) => `${group.dimension} ${group.value}: ${num(group.dMapePp)} pp (${group.pairs}${group.judged ? "" : ", " + t("só relatado")})`).join(" · ") || "—",
-          c.c7.pass,
-        ],
-        ["C8", `${t("Atletas piores > +0,10 pp")}: ${c.c8.worse} / ${c.c8.athletes}`, c.c8.pass],
-      ]
-    : [];
+  const { sufficiency: s, measures: m } = report;
+  const criterionLabel: Record<string, string> = {
+    D1: t("D1 erro médio do dia"),
+    D2: t("D2 cobertura do intervalo de 80 %"),
+    D3: t("D3 alertas persistentes"),
+    D4: t("D4 atletas com viés acima do limite"),
+    D5: t("D5 maior viés de uma zona de intensidade"),
+  };
+  const describe = (item: Measure) =>
+    t("{n} reps · erro médio {mape}% · CRPS {crps} · cobertura {coverage}", { n: item.n, mape: num(item.mapePct), crps: num(item.crpsPct, 3), coverage: num(item.coverage) });
 
   return (
     <div className="space-y-5">
       <header>
-        <h1>{t("Piloto v3 (relatório interno)")}</h1>
+        <h1>{t("Piloto da rede (relatório interno)")}</h1>
         <p className="mt-1 text-sm text-mute">{t("Equipa: {name}", { name: teamName || "—" })}</p>
         <p className="mt-1 text-sm text-mute">
           {t("D0 {d0} · avaliação desde {e0} · olhar 1 a {look1} · olhar 2 a {look2}", { d0: D0, e0: report.e0, look1: report.lookDates[0], look2: report.lookDates[1] })}
         </p>
         <p className="mt-1 text-sm font-semibold">
-          {report.look && !report.verdict ? `${t("Olhar {look}: insuficiente.", { look: report.look })} ` : null}
-          {report.verdict
-            ? t("Olhar {look}: {verdict}", { look: report.look, verdict: report.verdict })
-            : t("Às cegas: do v3 só contagens até ao olhar de {date}.", { date: report.nextLook ?? "" })}
+          {pilotHeadline(report, t)}
         </p>
       </header>
 
@@ -128,7 +108,7 @@ export default function PilotReportPage() {
         <table className="w-full text-sm">
           <thead className="bg-panel-2 text-xs text-mute">
             <tr>
-              {[t("Semana"), t("Início"), t("Reps com tempo"), t("Pares"), t("Emparelhamento"), t("Válida")].map((label) => (
+              {[t("Semana"), t("Início"), t("Reps com tempo"), t("Reps com previsão"), t("Previstas"), t("Válida"), t("Gravadas pela rede"), t("Gravadas pela base")].map((label) => (
                 <th key={label} className="px-3 py-2 text-left font-semibold">
                   {label}
                 </th>
@@ -141,9 +121,11 @@ export default function PilotReportPage() {
                 <td className="px-3 py-1.5">{week.week <= PILOT.rodagemWeeks ? `${week.week} (${t("rodagem")})` : week.week}</td>
                 <td className="px-3 py-1.5 font-mono">{week.start}</td>
                 <td className="px-3 py-1.5 font-mono">{week.timedReps}</td>
-                <td className="px-3 py-1.5 font-mono">{week.pairs}</td>
-                <td className="px-3 py-1.5 font-mono">{week.timedReps ? `${Math.round((week.pairs / week.timedReps) * 100)}%` : "—"}</td>
+                <td className="px-3 py-1.5 font-mono">{week.reps}</td>
+                <td className="px-3 py-1.5 font-mono">{week.timedReps ? `${Math.round((week.reps / week.timedReps) * 100)}%` : "—"}</td>
                 <td className="px-3 py-1.5">{week.week <= PILOT.rodagemWeeks ? "—" : week.valid ? t("Sim") : t("Não")}</td>
+                <td className="px-3 py-1.5 font-mono">{week.rede}</td>
+                <td className="px-3 py-1.5 font-mono">{week.base}</td>
               </tr>
             ))}
           </tbody>
@@ -153,38 +135,41 @@ export default function PilotReportPage() {
       <section className="rounded-xl border border-line bg-panel px-4 py-3 text-sm">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-mute">{t("Suficiência ({from} a {to})", { from: s.from, to: s.to })}</h2>
         <ul className="mt-2 space-y-1 font-mono">
-          <li>S1 {t("pares")}: {s.pairs} / {PROMOTION_MIN_REPS} {s.s1 ? "✓" : "✗"}</li>
+          <li>S1 {t("reps")}: {s.reps} / {PROMOTION_MIN_REPS} {s.s1 ? "✓" : "✗"}</li>
           <li>S2 {t("semanas válidas")}: {s.validWeeks} / {PROMOTION_MIN_WEEKS} {s.s2 ? "✓" : "✗"}</li>
-          <li>S3 {t("atletas com ≥ 20 pares")}: {s.athletes} / {PILOT.minAthletes} {s.s3 ? "✓" : "✗"}</li>
+          <li>S3 {t("atletas com ≥ 20 reps")}: {s.athletes} / {PILOT.minAthletes} {s.s3 ? "✓" : "✗"}</li>
         </ul>
       </section>
 
-      {rows.length ? (
+      {m ? (
         <section className="rounded-xl border border-line bg-panel px-4 py-3 text-sm">
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-mute">{t("Critérios")}</h2>
-          <ul className="mt-2 space-y-1">
-            {rows.map(([code, text, pass]) => (
-              <li key={code}>
-                <span className="font-mono font-semibold">{code}</span> {text} · <span className={pass ? "text-good" : "text-coral"}>{pass ? t("cumpre") : t("não cumpre")}</span>
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-mute">{t("Critérios ({doc})", { doc: PILOT_DOC.path })}</h2>
+          <ul className="mt-2 space-y-1 font-mono">
+            {m.criteria.map((item) => (
+              <li key={item.id}>
+                {criterionLabel[item.id]}: {num(item.value, 3)} {item.met ? "✓" : "✗"}
               </li>
             ))}
           </ul>
         </section>
       ) : null}
 
-      <section className="rounded-xl border border-line bg-panel px-4 py-3 text-sm">
-        <h2 className="text-xs font-semibold uppercase tracking-wide text-mute">{t("Modelo mostrado (atual@1), desde D0")}</h2>
-        <p className="mt-2 font-mono">
-          {shown
-            ? t("{n} reps · erro médio {mape}% · cobertura {coverage} · alertas: {alerts}", {
-                n: shown.record.n,
-                mape: num(shown.record.mapePct),
-                coverage: num(shown.record.coverage),
-                alerts: shown.alerts.map((alert) => alert.kind).join(", ") || "—",
-              })
-            : "—"}
-        </p>
-      </section>
+      {m ? (
+        <section className="rounded-xl border border-line bg-panel px-4 py-3 text-sm">
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-mute">{t("Medidas")}</h2>
+          <ul className="mt-2 space-y-1 font-mono">
+            <li>{t("Todas as previsões")}: {describe(m.total)}</li>
+            <li>{t("Só as da rede")}: {describe(m.camadaRede)}</li>
+            <li>{t("Alertas persistentes")}: {m.alerts.join(", ") || "—"}</li>
+            <li>
+              {t("Viés por zona de intensidade")}: {m.series.map((group) => `${group.zone} ${num(group.biasPct)}% (${group.reps}${group.judged ? "" : ", " + t("só relatado")})`).join(" · ") || "—"}
+            </li>
+            <li>
+              {m.subgroups.map((group) => `${group.dimension} ${group.value}: ${num(group.mapePct)}% (${group.reps}${group.judged ? "" : ", " + t("só relatado")})`).join(" · ") || "—"}
+            </li>
+          </ul>
+        </section>
+      ) : null}
     </div>
   );
 }

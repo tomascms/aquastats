@@ -1,0 +1,215 @@
+"""Nightly training of the network model ("rede", spec 2026-12-07 §6.3), from ml/src/aquastats_ml/v4_b.py.
+
+A LightGBM residual over the device's day base, trained on the rows of every club that takes part. Out of sample:
+a rolling origin in 28-day blocks, each block predicted by a model of earlier days only; those corrections (and their
+3 largest contributions) go back to each row, and their residuals give the conformal factor. The final model, on
+every row with a target, is what the devices download. Imported only by the cron route: numpy and lightgbm stay out
+of every other request's cold start.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from dataclasses import dataclass
+from datetime import date
+
+import numpy as np
+from sqlalchemy import insert, text
+from sqlalchemy.orm import Session
+
+from ..core.rls import set_system_context
+from .commands import _now
+from .models import MlRedeModel
+from .rede import COLUMNS, FEATURES, HEALTH, REDE_BASE_VERSION, REDE_FEATURE_VERSION
+
+CATEGORICAL = ("gymType", "sex", "seasonPhase")  # REDE_CATEGORICAL
+
+# As in v4_b.py (tuned in tune7); random_state = 0.
+LGB_PARAMS = dict(
+    objective="regression", n_estimators=200, learning_rate=0.025, num_leaves=15, min_child_samples=20,
+    subsample=0.8, subsample_freq=1, colsample_bytree=0.5, reg_lambda=100.0,
+    n_jobs=1, deterministic=True, force_row_wise=True, verbose=-1,
+)
+SEED = 0
+MIN_TREINO = 200
+PASSO_DIAS = 28
+JANELA_CONFORMAL = 56
+MIN_CONFORMAL = 20
+QUANTIL_CONFORMAL = 0.8
+PORQUE = 3
+WIDTH_S = {1: 0.0, 10: 0.1, 100: 1.0}  # precision_cs → width of the time's interval, in seconds
+MAX_MODEL_BYTES = 3_000_000  # the model goes out whole in one response; Vercel's limit is 4.5 MB
+KEEP_MODELS = 7
+UPDATE_CHUNK = 20_000  # corrections per UPDATE (~3.5 MB of JSON)
+
+
+@dataclass
+class RedeData:
+    rep_id: list[str]
+    team_id: list[str]
+    day: np.ndarray  # int (date ordinal)
+    X: np.ndarray  # float32, n × 34, NaN = missing
+    time_mid: np.ndarray
+    base_mean: np.ndarray
+    base_lo: np.ndarray
+    base_hi: np.ndarray
+    precision_cs: np.ndarray
+
+
+@dataclass
+class RedeResult:
+    dump: dict  # booster.dump_model() without feature_infos
+    conformal: dict  # {"global": x, "teams": {"<team_id>": x}}
+    corrections: list[tuple[str, float, list[tuple[str, float]]]]  # (rep_id, correction, [(column, contribution)])
+    n: int
+
+
+def weights(y: np.ndarray, time_mid: np.ndarray, precision_cs: np.ndarray) -> np.ndarray:
+    """w = s²/(s² + v_p): v_p the log variance of a uniform over the time's interval, s² the median y² of the exact
+    reps (of all when there are none). Computed on the training rows only, so no later rep reaches a model."""
+    exact = precision_cs == 1
+    s2 = float(np.median(np.square(y[exact] if exact.any() else y)))
+    width = np.array([WIDTH_S[int(p)] for p in precision_cs], dtype=float)
+    v_p = np.square(width / np.sqrt(12) / time_mid)
+    return np.where(v_p > 0, s2 / (s2 + v_p), 1.0)
+
+
+def _fit(X, y, time_mid, precision_cs):
+    import lightgbm as lgb
+
+    dataset = lgb.Dataset(X, label=y, weight=weights(y, time_mid, precision_cs), feature_name=list(COLUMNS),
+                          categorical_feature=[COLUMNS.index(c) for c in CATEGORICAL])
+    return lgb.train({**LGB_PARAMS, "random_state": SEED}, dataset)
+
+
+def _factor(residuals: np.ndarray) -> float | None:
+    return float(np.quantile(residuals, QUANTIL_CONFORMAL)) if len(residuals) >= MIN_CONFORMAL else None
+
+
+def train_rede(data: RedeData, today: int) -> RedeResult | None:
+    day = np.asarray(data.day)
+    y = np.log(data.time_mid) - np.log(data.base_mean)
+    ok = np.isfinite(y)
+    if ok.sum() < MIN_TREINO:
+        return None
+    X, tm, prec = data.X, np.asarray(data.time_mid), np.asarray(data.precision_cs)
+
+    yh = np.full(len(y), np.nan)
+    corrections = []
+    for origin in range(int(day.min()), int(day.max()) + 1, PASSO_DIAS):
+        te = np.flatnonzero((day >= origin) & (day < origin + PASSO_DIAS))
+        tr = ok & (day < origin)
+        if not len(te) or tr.sum() < MIN_TREINO:
+            continue
+        booster = _fit(X[tr], y[tr], tm[tr], prec[tr])
+        yh[te] = booster.predict(X[te])
+        contrib = booster.predict(X[te], pred_contrib=True)[:, :-1]  # last column: the expected value
+        top = np.argsort(-np.abs(contrib), axis=1, kind="stable")[:, :PORQUE]
+        for k, i in enumerate(te):
+            porque = [(COLUMNS[j], round(float(contrib[k, j]), 6)) for j in top[k] if contrib[k, j] != 0]
+            corrections.append((data.rep_id[i], float(yh[i]), porque))
+
+    with np.errstate(divide="ignore", invalid="ignore"):
+        hw = (np.log(data.base_mean / data.base_lo) + np.log(data.base_hi / data.base_mean)) / 2
+        score = np.abs(y - yh) / hw
+    window = ok & np.isfinite(yh) & (hw > 0) & (day >= today - JANELA_CONFORMAL) & (day < today)
+    team = np.asarray(data.team_id, dtype=object)
+    teams = {}
+    for t in sorted(set(team[window])):
+        factor = _factor(score[window & (team == t)])
+        if factor is not None:
+            teams[str(t)] = factor
+    overall = _factor(score[window])
+
+    dump = _fit(X[ok], y[ok], tm[ok], prec[ok]).dump_model()
+    dump.pop("feature_infos", None)  # min/max (and category lists) of every feature over every club's reps
+    return RedeResult(dump=dump, conformal={"global": 1.0 if overall is None else overall, "teams": teams},
+                      corrections=corrections, n=int(ok.sum()))
+
+
+# ── Database (system context: the rows of every club taking part) ─────────────────────────────────────────────────
+
+_IN_TRAINING = "t.ml_rede AND t.deleted_at IS NULL"
+
+
+def load(session: Session) -> tuple[RedeData, list]:
+    """The rows at the current versions of the clubs taking part, with each row's updated_at (to skip, when writing,
+    a row its device re-sent while this ran: its correction was cleared and belongs to the next night). Not the reps
+    marked skipped after they were timed (spec §6.3): their time and their row stay, so only the time log says so
+    (the test as in queries._TIME_LOGS_JSON)."""
+    rows = session.execute(text(f"""
+        SELECT r.rep_id, r.team_id, r.rep_date, r.features, r.health, r.time_mid, r.base_mean, r.base_lo, r.base_hi,
+               r.precision_cs, r.updated_at
+        FROM ml_rede_rows r JOIN teams t ON t.id = r.team_id JOIN time_logs l ON l.id = r.rep_id
+        WHERE {_IN_TRAINING} AND r.feature_version = :fv AND r.base_version = :bv
+          AND NOT jsonb_path_exists(l.splits, '$[*] ? (@.skipped == true)')
+        ORDER BY r.rep_date, r.rep_id
+    """), {"fv": REDE_FEATURE_VERSION, "bv": REDE_BASE_VERSION}).all()
+    # ponytail: the whole network in memory (~2.5 KB of Python objects per row, 240k rows ≈ 0.6 GB of the function's
+    # 2 GB; docs/ml/rede-limites-gratis.md); stream it into X with yield_per if the network grows past that
+    no_health = [np.nan] * HEALTH
+    X = np.array([list(r.features) + list(r.health if r.health is not None else no_health) for r in rows],
+                 dtype=np.float32).reshape(len(rows), FEATURES + HEALTH)
+    column = lambda name, dtype=float: np.array([getattr(r, name) for r in rows], dtype=dtype)  # noqa: E731
+    data = RedeData(
+        rep_id=[str(r.rep_id) for r in rows], team_id=[str(r.team_id) for r in rows],
+        day=np.array([r.rep_date.toordinal() for r in rows], dtype=int), X=X,
+        time_mid=column("time_mid"), base_mean=column("base_mean"), base_lo=column("base_lo"),
+        base_hi=column("base_hi"), precision_cs=column("precision_cs", int),
+    )
+    return data, [r.updated_at for r in rows]
+
+
+def run(session: Session, today: date | None = None) -> dict:
+    """The cron job. Everything is written in one transaction, after the training: if anything raises, the previous
+    model and every oos_* stay as they were."""
+    started = time.monotonic()
+    data, updated_at = load(session)
+    # The read ends here: the training may outlast the 60 s idle-in-transaction limit (db.py, migration 012). A row
+    # re-sent in between is skipped below by its updated_at.
+    session.commit()
+    result = train_rede(data, (today or _now().date()).toordinal())
+
+    def out(trained: bool, n: int, reason: str | None = None) -> dict:
+        return {"trained": trained, "n": n, "seconds": round(time.monotonic() - started, 1), **({"reason": reason} if reason else {})}
+
+    if result is None:
+        return out(False, len(data.rep_id), "Menos de 200 reps com alvo; fica o modelo anterior.")
+    model = {"columns": list(COLUMNS), "categorical": list(CATEGORICAL), "dump": result.dump}
+    size = len(json.dumps(model, separators=(",", ":"), allow_nan=False).encode())
+    if size > MAX_MODEL_BYTES:
+        return out(False, result.n, f"Modelo com {size} bytes (máximo {MAX_MODEL_BYTES}); fica o anterior.")
+
+    set_system_context(session)  # transaction-local, and this is a new transaction
+    now = _now()
+    corrected = {rep: (c, [list(item) for item in porque]) for rep, c, porque in result.corrections}
+    payload = []
+    for rep, at in zip(data.rep_id, updated_at):
+        c, p = corrected.get(rep, (None, None))
+        payload.append({"rep_id": rep, "at": at.isoformat(), "c": c, "p": p})
+    # Every row read gets this night's correction, or none (its block had < 200 earlier rows); only changed rows
+    # are written (the same data gives the same corrections, and Neon keeps every rewrite in its history). In
+    # chunks, each well inside the statement timeout.
+    for i in range(0, len(payload), UPDATE_CHUNK):
+        session.execute(text("""
+            UPDATE ml_rede_rows r
+            SET oos_correction = u.c, oos_porque = u.p, oos_at = CASE WHEN u.c IS NULL THEN NULL ELSE :now END
+            FROM jsonb_to_recordset(CAST(:rows AS jsonb)) AS u(rep_id uuid, at timestamptz, c real, p jsonb)
+            WHERE r.rep_id = u.rep_id AND r.feature_version = :fv AND r.base_version = :bv AND r.updated_at = u.at
+              AND (r.oos_correction IS DISTINCT FROM u.c OR r.oos_porque IS DISTINCT FROM u.p)
+        """), {"rows": json.dumps(payload[i:i + UPDATE_CHUNK], allow_nan=False), "now": now,
+               "fv": REDE_FEATURE_VERSION, "bv": REDE_BASE_VERSION})
+    # Clubs out of the training keep no correction from a night they were in.
+    session.execute(text(f"""
+        UPDATE ml_rede_rows r SET oos_correction = NULL, oos_porque = NULL, oos_at = NULL
+        FROM teams t WHERE t.id = r.team_id AND NOT ({_IN_TRAINING}) AND r.oos_at IS NOT NULL
+    """))
+    session.execute(insert(MlRedeModel).values(
+        trained_at=now, feature_version=REDE_FEATURE_VERSION, base_version=REDE_BASE_VERSION, n_rows=result.n,
+        model=model, conformal=result.conformal,
+    ))
+    session.execute(text(
+        "DELETE FROM ml_rede_models WHERE id NOT IN (SELECT id FROM ml_rede_models ORDER BY trained_at DESC, id DESC LIMIT :keep)"
+    ), {"keep": KEEP_MODELS})
+    return out(True, result.n)

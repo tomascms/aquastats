@@ -154,6 +154,8 @@ export type TimeLog = {
   mm: number;
   ss: number;
   cc: number;
+  /** How precisely the time was written, in centiseconds: 100 whole seconds ("31"), 10 tenths ("31,4"), 1 hundredths (absent = 1). */
+  precisionCs?: 1 | 10 | 100;
   splits: SplitTime[];
   stroke: Stroke | "";
   pending: boolean;

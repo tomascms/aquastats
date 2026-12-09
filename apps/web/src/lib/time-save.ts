@@ -8,6 +8,7 @@ import {
   isSubMinuteDistance,
   isValidSeconds,
   normalizeParts,
+  precisionOfParts,
 } from "./swim-time";
 import type { CellRef, SplitTime, Stroke, TimeLog, TimeParts } from "./types";
 
@@ -62,6 +63,15 @@ export function isTimeComplete(parts: TimeParts, distanceM?: number | null): boo
   return next.ss.length === 2 && next.cc.length === 2;
 }
 
+/**
+ * Enter or moving to another cell confirms the time once the seconds are typed: the hundredths may be left out
+ * (whole seconds). isTimeComplete stays the rule for saving while typing. Raw parts: a 1-digit ss is still half-typed.
+ */
+export function isTimeConfirmed(parts: TimeParts, distanceM?: number | null): boolean {
+  if (isTimeComplete(parts, distanceM)) return true;
+  return parts.ss.length === 2 && !isEmptyParts(parts) && isValidSeconds(parts.ss);
+}
+
 export function buildTimeDraft(
   workoutId: string,
   cell: CellRef,
@@ -71,6 +81,8 @@ export function buildTimeDraft(
   existing: TimeLog | undefined,
   skipped = false,
 ): TimeSavePayload | null {
+  // Before the commit pads the hundredths: "31" stays whole seconds, "31,4" tenths.
+  const typedPrecision = precisionOfParts(parts);
   parts = commitClockParts(parts);
   if (!isEmptyParts(parts) && !isValidSeconds(parts.ss)) return null;
   const empty = isEmptyParts(parts);
@@ -80,6 +92,8 @@ export function buildTimeDraft(
   let mm = existing?.mm ?? 0;
   let ss = existing?.ss ?? 0;
   let cc = existing?.cc ?? 0;
+  // A split edit keeps the final time, and so its precision.
+  let precisionCs = existing?.precisionCs ?? 1;
   let hasFinal = hasClockTime(mm, ss, cc);
 
   if (splitAt == null) {
@@ -87,6 +101,7 @@ export function buildTimeDraft(
     mm = empty ? 0 : normalized.mm;
     ss = empty ? 0 : normalized.ss;
     cc = empty ? 0 : normalized.cc;
+    precisionCs = empty ? 1 : typedPrecision;
   } else if (empty) {
     const index = splits.findIndex((item) => sameMeters(item.atM, splitAt));
     if (index >= 0) splits.splice(index, 1);
@@ -109,7 +124,7 @@ export function buildTimeDraft(
   const fingerprint = contentHash(
     // The edit time is part of it: going back to an earlier value (31.40 -> 31.20 -> 31.40) is a new request,
     // not a replay of the first one (which the API would answer from its idempotency cache without saving).
-    (deleting ? "delete" : JSON.stringify({ mm, ss, cc, splits, stroke: nextStroke, skipped })) + clientUpdatedAt,
+    (deleting ? "delete" : JSON.stringify({ mm, ss, cc, precisionCs, splits, stroke: nextStroke, skipped })) + clientUpdatedAt,
   );
   // Keep it short: the API caps keys, and a truncated key would drop the fingerprint.
   const idempotencyKey = `t-${stableId}-${fingerprint}`;
@@ -124,6 +139,7 @@ export function buildTimeDraft(
         mm: 0,
         ss: 0,
         cc: 0,
+        precisionCs: 1,
         splits: [],
         stroke: nextStroke,
         skipped: false,
@@ -139,6 +155,7 @@ export function buildTimeDraft(
         mm,
         ss,
         cc,
+        precisionCs,
         splits,
         stroke: nextStroke,
         skipped,

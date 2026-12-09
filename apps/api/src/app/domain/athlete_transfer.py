@@ -13,11 +13,13 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
-from .models import Athlete, Competition, Goal, HrSession, MeetEntry, PersonalRecord, PolarLink, RaceSession, TimeLog, Workout
+from .models import (
+    Athlete, Competition, Goal, HrSession, MeetEntry, MlRedeRow, PersonalRecord, PolarLink, RaceSession, TimeLog, Workout,
+)
 
 PROFILE_KEYS = ("gender", "license", "swimrankingsUrl", "swimrankingsSyncedAt", "groupName")
 
@@ -82,6 +84,9 @@ def _move(session: Session, old: Athlete, new: Athlete, stamp: datetime) -> None
     session.flush()
     for source_id, copy_id in workouts.items():
         session.execute(update(TimeLog).where(TimeLog.athlete_id == old.id, TimeLog.workout_id == source_id).values(workout_id=copy_id, athlete_id=new.id))
+    # The network model's rows were the old team's, computed in its context: they go, and the new team's devices send
+    # their own (an old row left under the old team would also block the new team's upsert of the same rep).
+    session.execute(delete(MlRedeRow).where(MlRedeRow.athlete_id == old.id))
 
     # Meets: copy each competition they have entries in, then move the entries (results follow them).
     competitions: dict[UUID, UUID] = {}

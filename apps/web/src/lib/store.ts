@@ -239,6 +239,9 @@ function applySnapshot(snapshot: Snapshot, role: AppState["role"], swimmerId = "
   const olderEntries = state.meetEntries.filter((entry) => olderMeetIds.has(entry.competitionId));
   const olderEntryIds = new Set(olderEntries.map((entry) => entry.id));
   const olderResults = state.meetResults.filter((result) => olderEntryIds.has(result.entryId));
+  // Attendance too (same window since the API cut it by date).
+  const shownAttendance = new Set((snapshot.attendance ?? []).map((session) => session.id));
+  const olderAttendance = since ? state.attendance.filter((session) => session.date < since && !shownAttendance.has(session.id)) : [];
   const pendingKeys = new Set(pendingLogs.map((log) => timeLogKey(log)));
   setState({
     role,
@@ -265,7 +268,7 @@ function applySnapshot(snapshot: Snapshot, role: AppState["role"], swimmerId = "
       laps: session.laps ?? [],
     })),
     seasonPlans: snapshot.seasonPlans ?? [],
-    attendance: snapshot.attendance ?? [],
+    attendance: [...(snapshot.attendance ?? []), ...olderAttendance],
     goals: snapshot.goals ?? [],
     hrSessions: snapshot.hrSessions ?? [],
     syncing: false,
@@ -385,6 +388,7 @@ export async function loadOlderHistory(
       const knownMeets = new Set(current.competitions.map((meet) => meet.id));
       const knownEntries = new Set(current.meetEntries.map((entry) => entry.id));
       const knownResults = new Set(current.meetResults.map((result) => result.id));
+      const knownAttendance = new Set(current.attendance.map((session) => session.id));
       return {
         ...current,
         historyLoaded: true,
@@ -404,6 +408,8 @@ export async function loadOlderHistory(
         ],
         meetEntries: [...current.meetEntries, ...older.meetEntries.filter((entry) => !knownEntries.has(entry.id))],
         meetResults: [...current.meetResults, ...older.meetResults.filter((result) => !knownResults.has(result.id))],
+        // An API from before the attendance window sends none here (it was all in the recent snapshot).
+        attendance: [...current.attendance, ...(older.attendance ?? []).filter((session) => !knownAttendance.has(session.id))],
       };
     });
   } catch {
@@ -474,6 +480,7 @@ function applyTimeDraft(draft: TimeSavePayload, nextStroke: string) {
     mm: Number(payload.mm),
     ss: Number(payload.ss),
     cc: Number(payload.cc),
+    precisionCs: (payload.precisionCs as TimeLog["precisionCs"]) ?? 1,
     splits: (payload.splits as SplitTime[]) ?? [],
     stroke: (String(payload.stroke || nextStroke) as TimeLog["stroke"]) || "free",
     pending: true,
@@ -546,7 +553,7 @@ async function retryPendingTimeLogs() {
   await Promise.allSettled(
     pending.map(async (log) => {
       const cell: CellRef = { athleteId: log.athleteId, blockId: log.blockId, repNumber: log.repNumber };
-      const parts = partsFromNumbers(log.mm, log.ss, log.cc);
+      const parts = partsFromNumbers(log.mm, log.ss, log.cc, log.precisionCs);
       const draft = buildTimeDraft(log.workoutId, cell, parts, null, log.stroke, log, Boolean(log.skipped));
       if (!draft) return;
       await persistTimeDraft(draft, log.stroke || "free");
@@ -999,7 +1006,7 @@ export const actions = {
     // idempotency key (a reused one gets the old reply replayed, not the row back) and a newer edit time, so a
     // clear still queued behind it arrives stale and the API keeps the restored time.
     const stroke = snapshot.stroke || "free";
-    const parts = partsFromNumbers(snapshot.mm, snapshot.ss, snapshot.cc);
+    const parts = partsFromNumbers(snapshot.mm, snapshot.ss, snapshot.cc, snapshot.precisionCs);
     const draft = buildTimeDraft(snapshot.workoutId, cell, parts, null, stroke, snapshot, Boolean(snapshot.skipped));
     if (!draft) return Promise.resolve();
     applyTimeDraft(draft, stroke);

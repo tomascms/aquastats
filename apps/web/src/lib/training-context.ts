@@ -4,6 +4,7 @@ import { formatDistance, formatReps } from "./distances";
 import { BLOCK_LABEL, SHIFT_LABEL, STROKE_LABEL, strokeLabel } from "./labels";
 import { workoutMeters } from "./rankings";
 import { formatSendOff } from "./send-off";
+import { precisionWidthS } from "./ml/precision";
 import { flattenInner, formatGear, innerCount, INTENSITY_LABEL, sendOffFor, splitRepNumber } from "./set";
 import { hasClockTime, toCentiseconds } from "./swim-time";
 import type {
@@ -57,9 +58,15 @@ export type FatigueBand = "fresco" | "médio" | "carregado" | "muito carregado";
 
 export type TrainingRep = {
   log: TimeLog;
+  /** Midpoint of the written interval, lowS + precisionS / 2: the value the model, habitual and analysis use. */
   timeS: number;
+  /** The time as written (coaches truncate: "31" is [31, 32)). */
+  lowS: number;
+  /** Width of the written interval (s): 1 whole seconds, 0.1 tenths, 0 hundredths. */
+  precisionS: number;
   workoutId: string;
   workoutTitle: string;
+  focus: string;
   date: string;
   month: number;
   weekday: number;
@@ -441,11 +448,16 @@ export function annotateTrainingReps(
       const strokeChanged = Boolean(previousStroke && log.stroke && previousStroke !== log.stroke);
       const mixedStroke =
         (strokesBySet.get(`${slot.block.id}:${slot.round}:${slot.segmentIndex}`)?.size ?? 0) > 1;
+      const lowS = toCentiseconds(log.mm, log.ss, log.cc) / 100;
+      const precisionS = precisionWidthS(log.precisionCs);
       rows.push({
         log,
-        timeS: toCentiseconds(log.mm, log.ss, log.cc) / 100,
+        timeS: lowS + precisionS / 2,
+        lowS,
+        precisionS,
         workoutId: workout.id,
         workoutTitle: workout.title,
+        focus: workout.focus ?? "",
         date: workout.date,
         month: date.getMonth() + 1,
         weekday,

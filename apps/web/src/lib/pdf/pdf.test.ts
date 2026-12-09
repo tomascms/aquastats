@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { clock } from "@/lib/race-story";
 import { describe, it } from "node:test";
 import { buildDashboard, type RepCell, type Session, type SetRead } from "@/lib/training-dashboard";
 import type { Athlete, AttendanceSession, TimeLog, Workout } from "@/lib/types";
-import { planFileName, planPdf } from "./plan-pdf";
+import { workoutMeters } from "@/lib/rankings";
+import { planFileName, planPdf, planRows } from "./plan-pdf";
 import { timesFileName, timesPdf, timesTables } from "./times-pdf";
 
 const segment = { reps: 2, distanceM: 100, intensity: "A3", sendOffSeconds: 90, fromBlock: false, gear: [], details: [], splitMarks: [] };
@@ -24,6 +26,9 @@ const rep = (timeS: number, pct: number, late = false, k = 1): RepCell => ({
   logId: `l${timeS}`,
   rep: k,
   timeS,
+  written: clock(timeS),
+  lowS: timeS,
+  widthS: 0,
   pct,
   state: pct < -1 ? "faster" : pct > 1 ? "slower" : "normal",
   late,
@@ -68,9 +73,10 @@ describe("PDF do treino", () => {
       team[0].rows.map((row) => row.athlete),
       ["Ana", "Bruno"],
     );
-    assert.deepEqual(team[0].head, ["Atleta", "R1", "R2"]);
-    assert.deepEqual(team[0].rows[0].cells[1], { text: "1:32,3", mark: "slower", late: true });
-    assert.equal(team[0].rows[0].cells[0]!.mark, "faster");
+    assert.deepEqual(team[0].head, ["Atleta", "R1", "R2", "vs habitual"]);
+    assert.deepEqual(team[0].rows[0].cells[1], [{ text: "1:32,3", mark: "slower", late: true }]);
+    assert.equal(team[0].rows[0].cells[0][0].mark, "faster");
+    assert.deepEqual([team[0].rows[0].faster, team[0].rows[0].slower, team[0].rows[0].compared], [1, 1, 2]);
     const mine = timesTables(workout, sessions, [ana, bruno], "a1");
     assert.deepEqual(
       mine.map((table) => table.rows.map((row) => row.athlete)),
@@ -82,9 +88,9 @@ describe("PDF do treino", () => {
   it("uma rep sem tempo deixa a sua coluna em branco (o R3 fica no R3)", () => {
     const gap = [session("a1", [rep(70, 0), rep(71, 0, false, 2), rep(72, 0, false, 3)]), session("a2", [rep(75, 0), rep(76, 0, false, 3)])];
     const [table] = timesTables(workout, gap, [ana, bruno], null);
-    assert.deepEqual(table.head, ["Atleta", "R1", "R2", "R3"]);
+    assert.deepEqual(table.head, ["Atleta", "R1", "R2", "R3", "vs habitual"]);
     assert.deepEqual(
-      table.rows[1].cells.map((cell) => cell?.text ?? null),
+      table.rows[1].cells.map((cell) => cell[0]?.text ?? null),
       ["1:15,0", null, "1:16,0"],
     );
   });
@@ -127,7 +133,63 @@ describe("PDF do treino", () => {
     });
     const tables = timesTables(workout, [...d.sessions.values()], [ana], null);
     assert.equal(tables.length, 1);
-    assert.ok(tables[0].title.startsWith("2×100"));
+    assert.ok(tables[0].plan.startsWith("2×100"), tables[0].plan);
+  });
+
+  it("o plano é uma tabela: as voltas cobrem as suas séries e os metros somam o total", () => {
+    const seg = (reps: number, distanceM: number, sendOffSeconds: number) => ({ ...segment, reps, distanceM, sendOffSeconds });
+    const coach = {
+      ...workout,
+      blocks: [block("wu", "warmup"), { id: "m", type: "main", rounds: 2, noSendOff: false, betweenRounds: { distanceM: 300 }, segments: [seg(3, 100, 90), seg(1, 50, 60)] }],
+    } as unknown as Workout;
+    const rows = planRows(coach);
+    const main = rows.filter((row) => row.block === 1);
+    assert.deepEqual(
+      main.map((row) => [row.rounds?.text ?? null, row.sendOff, row.metres, row.between]),
+      [
+        ["2×", "1'30", 600, false],
+        [null, "1'", 100, false],
+        [null, "", 300, true],
+      ],
+    );
+    assert.deepEqual(main[0].part, { label: "Tarefa", metres: 1000, span: 3 });
+    assert.equal(main[0].rounds?.span, 2);
+    assert.equal(
+      rows.reduce((sum, row) => sum + row.metres, 0),
+      workoutMeters(coach),
+    );
+  });
+
+  it("os tempos de um bloco com voltas e várias séries: uma linha por volta, uma coluna por série", () => {
+    const at = (cells: RepCell[], segmentIndex: number, round: number, reps: number, distanceM: number): SetRead => ({
+      ...set(cells),
+      key: `m|${segmentIndex}|${round}`,
+      segmentIndex,
+      round,
+      reps,
+      distanceM,
+      intensity: "A1",
+    });
+    const own = (athleteId: string): Session => ({
+      ...session(athleteId, []),
+      sets: [1, 2].flatMap((round) => [at([rep(64, -2), rep(61, 0, false, 2), rep(59, 3, false, 3)], 0, round, 3, 100), at([rep(28, 0, true)], 1, round, 1, 50)]),
+    });
+    const [table] = timesTables(workout, [own("a1"), own("a2")], [ana, bruno], null);
+    assert.deepEqual(table.head, ["Atleta", "Volta", "3×100 A1", "1×50 A1", "vs habitual"]);
+    assert.deepEqual(
+      table.rows.map((row) => [row.athlete, row.round]),
+      [
+        ["Ana", 1],
+        ["Ana", 2],
+        ["Bruno", 1],
+        ["Bruno", 2],
+      ],
+    );
+    assert.deepEqual(
+      table.rows[0].cells.map((reps) => reps.map((r) => r.text)),
+      [["1:04,0", "1:01,0", "59,0"], ["28,0"]],
+    );
+    assert.equal(table.rows[0].cells[1][0].late, true);
   });
 
   it("o PDF do plano é um PDF com o título do treino", async () => {

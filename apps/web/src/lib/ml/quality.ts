@@ -1,5 +1,5 @@
 import { isPlausibleRep, type TrainingRep } from "../training-context";
-import { groupKey } from "../training-prediction";
+import { groupKey } from "../group-key";
 
 /*
  * Data quality: suspect times before anything learns from them.

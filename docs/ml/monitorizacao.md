@@ -5,6 +5,9 @@ de haver dados reais; os limiares não se mudam depois de ver os números.
 
 ## 1. O que corre
 
+> **Nota de 2026-12-07.** Desde esta data o único modelo é a `rede@1.0`, o único visível, sem campeão nem sombras. A tabela
+> e as secções 4 e 5 descrevem o regime anterior e ficam como história.
+
 | Papel | Modelo | O que o treinador vê |
 |---|---|---|
 | Campeão | `atual` (mediana + ridge, o modelo de sempre) | As estimativas e intervalos |
@@ -29,15 +32,16 @@ Lidos em tempo de execução por `/api/ml-config`; valem no pedido seguinte (cac
 
 | Variável | Valores | Efeito |
 |---|---|---|
-| `ML_CHAMPION` | `atual` · `estado` · (vazio) | Modelo mostrado. Vazio = o da build (`atual`). `atual` = reversão imediata |
-| `ML_SHADOW` | `off` · (vazio) | `off` deixa de gravar o desafiante em sombra |
+| `ML_REDE` | `off` · (vazio) | `off` desliga a camada da rede: os ecrãs mostram a base (reversão imediata) |
 
 ```bash
 cd apps/web
-npx wrangler secret put ML_CHAMPION   # escrever: atual (reverter) ou estado (promover)
-npx wrangler secret put ML_SHADOW     # escrever: off (parar a sombra)
-npx wrangler secret delete ML_CHAMPION   # voltar ao valor da build
+npx wrangler secret put ML_REDE      # escrever: off (desligar a rede)
+npx wrangler secret delete ML_REDE   # voltar a ligá-la
 ```
+
+Desde 2026-12-07 não há campeão nem sombras: `ML_CHAMPION`, `ML_SHADOW` e `ML_YEAR_ANCHORS` foram retirados e
+`/api/ml-config` só devolve `{ "rede": true|false }`.
 
 ## 3. O que olhar todas as semanas (segunda-feira)
 
@@ -86,11 +90,11 @@ Todas, sobre as previsões **gravadas** (não reconstruídas), da equipa:
   (verificação manual a partir do ledger enquanto a equipa for pequena).
 
 O painel diz "Já ganha nos dados reais: pode substituir o modelo atual" quando as três primeiras se
-cumprem. A promoção é manual: `ML_CHAMPION=estado`.
+cumprem. (Histórico: a promoção era manual, com o interruptor `ML_CHAMPION`, já retirado.)
 
 ## 5. Quando reverter
 
-Depois de promovido, volta-se a `ML_CHAMPION=atual` **no mesmo dia** se:
+Histórico, antes de 2026-12-07: revertia-se com `ML_CHAMPION=atual` **no mesmo dia** se:
 
 - um alerta do modelo mostrado se mantiver duas semanas seguidas; ou
 - nas últimas 6 semanas o ΔMAPE face ao modelo atual (que continua em sombra) tiver IC 95 % > 0; ou
