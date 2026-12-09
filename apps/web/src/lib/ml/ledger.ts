@@ -3,7 +3,7 @@ import { todayIso, weekStartMonday } from "../dates";
 import { hasClockTime } from "../swim-time";
 import type { TrainingRep } from "../training-context";
 import type { TimeLog } from "../types";
-import { bootstrapMean, gaussianCrps } from "./backtest";
+import { gaussianCrps } from "./backtest";
 import { MODELS, type ModelId } from "./models";
 import type { AppPrediction } from "./production";
 import type { RedeDetails, RedePrediction } from "./rede/predict";
@@ -355,48 +355,7 @@ export function ledgerReport(entries: LedgerEntry[], timeLogs: TimeLog[]): { mod
   });
 }
 
-/* ---------- Two series on the same real reps (the v3 pilot's, pilot-report.ts) ---------- */
-
-/** A model@version in the ledger and its interval's nominal coverage. */
-export type Series = { key: string; nominal: number };
-
-export type Promotion = {
-  paired: number;
-  weeks: number;
-  champion: { mapePct: number; crpsPct: number | null; coverage: number | null };
-  challenger: { mapePct: number; crpsPct: number | null; coverage: number | null };
-  dMape: { mean: number; lo: number; hi: number };
-  ready: boolean;
-  /** What is still missing before the challenger may replace the champion. */
-  missing: ("reps" | "weeks" | "mape" | "crps" | "coverage")[];
-};
+/* ---------- Pilot sufficiency (pilot-report.ts) ---------- */
 
 export const PROMOTION_MIN_REPS = 200;
 export const PROMOTION_MIN_WEEKS = 6;
-
-/**
- * The challenger replaces the champion only when, on the same real reps: enough evidence (≥ 200 reps
- * over ≥ 6 weeks), lower MAPE with the 95 % interval (bootstrap over weeks) below zero, CRPS not
- * worse, and coverage no further from its nominal level.
- */
-export function promotionReport(outcomes: Outcome[], champion: Series, challenger: Series): Promotion {
-  const a = new Map(outcomes.filter((item) => item.modelKey === champion.key).map((item) => [item.repKey, item]));
-  const pairs = outcomes.filter((item) => item.modelKey === challenger.key && a.has(item.repKey)).map((item) => ({ a: a.get(item.repKey)!, b: item }));
-  const byWeek = new Map<string, number[]>();
-  for (const pair of pairs) byWeek.set(weekStartMonday(pair.b.date), [...(byWeek.get(weekStartMonday(pair.b.date)) ?? []), Math.abs(pair.b.errorPct) - Math.abs(pair.a.errorPct)]);
-  const weekly = [...byWeek.values()].map((list) => mean(list));
-  const dMape = bootstrapMean(weekly, 4000, 99);
-  const summary = (list: Outcome[]) => {
-    const record = trackRecord(list);
-    return { mapePct: record.mapePct, crpsPct: record.crpsPct, coverage: record.coverage };
-  };
-  const champ = summary(pairs.map((pair) => pair.a));
-  const chall = summary(pairs.map((pair) => pair.b));
-  const missing: Promotion["missing"] = [];
-  if (pairs.length < PROMOTION_MIN_REPS) missing.push("reps");
-  if (byWeek.size < PROMOTION_MIN_WEEKS) missing.push("weeks");
-  if (!(dMape.hi < 0)) missing.push("mape");
-  if (champ.crpsPct != null && chall.crpsPct != null && chall.crpsPct > champ.crpsPct) missing.push("crps");
-  if (chall.coverage != null && champ.coverage != null && Math.abs(chall.coverage - challenger.nominal) > Math.abs(champ.coverage - champion.nominal) + 0.01) missing.push("coverage");
-  return { paired: pairs.length, weeks: byWeek.size, champion: champ, challenger: chall, dMape, ready: missing.length === 0, missing };
-}

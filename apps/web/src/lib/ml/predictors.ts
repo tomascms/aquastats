@@ -1,37 +1,9 @@
 import { isPlausibleRep, type TrainingRep } from "../training-context";
-import { groupKey } from "../training-prediction";
+import { groupKey } from "../group-key";
 import { dayNumber, HORIZONS, isPlanned, lastUsableDay, originOf, Z80, type Horizon, type LeadHorizon, type Prediction, type Predictor, type TeamData } from "./backtest";
 import { runStateModel } from "./forecaster";
-import { legacyPredict } from "./legacy-baseline";
 import { teamSuspects } from "./quality";
 import { DEFAULT_OPTIONS, type StateModelOptions } from "./state-model";
-
-/** The model in production (training-prediction.ts), per athlete and pool as the dashboard runs it. */
-export const baselinePredictor: Predictor = {
-  name: "modelo atual",
-  description: "Mediana ponderada por recência no grupo + ridge sobre o desvio relativo; banda ±1 DP residual.",
-  predict(team: TeamData, horizon: Horizon) {
-    const out = new Map<string, Prediction>();
-    for (const [id, target] of legacyPredict(team, horizon)) {
-      out.set(id, { mean: target.mean, lo: target.lo, hi: target.hi, nominal: target.nominal, sd: target.sd, confidence: target.confidence });
-    }
-    return out;
-  },
-};
-
-/** Reference: the current model's group level alone (recency-weighted median), without the ridge. */
-export const levelOnlyPredictor: Predictor = {
-  name: "mediana",
-  description: "Só a mediana ponderada por recência das reps anteriores do mesmo grupo (sem ajuste de contexto).",
-  predict(team: TeamData, horizon: Horizon) {
-    const out = new Map<string, Prediction>();
-    for (const [id, target] of legacyPredict(team, horizon)) {
-      const sd = target.sd!;
-      out.set(id, { mean: target.levelS, lo: target.levelS - sd, hi: target.levelS + sd, nominal: target.nominal, sd });
-    }
-    return out;
-  },
-};
 
 /**
  * Reference: repeat the last value of the same group. "rep": the previous rep of the group, the
@@ -68,26 +40,12 @@ export const lastValuePredictor: Predictor = {
   },
 };
 
-export const REFERENCE_PREDICTORS: Predictor[] = [lastValuePredictor, levelOnlyPredictor, baselinePredictor];
+export const REFERENCE_PREDICTORS: Predictor[] = [lastValuePredictor];
 
 /** Suspect times for a horizon: for next-rep predictions only the earlier reps of a set may be used. */
 export function suspectsFor(team: TeamData, horizon: Horizon) {
   return teamSuspects(team.rows, { withinDayCausal: horizon.kind === "rep" });
 }
-
-/** Phase 1 candidate: the production model, learning only from times that are not suspect. */
-export const qualityBaselinePredictor: Predictor = {
-  name: "modelo atual + qualidade",
-  description: "Modelo atual, mas os tempos suspeitos (erros de digitação prováveis) não entram no que ele aprende.",
-  predict(team: TeamData, horizon: Horizon) {
-    const excluded = new Set(suspectsFor(team, horizon).keys());
-    const out = new Map<string, Prediction>();
-    for (const [id, target] of legacyPredict(team, horizon, excluded)) {
-      out.set(id, { mean: target.mean, lo: target.lo, hi: target.hi, nominal: target.nominal, sd: target.sd, confidence: target.confidence });
-    }
-    return out;
-  },
-};
 
 /** Phase 2 candidate: the hierarchical state-space model, learning only from times that are not suspect. */
 export function stateModelPredictor(options: StateModelOptions = DEFAULT_OPTIONS, name = "modelo de estado"): Predictor {

@@ -1,8 +1,8 @@
 import { isPlausibleRep, type TrainingRep } from "./training-context";
 import type { Usual } from "./training-cost";
-import { groupKey } from "./training-prediction";
+import { groupKey } from "./group-key";
 
-// The athlete's usual level (training-prediction levelFor, frozen there and not exported), computed the same way:
+// The athlete's usual level (the old training-prediction model's levelFor, kept as it was):
 // weighted median of every earlier rep of the same kind, half-life 28 days, at least 2 reps.
 const LEVEL_HALF_LIFE_DAYS = 28;
 const MIN_LEVEL_REFS = 2;

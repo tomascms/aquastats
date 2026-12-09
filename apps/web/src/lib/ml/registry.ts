@@ -1,7 +1,7 @@
 import type { Predictor } from "./backtest";
 import { calibrated, type CalibrationOptions } from "./calibration";
 import { ensemble } from "./ensemble";
-import { baselinePredictor, frontierPredictor, lastValuePredictor, levelOnlyPredictor, perAthleteGate, qualityBaselinePredictor, REFERENCE_PREDICTORS, stateModelPredictor } from "./predictors";
+import { frontierPredictor, lastValuePredictor, perAthleteGate, REFERENCE_PREDICTORS, stateModelPredictor } from "./predictors";
 import { DEFAULT_OPTIONS, type StateModelOptions } from "./state-model";
 import { V1_CALIBRATION, V1_OPTIONS, V1_YEAR_OPTIONS } from "./v1";
 import { v3 } from "./v3";
@@ -46,9 +46,6 @@ const FINAL_CANDIDATES = [
 export const PREDICTORS: Predictor[] = [
   ...REFERENCE_PREDICTORS,
   frontierPredictor,
-  qualityBaselinePredictor,
-  calibrated(baselinePredictor, "modelo atual + conformal"),
-  calibrated(qualityBaselinePredictor, "modelo atual + qualidade + conformal"),
   stateModel,
   calibrated(stateModel, "modelo de estado + qualidade + conformal", { scale: "model" }),
   calibrated(stateModel, "modelo de estado + qualidade + conformal relativo"),
@@ -69,5 +66,5 @@ export const PREDICTORS: Predictor[] = [
   V1_YEAR,
   V3,
   ...FINAL_CANDIDATES,
-  ...[1, 5, 20].map((eta) => calibrated(ensemble([stateModel, levelOnlyPredictor, lastValuePredictor], `ensemble η${eta}`, eta), `ensemble η${eta} + conformal`, { scale: "model" })),
+  ...[1, 5, 20].map((eta) => calibrated(ensemble([stateModel, lastValuePredictor], `ensemble η${eta}`, eta), `ensemble η${eta} + conformal`, { scale: "model" })),
 ];

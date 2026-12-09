@@ -148,8 +148,8 @@ cd apps/ai-worker && ../web/node_modules/.bin/wrangler rollback
 Depois de um `vercel rollback`, os deploys seguintes já não passam sozinhos a produção. Para voltar ao normal:
 `npx vercel@65.4.0 promote <URL_DO_DEPLOY_NOVO>`.
 
-Modelo de previsão: `npx wrangler secret put ML_CHAMPION` com `atual` (reverte já, sem rebuild); `ML_SHADOW=off`
-para parar o desafiante.
+Modelo de previsão: `npx wrangler secret put ML_REDE` com `off` (desliga a camada da rede e os ecrãs passam à base, sem
+rebuild); `npx wrangler secret delete ML_REDE` volta a ligá-la.
 
 ## Migrações
 

@@ -1,6 +1,6 @@
 import { habitualLevel } from "../habitual";
 import { annotateTrainingReps, isPlausibleRep, type TrainingRep } from "../training-context";
-import { groupKey } from "../training-prediction";
+import { groupKey } from "../group-key";
 import { flattenInner, needsClockTime } from "../set";
 import { hasClockTime } from "../swim-time";
 import type { Athlete, Stroke, TimeLog, Workout } from "../types";

@@ -10,7 +10,7 @@ import { setTrends, setTypeKey, type SetTrend } from "./set-evolution";
 import { annotateTrainingReps, isPlausibleRep, type TrainingRep } from "./training-context";
 import { thresholdSpeed, workoutCost, type Usual, type WorkoutCost } from "./training-cost";
 import type { ScreenPrediction } from "./ml/rede/screen";
-import { groupKey } from "./training-prediction";
+import { groupKey } from "./group-key";
 import type { Athlete, AttendanceSession, GymType, Intensity, Shift, TimeLog, WellnessEntry, Workout } from "./types";
 
 /* Data behind the training dashboards (spec 6.1, 6.2): one read per athlete × workout, built once per screen. */

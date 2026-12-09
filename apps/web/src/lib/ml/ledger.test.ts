@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import type { TrainingRep } from "../training-context";
 import type { TimeLog } from "../types";
-import { flushQueuedPredictions, healthAlerts, ledgerItems, ledgerReport, persistentAlerts, promotionReport, recordOrQueue, type LedgerEntry, type LedgerItem, type Outcome } from "./ledger";
+import { flushQueuedPredictions, healthAlerts, ledgerItems, ledgerReport, persistentAlerts, recordOrQueue, type LedgerEntry, type LedgerItem, type Outcome } from "./ledger";
 import { MODELS as LIGHT_MODELS } from "./models";
 import { MODELS } from "./production";
 import type { RedePrediction } from "./rede/predict";
@@ -180,15 +180,6 @@ describe("ledger report by model@version", () => {
     const r = ledgerReport([...entries("estado", "1.0.1"), ...entries("estado", "2.0")], logs);
     assert.deepEqual(r.map((x) => x.modelKey).sort(), ["estado@1.0.1", "estado@2.0"]);
     assert.ok(r.every((x) => x.record.n === 5 && x.nominal === 0.8));
-  });
-
-  it("promotion pairs only the same version", () => {
-    const outcome = (modelKey: string, k: number): Outcome => ({ id: `${modelKey}${k}`, athleteId: "a", model: modelKey.split("@")[0], modelKey, date: "2026-01-05", repKey: `k${k}`, meanS: 30, loS: 29, hiS: 31, sdS: 0.5, actualS: 30, errorPct: 1, inside: true, crpsPct: null, logId: `l${k}` });
-    const [atual, v3] = [{ key: "atual@1", nominal: 0.68 }, { key: "v3@3.0", nominal: 0.8 }];
-    const outcomes = Array.from({ length: 10 }, (_, k) => [outcome(atual.key, k), outcome("v3@2.0", k)]).flat();
-    assert.equal(promotionReport(outcomes, atual, v3).paired, 0);
-    outcomes.push(outcome(v3.key, 0));
-    assert.equal(promotionReport(outcomes, atual, v3).paired, 1);
   });
 });
 

@@ -4,7 +4,7 @@ import { addDays } from "./dates";
 import { annotateTrainingReps, isPlausibleRep } from "./training-context";
 import { adjacentWorkouts, buildDashboard, sessionId, type DashboardInput } from "./training-dashboard";
 import type { ScreenPrediction } from "./ml/rede/screen";
-import { explainTrainingTargets } from "./training-prediction";
+import { habitualLevel } from "./habitual";
 import type { Athlete, AttendanceSession, AttendanceStatus, Intensity, Shift, TimeLog, WellnessEntry, Workout } from "./types";
 
 const FROM = "2026-11-01";
@@ -222,16 +222,18 @@ describe("painéis: histórico, faixa do custo e navegação", () => {
     assert.notEqual(d.sessions.get(sessionId("a", "t2"))!.sets[0].state, null);
   });
 
-  it("o habitual de cada rep é o nível do modelo (explainTrainingTargets)", () => {
+  it("o habitual de cada rep é o nível habitual do atleta (habitualLevel)", () => {
     const workouts = Array.from({ length: 12 }, (_, k) => workout(`p${k}`, addDays(FROM, -30 + k * 4)));
     const timeLogs = workouts.flatMap((w, k) => [1, 2, 3, 4].map((r) => log(w.id, r, 70 + ((k * 5 + r * 3) % 7) * 0.3)));
     const d = buildDashboard(input({ workouts, timeLogs, attendance: workouts.map((w) => mark(w)) }));
-    const model = explainTrainingTargets(annotateTrainingReps(workouts, timeLogs, "a", [], "").filter(isPlausibleRep));
+    const reps = annotateTrainingReps(workouts, timeLogs, "a", [], "").filter(isPlausibleRep);
+    const byId = new Map(reps.map((rep) => [rep.log.id, rep]));
     const cells = workouts.filter((w) => w.date >= FROM).flatMap((w) => d.sessions.get(sessionId("a", w.id))!.sets.flatMap((set) => set.cells));
     assert.ok(cells.some((cell) => cell.pct != null));
     for (const cell of cells) {
-      const level = model.get(cell.logId);
-      assert.equal(cell.pct, level ? (level.actualS / level.levelS - 1) * 100 : null);
+      const rep = byId.get(cell.logId)!;
+      const level = habitualLevel(reps, rep);
+      assert.equal(cell.pct, level ? (rep.timeS / level.levelS - 1) * 100 : null);
     }
   });
 

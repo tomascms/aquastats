@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { annotateTrainingReps, isPlausibleRep, type TrainingRep } from "../training-context";
-import { predictTrainingTargets } from "../training-prediction";
 import {
   bootstrapMean,
   checkCausality,
@@ -21,7 +20,6 @@ import {
   type Predictor,
   type TeamData,
 } from "./backtest";
-import { legacyPredict } from "./legacy-baseline";
 import { lastValuePredictor, REFERENCE_PREDICTORS } from "./predictors";
 import { V1 } from "./registry";
 import { DEFAULT_VARIANT, generateDataset, SYNTHETIC_PREFIX } from "./synthetic";
@@ -167,37 +165,6 @@ describe("history buckets", () => {
     const rows = evaluationRows(team, dataset);
     const firstDay = rows.filter((item) => item.row.date === rows[0].row.date && item.athleteId === rows[0].athleteId);
     for (const item of firstDay) assert.equal(item.groupHistory, 0);
-  });
-});
-
-describe("legacy baseline engine", () => {
-  it("matches the production model exactly at the day horizon", () => {
-    let total = 0;
-    for (const [name, seed] of [["esparso", 3], ["tipico", 5]] as const) {
-      const ds = generateDataset(name, seed);
-      const data = teamData(ds);
-      const fast = legacyPredict(data, HORIZONS.day);
-      let compared = 0;
-      for (const rows of data.rows.values()) {
-        const byCourse = new Map<string, typeof rows>();
-        for (const row of rows) byCourse.set(row.course || "", [...(byCourse.get(row.course || "") ?? []), row]);
-        for (const list of byCourse.values()) {
-          for (const [id, target] of predictTrainingTargets(list)) {
-            const mine = fast.get(id);
-            assert.ok(mine, `missing ${id}`);
-            assert.ok(Math.abs(mine.mean - target.targetS) < 1e-9 * target.targetS, `${id}: ${mine.mean} vs ${target.targetS}`);
-            assert.ok(Math.abs(mine.hi! - target.highS) < 1e-7 * target.targetS, `${id} band`);
-            assert.equal(mine.confidence, target.confidence);
-            compared += 1;
-          }
-        }
-      }
-      let produced = 0;
-      for (const id of fast.keys()) if (id) produced += 1;
-      assert.equal(produced, compared);
-      total += compared;
-    }
-    assert.ok(total > 1000, `only ${total} compared`);
   });
 });
 

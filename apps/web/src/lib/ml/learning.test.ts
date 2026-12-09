@@ -5,7 +5,7 @@ import type { Athlete, TimeLog } from "../types";
 import { attribute } from "./attribution";
 import { checkCausality, dayNumber, HORIZONS, isPlanned, teamData, type TeamData } from "./backtest";
 import { runStateModel } from "./forecaster";
-import { ledgerItems, promotionReport, reconcile, reconstructedOutcomes, trackRecord, type LedgerEntry, type Outcome } from "./ledger";
+import { ledgerItems, reconcile, reconstructedOutcomes, trackRecord, type LedgerEntry } from "./ledger";
 import { weeklyReport } from "./monitoring";
 import { appTeam } from "./production";
 import { baseDay } from "./rede/base";
@@ -153,41 +153,6 @@ describe("app: predicting a session before it is swum", () => {
   });
 });
 
-describe("champion / challenger on real data", () => {
-  const outcome = (model: string, key: number, error: number, week: number): Outcome => ({
-    id: `${model}${key}`,
-    athleteId: "a",
-    model,
-    modelKey: `${model}@1`,
-    date: new Date(Date.UTC(2026, 0, 5 + week * 7)).toISOString().slice(0, 10),
-    repKey: `k${key}`,
-    meanS: 30 * (1 + error),
-    loS: 30 * (1 + error) - 0.6,
-    hiS: 30 * (1 + error) + 0.6,
-    sdS: 0.47,
-    actualS: 30,
-    errorPct: error * 100,
-    inside: Math.abs(error) * 30 <= 0.6,
-    crpsPct: null,
-    logId: `l${key}`,
-  });
-
-  it("is not ready without enough evidence, ready when clearly better over enough weeks", () => {
-    const few = [outcome("atual", 1, 0.02, 0), outcome("estado", 1, 0.01, 0)];
-    const [atual, estado] = [{ key: "atual@1", nominal: 0.68 }, { key: "estado@1", nominal: 0.8 }];
-    assert.equal(promotionReport(few, atual, estado).ready, false);
-    const many: Outcome[] = [];
-    for (let k = 0; k < 300; k += 1) {
-      const week = k % 10;
-      const noise = ((k * 37) % 11) / 1000;
-      many.push(outcome("atual", k, 0.018 + noise, week), outcome("estado", k, 0.008 + noise, week));
-    }
-    const report = promotionReport(many, atual, estado);
-    assert.equal(report.paired, 300);
-    assert.ok(report.dMape.hi < 0);
-    assert.ok(!report.missing.includes("reps") && !report.missing.includes("weeks") && !report.missing.includes("mape"));
-  });
-});
 
 describe("error attribution", () => {
   const { team: app } = appTeam(appAthletes, dataset.workouts, dataset.timeLogs);

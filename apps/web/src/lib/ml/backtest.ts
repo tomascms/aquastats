@@ -1,6 +1,6 @@
 import { workoutBands } from "../season";
 import { annotateTrainingReps, isPlausibleRep, type TrainingRep } from "../training-context";
-import { groupKey } from "../training-prediction";
+import { groupKey } from "../group-key";
 import type { Stroke, TimeLog, WellnessEntry, Workout } from "../types";
 import { createRng } from "./rng";
 import type { ForecastTerms } from "./state-model";

@@ -1,5 +1,5 @@
 import { isPlausibleRep, type TrainingRep } from "../training-context";
-import { groupKey } from "../training-prediction";
+import { groupKey } from "../group-key";
 import { dayNumber, isPlanned, lastUsableDay, studentTQuantile, Z80, type Horizon, type Prediction, type Predictor, type TeamData } from "./backtest";
 import { teamSuspects } from "./quality";
 

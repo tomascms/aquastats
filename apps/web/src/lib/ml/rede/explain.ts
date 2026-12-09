@@ -21,7 +21,7 @@ import { attribute, type RedeModel } from "./trees";
  */
 
 /** The share of the model's expectation that no named factor covers. */
-export const OTHER: MessageKey = "outros fatores do modelo";
+export const OTHER: MessageKey = "outros fatores";
 
 const BASE_TERMS = ["form", "returnDeficit", "day", "session", "set"] as const;
 const COLUMN = new Map<string, number>(REDE_COLUMNS.map((name, i) => [name, i]));

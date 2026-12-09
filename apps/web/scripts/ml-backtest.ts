@@ -2,9 +2,9 @@
  * Chronological backtest following docs/ml/protocolo.md.
  *
  *   npx tsx scripts/ml-backtest.ts --cells decision --save baseline-v2
- *   npx tsx scripts/ml-backtest.ts --cells all --predictors "último valor,mediana,modelo atual" --save baseline-v2
+ *   npx tsx scripts/ml-backtest.ts --cells all --predictors "último valor" --save baseline-v2
  *   npx tsx scripts/ml-backtest.ts --cells decision --predictors "v1.0 + qualidade + conformal,v3.0" --save v3-desafiante   # v3.0 = v1.0.1 + pacote 1 (pré-registo v3, Adenda A2)
- *   npx tsx scripts/ml-backtest.ts --compare "modelo atual" "candidato" --seeds tune
+ *   npx tsx scripts/ml-backtest.ts --compare "último valor" "candidato" --seeds tune
  *   npx tsx scripts/ml-backtest.ts --real export.json       # real data, reported on its own, read-only
  *
  * Synthetic and real results are never pooled.
@@ -777,7 +777,7 @@ function main() {
     return;
   }
 
-  const predictors = pickPredictors((flag("predictors") ?? "último valor,mediana,modelo atual").split(","));
+  const predictors = pickPredictors((flag("predictors") ?? "último valor").split(","));
   const cells = protocolCells(seedSet, flag("cells") ?? "decision");
   const results: CellResult[] = [];
   for (const cell of cells) {
