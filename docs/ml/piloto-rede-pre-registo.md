@@ -20,6 +20,10 @@ aditamentos previstos são o de início (§8) e o de erro técnico (§6).
   com os tempos já nadados do próprio dia).
 - **Par** = rep real com previsão gravada e tempo reconciliado (`reconcile`: rep não saltada e com tempo de relógio; um
   tempo corrigido conta com o valor presente no momento do olhar).
+- **Tempo real de uma rep = ponto médio do intervalo escrito.** Os treinadores cortam (spec §6.6): "30" é [30, 31) e
+  conta 30,5; "30,4" conta 30,45; um tempo com centésimas conta como foi escrito. É o mesmo ponto médio com que a base,
+  a camada rede e o fator conformal são ajustados. O erro, o viés e a cobertura (D1–D5) usam este valor, nunca o
+  limite de baixo do intervalo.
 - **Horizonte dia**: o único que o ledger grava (`horizon = "day"`). Intervalo nominal: **80 %**.
 - Medem-se duas séries: **todas** as previsões do `rede@1.0` (decidem) e **só as da camada rede** (`details.camada =
   "rede"`, sem as da base). A segunda é só relatada.
@@ -82,6 +86,10 @@ as reps de semanas válidas do período; D3 sobre todas as reps reconciliadas do
 Não têm equivalente absoluto e **não entram** (eram relativos ao `atual`): C1–C3 (ΔMAPE e semanas melhores), C4 (CRPS
 não pior), C5 (erro de cobertura relativo), C7 (paridade por subgrupo, relativa), C8 (atletas em que o v3 é pior). O CRPS,
 o erro por subgrupo (sexo, escalão FPN, estilo principal) e a medida só da camada rede ficam **só relatados**.
+
+**D5 sem zonas julgadas conta como cumprido.** Se nenhuma zona de intensidade chega às 200 reps no período, ou se faltam
+os blocos das sessões (sem bloco não se sabe a zona da rep, e essa rep não entra em nenhuma zona), D5 não julga nada e
+conta como cumprido; o veredicto fica a depender de D1–D4.
 
 ### 4.3 Veredicto
 

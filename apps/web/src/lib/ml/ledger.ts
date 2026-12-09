@@ -1,10 +1,11 @@
 import { api } from "../api";
 import { todayIso, weekStartMonday } from "../dates";
-import { hasClockTime } from "../swim-time";
+import { hasClockTime, toCentiseconds } from "../swim-time";
 import type { TrainingRep } from "../training-context";
 import type { TimeLog } from "../types";
 import { gaussianCrps } from "./backtest";
 import { MODELS, type ModelId } from "./models";
+import { precisionWidthS } from "./precision";
 import type { AppPrediction } from "./production";
 import type { RedeDetails, RedePrediction } from "./rede/predict";
 
@@ -198,7 +199,9 @@ function outcome(base: Omit<Outcome, "errorPct" | "inside" | "crpsPct">): Outcom
   };
 }
 
-/** Pairs each recorded prediction with the time entered afterwards (a corrected time simply re-pairs). */
+/** Pairs each recorded prediction with the time entered afterwards (a corrected time simply re-pairs). A written time is
+ * scored at the midpoint of its interval ("30" = [30, 31) → 30.5), the target the base, the network and the conformal
+ * factor are fit on (training-context.ts `timeS`). */
 export function reconcile(entries: LedgerEntry[], timeLogs: TimeLog[]): Outcome[] {
   const logs = new Map<string, TimeLog>();
   for (const log of timeLogs) {
@@ -222,7 +225,7 @@ export function reconcile(entries: LedgerEntry[], timeLogs: TimeLog[]): Outcome[
         loS: entry.loS,
         hiS: entry.hiS,
         sdS: entry.sdS,
-        actualS: log.mm * 60 + log.ss + log.cc / 100,
+        actualS: toCentiseconds(log.mm, log.ss, log.cc) / 100 + precisionWidthS(log.precisionCs) / 2,
         logId: log.id,
       }),
     );

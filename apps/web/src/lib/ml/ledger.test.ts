@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import type { TrainingRep } from "../training-context";
 import type { TimeLog } from "../types";
-import { flushQueuedPredictions, healthAlerts, ledgerItems, ledgerReport, persistentAlerts, recordOrQueue, type LedgerEntry, type LedgerItem, type Outcome } from "./ledger";
+import { flushQueuedPredictions, healthAlerts, ledgerItems, ledgerReport, persistentAlerts, reconcile, recordOrQueue, type LedgerEntry, type LedgerItem, type Outcome } from "./ledger";
 import { MODELS as LIGHT_MODELS } from "./models";
 import { MODELS } from "./production";
 import type { RedePrediction } from "./rede/predict";
@@ -180,6 +180,24 @@ describe("ledger report by model@version", () => {
     const r = ledgerReport([...entries("estado", "1.0.1"), ...entries("estado", "2.0")], logs);
     assert.deepEqual(r.map((x) => x.modelKey).sort(), ["estado@1.0.1", "estado@2.0"]);
     assert.ok(r.every((x) => x.record.n === 5 && x.nominal === 0.8));
+  });
+});
+
+describe("reconcile: a written time is scored at the midpoint of its interval", () => {
+  const log = (ss: number, cc: number, precisionCs?: 1 | 10 | 100): TimeLog => ({ id: "l", workoutId: "w", blockId: "b", athleteId: "a", repNumber: 1, mm: 0, ss, cc, precisionCs, splits: [], stroke: "", pending: false, recordedAt: "" });
+  const entry = (meanS: number, loS: number, hiS: number): LedgerEntry => ({ ...item, id: "e", workoutId: "w", blockId: "b", repNumber: 1, meanS, loS, hiS, model: "rede", modelVersion: "1.0", role: "champion", horizon: "day", predictedAt: "" });
+
+  it('"30" (whole seconds, [30, 31)) against a perfect midpoint prediction of 30.5 scores ~0 % and counts as inside', () => {
+    const [out] = reconcile([entry(30.5, 30.3, 30.7)], [log(30, 0, 100)]);
+    assert.equal(out.actualS, 30.5);
+    assert.ok(Math.abs(out.errorPct) < 1e-9);
+    assert.equal(out.inside, true);
+  });
+
+  it('"30,4" (tenths) is 30.45; hundredths or no precision stay as written', () => {
+    assert.ok(Math.abs(reconcile([entry(30.45, 30, 31)], [log(30, 40, 10)])[0].actualS - 30.45) < 1e-9);
+    assert.equal(reconcile([entry(30.47, 30, 31)], [log(30, 47, 1)])[0].actualS, 30.47);
+    assert.equal(reconcile([entry(30.47, 30, 31)], [log(30, 47)])[0].actualS, 30.47);
   });
 });
 
