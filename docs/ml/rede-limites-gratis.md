@@ -9,6 +9,7 @@ Data da verificação: 2026-12-07 (libgomp e treino: 2026-12-08). Orçamento 0 �
 | Duração máxima da função (Vercel Hobby) | 300 s | precisa de 300 s | passa (no limite) |
 | libgomp no runtime da Vercel (lightgbm precisa de `libgomp.so.1`) | presente no deploy de preview (2026-12-08): glibc 2.34; 50 árvores em 2000×34 em 0,38 s | tem de existir | passa (confirmado) |
 | Treino noturno (secção 4) | 120 000 linhas: 11 s, pico 0,42 GB; 240 000: 26 s, 0,73 GB (este PC) | < 300 s e < 2 GB (paragem local: > 150 s) | passa |
+| CPU ativa por mês (Vercel Hobby) | o treino gasta por noite os `seconds` da resposta do cron (logs do `aquastats-ai`: `job /api/v1/auth/internal/rede-train: 200 {...}`), cerca de 30 × isso por mês, mais os pedidos normais da API | valor do plano não está no repositório: **confirmar no painel da Vercel** (*Usage* do projeto `aquastats-api`) | a confirmar |
 
 **Regra de paragem:** se algum limite falhar ou não estiver confirmado, parar e avisar o dono; não passar a plano pago nem contornar. Estado atual: a porta está aberta (todos os limites passam; libgomp confirmado pelo dono num deploy de preview em 2026-12-08).
 
