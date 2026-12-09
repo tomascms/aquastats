@@ -286,19 +286,26 @@ def guardian_decide(session: Session, token: str, decision: str) -> dict:
 
 
 def purge_health_data(session: Session, user_id: UUID) -> None:
-    """What was stored on the guardian's consent: wellness (sleep, recovery), heart rate, and the sleep and recovery
-    features of the network model's training rows with the corrections computed from them (the other features stay)."""
+    """What was stored on the guardian's consent: wellness (sleep, recovery, gym), heart rate, and the features of the
+    network model's training rows that came from it (sleep, recovery and gym; NaN = missing, never 0) with the
+    corrections computed from them (the other features stay)."""
+    from .rede import GYM  # rede imports this module
+
     for athlete in session.scalars(select(Athlete).where(Athlete.user_id == user_id)).all():
         if "wellness" in (athlete.extra or {}):
             athlete.extra = {k: v for k, v in athlete.extra.items() if k != "wellness"}
             flag_modified(athlete, "extra")
         session.execute(delete(HrSession).where(HrSession.athlete_id == athlete.id))
         session.execute(delete(PolarLink).where(PolarLink.athlete_id == athlete.id))
-        # The nightly corrections were inferred partly from that sleep and recovery: health data too. updated_at moves
-        # so a training that read the rows before this skips them when it writes (rede_train.run).
+        # The nightly corrections were inferred partly from that sleep, recovery and gym: health data too. updated_at
+        # moves so a training that read the rows before this skips them when it writes (rede_train.run).
         session.execute(
             update(MlRedeRow).where(MlRedeRow.athlete_id == athlete.id)
-            .values(health=None, oos_correction=None, oos_porque=None, oos_at=None, updated_at=func.now())
+            .values({
+                **{MlRedeRow.features[i + 1]: math.nan for i in GYM},  # Postgres arrays count from 1
+                MlRedeRow.health: None, MlRedeRow.oos_correction: None, MlRedeRow.oos_porque: None,
+                MlRedeRow.oos_at: None, MlRedeRow.updated_at: func.now(),
+            })
         )
     profile = session.get(Profile, user_id)
     if profile and "wellness" in (profile.extra or {}):

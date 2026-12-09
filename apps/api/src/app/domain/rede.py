@@ -40,6 +40,8 @@ assert len(COLUMNS) == FEATURES + HEALTH
 # The day's inputs of a stored row, as predict.ts `entradasOf` reads them on the device (features.ts `NO_GYM` = 3: a
 # wellness day with no gym logged). Derived from COLUMNS, so the indices live in one place.
 GYM_TYPE = COLUMNS.index("gymType")
+# The gym features, from the wellness entry like sleep and recovery: cleared with them (privacy.purge_health_data).
+GYM = tuple(COLUMNS.index(name) for name in ("gymBefore", "gymAfter", "gymType", "gymYesterday"))
 SLEEP = COLUMNS.index("sleepDelta") - FEATURES
 RECOVERY = COLUMNS.index("recoveryDelta") - FEATURES
 NO_GYM = 3

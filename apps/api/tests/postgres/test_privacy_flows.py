@@ -3,6 +3,7 @@ the inactive-account retention job, with the API on aquastats_api and the auth f
 from __future__ import annotations
 
 import base64
+import math
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -198,7 +199,11 @@ def test_adult_health_consent_is_explicit_and_revocable(world, api_engine, admin
     assert (me["consent"], me["healthConsent"]) == ("health_missing", False)
 
 
-def test_withdrawing_health_consent_clears_rede_health_and_keeps_features(world, api_engine, admin_engine, client_for, team):
+def test_withdrawing_health_consent_clears_rede_health_and_gym_and_keeps_other_features(world, api_engine, admin_engine, client_for, team):
+    """The purge deletes the whole wellness block, gym included: the gym features of the training rows go too, as NaN
+    (missing), never 0; the other features stay."""
+    from app.domain.rede import GYM
+
     _adult(world, team)
     with psycopg.connect(world.admin_url) as conn:  # the nightly corrections, inferred partly from their sleep
         conn.execute("update ml_rede_rows set oos_correction = 0.012, oos_porque = %s, oos_at = now() where team_id = %s",
@@ -212,12 +217,13 @@ def test_withdrawing_health_consent_clears_rede_health_and_keeps_features(world,
     with admin_engine.connect() as conn:
         mine = conn.execute(query, {"a": str(team.athletes[0])}).all()
         teammate = conn.execute(query, {"a": str(team.athletes[1])}).all()
-    assert mine and all(row.health is None and row.features == [0.5] * 31 for row in mine)
+    assert mine and all(row.health is None for row in mine)
+    assert all(math.isnan(value) if i in GYM else value == 0.5 for row in mine for i, value in enumerate(row.features))
     assert all((row.oos_correction, row.oos_porque, row.oos_at) == (None, None, None) for row in mine)
     # a nightly training that read these rows before the purge must not write a correction back (rede_train.run)
     assert all(row.updated_at > stamped[row.rep_id] for row in mine)
     # only the athlete who withdrew
-    assert teammate and all(row.health == [1.0] * 3 and row.oos_correction is not None for row in teammate)
+    assert teammate and all(row.health == [1.0] * 3 and row.features == [0.5] * 31 and row.oos_correction is not None for row in teammate)
 
 
 def test_under_13_cannot_withdraw_a_consent_that_is_the_guardians(world, api_engine, admin_engine, client_for, team):
