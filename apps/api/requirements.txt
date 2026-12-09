@@ -18,4 +18,5 @@ fitdecode==0.11.0
 pypdf==6.21.4
 # Nightly network model (domain/rede_train.py). Linux wheel without libgomp; the Vercel runtime has it (docs/ml/rede-limites-gratis.md).
 lightgbm==4.7.0
-numpy
+# The version the training was measured and tested with (docs/ml/rede-limites-gratis.md §4); scipy comes with lightgbm.
+numpy==1.26.2
