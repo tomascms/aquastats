@@ -36,7 +36,10 @@ _TIME_LOGS_JSON = text(
              'repNumber', t.rep_number, 'mm', t.mm, 'ss', t.ss, 'cc', t.cc, 'precisionCs', t.precision_cs, 'splits', t.splits,
              'stroke', t.stroke, 'pending', false,
              'skipped', jsonb_path_exists(t.splits, '$[*] ? (@.skipped == true)'),
-             'recordedAt', t.recorded_at)), '[]')::text,
+             'recordedAt', t.recorded_at)
+             -- A fixed order, the unique key: without it the order follows the plan, which differs between
+             -- roles under RLS and between runs, so the same data would give a different body and ETag.
+             order by t.workout_id, t.block_id, t.athlete_id, t.rep_number), '[]')::text,
            coalesce(array_agg(distinct t.workout_id), '{}')
     from time_logs t
     where t.workout_id = any(:workouts) and (cast(:athlete as uuid) is null or t.athlete_id = cast(:athlete as uuid))
