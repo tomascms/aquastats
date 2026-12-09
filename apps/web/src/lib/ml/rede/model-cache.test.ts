@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { REDE_BASE_VERSION } from "./base";
-import { REDE_FEATURE_VERSION } from "./features";
+import { REDE_COLUMNS, REDE_FEATURE_VERSION } from "./features";
 import { loadRedeModel } from "./model-cache";
 import type { RedeModel } from "./trees";
 
@@ -27,9 +27,9 @@ const model = (over: Partial<RedeModel> = {}): RedeModel => ({
   modelo: "2026-12-08T03:30:00+00:00",
   featureVersion: REDE_FEATURE_VERSION,
   baseVersion: REDE_BASE_VERSION,
-  columns: [],
+  columns: [...REDE_COLUMNS],
   categorical: [],
-  dump: { tree_info: [] },
+  dump: { tree_info: [{ tree_structure: { split_feature: 0, threshold: 1, decision_type: "<=", default_left: true, missing_type: "NaN", internal_value: 0, left_child: { leaf_value: 0.01 }, right_child: { leaf_value: -0.01 } } }] },
   conformal: 1.2,
   ...over,
 });
@@ -87,6 +87,27 @@ describe("modelo da rede no aparelho", () => {
       store.set("/api/v1/ml/rede/model", new Response(body, { headers: { etag: 'W/"rede-1-t"' } }));
       assert.equal(await loadRedeModel(), null);
       assert.equal(store.size, 0);
+    }
+  });
+
+  it("modelo malformado (sem árvores, nó partido, colunas trocadas, fator inválido) → null, como sem modelo", async () => {
+    const leaf = { leaf_value: 0.01 };
+    const split = (over: object) => ({ tree_structure: { split_feature: 0, threshold: 1, decision_type: "<=", default_left: true, missing_type: "NaN", internal_value: 0, left_child: leaf, right_child: leaf, ...over } });
+    const bad: Partial<RedeModel>[] = [
+      { dump: {} as RedeModel["dump"] },
+      { dump: { tree_info: "x" } as unknown as RedeModel["dump"] },
+      { dump: { tree_info: [{}] } as unknown as RedeModel["dump"] },
+      { dump: { tree_info: [split({ right_child: undefined })] } as RedeModel["dump"] },
+      { dump: { tree_info: [split({ left_child: {} })] } as RedeModel["dump"] },
+      { dump: { tree_info: [split({ split_feature: REDE_COLUMNS.length })] } as RedeModel["dump"] },
+      { columns: [...REDE_COLUMNS].reverse() },
+      { columns: REDE_COLUMNS.slice(1) },
+      { conformal: Number.NaN },
+      { conformal: "1.2" as unknown as number },
+    ];
+    for (const over of bad) {
+      globalThis.fetch = (async () => served(model(over))) as typeof fetch;
+      assert.equal(await loadRedeModel(), null, JSON.stringify(over));
     }
   });
 
