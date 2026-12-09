@@ -8,7 +8,9 @@ inglês completo. Pensado para o telemóvel à beira da piscina, com fila offlin
 - **Treinador:** "Hoje", construtor de treinos, cronometragem em matriz, "Como correu o treino?", evolução,
   carga, competições e análise de prova, época, equipa, comparação por dia, semana, mês e ano.
 - **Atleta:** evolução, objetivos, recordes, bem-estar, histórico e provas, só com os seus dados.
-- **Modelo de previsão:** corre no browser, num Web Worker, e prevê cada repetição com intervalo.
+- **Modelo de previsão:** corre no browser, num Web Worker, e prevê cada repetição com intervalo. Depois do treino,
+  cada tempo é comparado com o habitual do atleta e com o previsto.
+- **PDFs:** plano do treino e tempos do treino (`src/lib/pdf`), gerados no browser.
 - **Proxy:** `/api/v1/*` é reencaminhado para a API (cookies, `X-Edge-Auth`, limites de tempo e tamanho).
 
 ## Estrutura
@@ -34,11 +36,18 @@ scripts/         gerador de dados sintéticos e ferramentas de backtest do model
 
 ## Modelo de previsão (`src/lib/ml`)
 
-`state-model.ts` e `v1.ts` (estado hierárquico com filtro de Kalman robusto), `fatigue.ts` (reserva anaeróbia
-dentro da série), `calibration.ts` (intervalos conformal), `races.ts` (tempos de prova), `ledger.ts`
-(previsões imutáveis para comparar com o real), `ml.worker.ts` (execução fora da thread principal),
-`backtest.ts` e `synthetic.ts` (validação em dados sintéticos). Estado e limites honestos em
-[../../docs/ml/README.md](../../docs/ml/README.md).
+Um só modelo visível, `rede@1.0`:
+
+- **Base:** `state-model.ts`, `v1.ts` e `v3.ts` (estado hierárquico com filtro de Kalman robusto, por atleta, só com
+  os dados do clube), `precision.ts` (um tempo escrito à décima ou ao segundo conta como o meio do intervalo e pesa
+  menos), `fatigue.ts` (reserva anaeróbia dentro da série), `calibration.ts` (intervalos conformal).
+- **Camada da rede:** `rede/` calcula as features no aparelho, envia as linhas de treino para a API e avalia as
+  árvores LightGBM que a API treina todas as noites com todos os clubes (`média = base × exp(Σ folhas)`). Sem modelo
+  ou com `ML_REDE=off` (`ml-config.ts`), fica a base.
+- **Registo e piloto:** `ledger.ts` (previsões imutáveis, gravadas antes de o tempo existir), `pilot-report.ts`,
+  `ml.worker.ts` (execução fora da thread principal), `backtest.ts` e `synthetic*.ts` (validação em sintético).
+
+Estado e limites honestos em [../../docs/ml/README.md](../../docs/ml/README.md).
 
 ## Correr e testar
 

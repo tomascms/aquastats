@@ -41,7 +41,7 @@ export function SwimRankingsCard({ athlete, role }: { athlete: Athlete; role: "c
   return (
     <section className="overflow-hidden rounded-xl border border-line bg-panel">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-panel-2 px-4 py-2">
-        <h2 className="text-xs font-semibold uppercase tracking-wide text-mute">{t("Recordes pessoais")}</h2>
+        <h2 className="text-sm font-semibold text-mist">{t("Recordes pessoais")}</h2>
         {athlete.swimrankingsSyncedAt ? (
           <span className="text-xs text-mute">{t("atualizado a {date}", { date: formatDatePt(athlete.swimrankingsSyncedAt.slice(0, 10)) })}</span>
         ) : null}
@@ -69,7 +69,7 @@ export function SwimRankingsCard({ athlete, role }: { athlete: Athlete; role: "c
             {t("Para atualizar: abre o perfil, seleciona tudo, copia e cola aqui. Só entram os tempos finais; o que já está no Aquastats não é alterado.")}
           </p>
           <textarea
-            className="field mt-1 h-20 py-2 font-mono text-xs"
+            className="field mt-1 h-20 py-2 text-xs"
             placeholder={t("Cola aqui a página do perfil…")}
             value={text}
             onChange={(event) => setText(event.target.value)}

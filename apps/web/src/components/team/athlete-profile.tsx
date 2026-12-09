@@ -103,7 +103,7 @@ export function AthleteProfile({ athlete }: { athlete: Athlete }) {
 
       <div className="mt-4 grid gap-3 md:grid-cols-3">
         <article className="rounded-xl border border-line p-3">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-mute">{t("Treino")}</h3>
+          <h3 className="text-xs font-semibold text-mute">{t("Treino")}</h3>
           <p className="mt-1 font-semibold text-mist">{say(evo.headline)}</p>
           {judged.slice(0, 3).map((k) => (
             <p key={k.key} className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 text-sm">
@@ -120,7 +120,7 @@ export function AthleteProfile({ athlete }: { athlete: Athlete }) {
         </article>
 
         <article className="rounded-xl border border-line p-3">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-mute">{t("Carga e cansaço")}</h3>
+          <h3 className="text-xs font-semibold text-mute">{t("Carga e cansaço")}</h3>
           <p className="mt-1 font-semibold text-mist">{loadState ? t("Esta semana: {state}.", { state: t(USUAL_WORD[loadState]) }) : t("Ainda sem semanas suficientes para comparar.")}</p>
           <dl className="mt-1 space-y-0.5 text-sm">
             <div className="flex justify-between gap-2">
@@ -143,7 +143,7 @@ export function AthleteProfile({ athlete }: { athlete: Athlete }) {
         </article>
 
         <article className="rounded-xl border border-line p-3">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-mute">{t("Provas")}</h3>
+          <h3 className="text-xs font-semibold text-mute">{t("Provas")}</h3>
           {last ? (
             <>
               <p className="mt-1 font-semibold text-mist">

@@ -139,7 +139,7 @@ function MacroEditor({ plan, kind, onChange }: { plan: SeasonPlan; kind: "macros
   return (
     <section className="overflow-hidden rounded-xl border border-line bg-panel">
       <header className="flex items-center justify-between border-b border-line bg-panel-2 px-4 py-2">
-        <h2 className="text-xs font-semibold uppercase tracking-wide text-mute">{meso ? t("Mesociclos") : t("Macrociclos")}</h2>
+        <h2 className="text-sm font-semibold text-mist">{meso ? t("Mesociclos") : t("Macrociclos")}</h2>
         <button type="button" className="min-h-11 text-xs font-semibold text-pool hover:underline" onClick={add}>
           + {meso ? t("Mesociclo") : t("Macrociclo")}
         </button>
@@ -259,7 +259,7 @@ function SeasonWeeks({ plan, workouts, competitions }: { plan: SeasonPlan; worko
                 {days.map((iso, i) => {
                   const dayWorkouts = weekWorkouts.filter((workout) => workout.date === iso);
                   const meet = competitions.some((item) => item.date <= iso && meetEnd(item) >= iso);
-                  const km = dayWorkouts.length ? (parallelVolume(dayWorkouts, workoutMeters) / 1000).toFixed(1) : "";
+                  const km = dayWorkouts.length ? (parallelVolume(dayWorkouts, workoutMeters) / 1000).toFixed(1).replace(".", ",") : "";
                   return (
                     <Link
                       key={iso}
@@ -281,7 +281,7 @@ function SeasonWeeks({ plan, workouts, competitions }: { plan: SeasonPlan; worko
       </ol>
       <div className="hidden max-h-[70vh] overflow-auto md:block">
         <table className="w-full min-w-[980px] table-fixed text-xs">
-          <thead className="sticky top-0 z-10 bg-panel-2 text-xs font-semibold uppercase tracking-wide text-mute">
+          <thead className="sticky top-0 z-10 bg-panel-2 text-xs font-semibold text-mute">
             <tr>
               <th className="w-24 px-3 py-2 text-left">{t("Semana")}</th>
               <th className="w-36 px-2 py-2 text-left">{t("Macro / mesociclo")}</th>
@@ -378,7 +378,7 @@ function TaperCard({ workouts, competitions }: { workouts: Workout[]; competitio
   const scale = Math.max(...ranked.map((option) => Math.abs(option.freshness - none)), 0.01);
   return (
     <section className="rounded-xl border border-line bg-panel p-4">
-      <h2 className="text-xs font-semibold uppercase tracking-wide text-mute">{t("Taper antes de {meet}", { meet: meet.title })}</h2>
+      <h2 className="text-sm font-semibold text-mist">{t("Taper antes de {meet}", { meet: meet.title })}</h2>
       <p className="mt-1 text-sm text-mist">
         {t("Frescura prevista no dia da prova (forma − fadiga) para cada opção, face a manter a carga habitual. Maior frescura prevista nesta simulação: {weeks} semana(s) de taper, −{drop}% de carga.", {
           weeks: best.weeks,

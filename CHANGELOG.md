@@ -2,6 +2,40 @@
 
 ## [Por lançar]
 
+## [1.2.0] — 2026-12-09
+
+### Modelo da rede em produção
+- `rede@1.0` passa a ser o único modelo visível; saem o modelo `atual` e as sombras (v1, v3). Base no aparelho
+  (v1.0.1 + pacote 1 do v3, só dados do clube) e camada da rede: árvores LightGBM treinadas todas as noites na API
+  com todos os clubes (cron do `aquastats-ai` às 03:30) e avaliadas no browser. `ML_REDE=off` desliga a camada sem
+  build. Migração 021 (`ml_rede_rows`, `ml_rede_models`, `teams.ml_rede`).
+- Depois do treino, cada tempo tem duas comparações: face ao habitual do atleta e face ao previsto.
+- Precisão do tempo: um tempo pode ser escrito à centésima, à décima ou ao segundo (migração 020); a base e a rede
+  usam o meio do intervalo e dão-lhe menos peso.
+- Termos e privacidade revistos (9 de dezembro de 2026) para o modelo partilhado entre clubes.
+
+### Painéis de treino e PDFs
+- Análise de treino nova: resumo da equipa, metros por atleta e treino, custo por série, evolução por tipo de série.
+- PDF do plano do treino e PDF dos tempos, para o treinador e para o atleta.
+- Sai o RPE (migração 019).
+
+### Infraestrutura
+- API do Cloud Run para a Vercel Hobby (`fra1`, 0 €): uploads grandes por Vercel Blob, rate limit na borda da
+  Cloudflare, crons no Worker de IA (API acordada, backup diário, retenção, treino do modelo).
+- Deploy por workflow manual: só a partir do `main`, só com o CI verde nesse commit, API primeiro.
+- Auditoria 2026-11: segurança, cálculos, usabilidade e acessibilidade; RLS `WITH CHECK` por papel (migração 018).
+
+### Correções finais
+- Gravar um tempo aceita `precisionCs` (o schema estrito recusava todas as gravações com 422).
+- Tempos do snapshot por ordem fixa (o mesmo dado dava corpo e ETag diferentes).
+- `npm audit fix` na web (wrangler, miniflare, glob, terser, minimatch).
+
+### Polimento visual
+- Rótulos em minúsculas normais, números de leitura com dígitos alinhados na fonte do texto (a mono fica no que se
+  escreve e na grelha de cronometragem), mosaicos e botões iguais entre treinador e atleta, links de voltar
+  iguais, tempos de prova sempre no formato 2:23,48, títulos sem palavras soltas na última linha.
+- Capturas do README atualizadas.
+
 ## [1.1.0] — 2026-10-21
 
 ### Fecho do projeto

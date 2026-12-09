@@ -42,7 +42,7 @@ export function WellnessCalendar({ athlete, editable }: { athlete: Athlete; edit
     <section className="overflow-hidden rounded-xl border border-line bg-panel">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-panel-2 px-4 py-2">
         <div>
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-mute">{t("Sono, ginásio e recuperação")}</h2>
+          <h2 className="text-sm font-semibold text-mist">{t("Sono, ginásio e recuperação")}</h2>
           <p className={`text-xs ${missing ? "font-semibold text-coral" : "text-good"}`}>
             {missing ? t("{count} dias sem registo este mês", { count: missing }) : t("Mês completo")}
           </p>
@@ -82,7 +82,7 @@ export function WellnessCalendar({ athlete, editable }: { athlete: Athlete; edit
               <span className={`font-semibold ${iso === today ? "rounded bg-pool px-1 text-white" : "text-mist"}`}>{Number(iso.slice(8))}</span>
               {entry ? (
                 <>
-                  {entry.sleepHours != null ? <span className="font-mono text-mist">{entry.sleepHours}h</span> : null}
+                  {entry.sleepHours != null ? <span className="tabular text-mist">{entry.sleepHours}h</span> : null}
                   <span className="flex items-center gap-1">
                     {entry.gym ? <span className="rounded bg-aqua px-1 text-[10px] font-bold text-white">{GYM.find((g) => g.value === entry.gym)?.short}</span> : null}
                     {entry.recovery ? <span className={`h-2 w-2 rounded-full ${RECOVERY_TONE[entry.recovery]}`} title={`${entry.recovery}/5`} /> : null}

@@ -34,7 +34,7 @@ export default function ResultEditPage() {
       <h1 className="sr-only">
         {t("Editar")}: {athlete.name}
       </h1>
-      <Link href={`/coach/competicoes/${meet.id}/resultados/${entry.id}`} className="text-sm text-mute">
+      <Link href={`/coach/competicoes/${meet.id}/resultados/${entry.id}`} className="text-sm font-semibold text-pool hover:underline">
         ← {formatEvent(entry.distanceM, entry.stroke)}
       </Link>
       <RaceResultSheet mode="edit" meet={meet} entry={entry} athleteName={athlete.name} existing={existing} result={result} />

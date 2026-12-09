@@ -38,9 +38,13 @@ All screenshots come from a local demo with a **synthetic team** ("Sintético N"
 
 - **Workouts and timing:** a workout builder (blocks, sets, send-offs, gear, splits) and a timing grid with an
   offline queue. Every save is idempotent and ordered by the device's edit time, so two coaches never overwrite
-  each other.
+  each other. A time can be written to the hundredth, the tenth or the whole second, and the app keeps that
+  precision instead of pretending it is exact.
 - **Training analysis:** each swimmer is compared with their own typical error (Hopkins, Pyne), certainty is
-  stated in words ("probably faster than usual"), and every sentence points to the data behind it.
+  stated in words, and every sentence points to the data behind it.
+- **Two comparisons per time, after the session:** against what the swimmer usually does and against what the
+  model expected that day (form and readiness, which an average cannot see). Each reads faster, within or slower.
+- **On paper:** a workout exports as a PDF plan for the pool deck and, after the session, as a PDF of its times.
 - **Meets:** entries and results from official files (Lenex or PDF, AI-assisted reading checked value by value
   against the document text), live results, and race analysis against the personal best.
 - **Season and load:** macro/mesocycles, zone distribution per phase, weekly load against effort, sleep and times.
@@ -58,7 +62,9 @@ flowchart LR
   A -->|aquastats_auth · sign-in only| D
   A --> G[Workers AI / Gemini<br/>document reading]
   A --> X[Polar · Google OAuth · email]
-  W -.->|Web Worker in the browser| M[Prediction model v1.0]
+  C[Cloudflare Worker aquastats-ai<br/>nightly jobs] -->|backup · retention · model training| A
+  W -.->|Web Worker in the browser| M[Prediction model<br/>base + network layer]
+  A -.->|latest trained trees, cached offline| M
 ```
 
 | Layer | Stack |
@@ -66,7 +72,8 @@ flowchart LR
 | Web | Next.js 16, React 19, TypeScript, Tailwind 4 on Cloudflare Workers (OpenNext) |
 | API | FastAPI, Python 3.12, SQLAlchemy, psycopg 3 on Vercel (Python functions) |
 | Data | Neon Postgres 18 with row-level security, secrets in Vercel environment variables |
-| AI | Cloudflare Workers AI ([`apps/ai-worker`](apps/ai-worker/README.md)) for PDF reading |
+| AI and jobs | Cloudflare Workers AI ([`apps/ai-worker`](apps/ai-worker/README.md)) for PDF reading, plus its crons: keep the API warm, daily backup, retention, nightly model training |
+| Model | State model in the browser (TypeScript, Web Worker) plus a network layer of gradient-boosted trees (LightGBM) trained on the API every night |
 | CI | GitHub Actions, CodeQL, gitleaks, pip-audit, npm audit |
 
 Data model, flows and decisions: [docs/arquitetura.md](docs/arquitetura.md) and [docs/adr/](docs/adr/).
@@ -78,7 +85,7 @@ Data model, flows and decisions: [docs/arquitetura.md](docs/arquitetura.md) and 
 | Cloudflare Workers (OpenNext) + Vercel Hobby (FastAPI) + Neon, at €0 | No fixed bill and no card on file: Vercel pauses instead of charging, Neon suspends its compute when idle. Uploads over 4 MB go through a private Vercel Blob, rate limiting runs at the Cloudflare edge, and a 5-minute cron keeps the API warm ([runbooks](docs/runbooks.md)) | The first request after Neon idles waits for it to wake up. Vercel Hobby is for non-commercial use. There are no paid automatic alerts, only logs and a manual check |
 | Row-level security in Postgres | Tenant isolation does not depend on every query being right. A query without context returns nothing ([ADR 0002](docs/adr/0002-roles-e-rls.md)) | Every request sets user, team and role in the transaction. Two database roles to manage. The isolation tests have to run against a real Postgres |
 | ML in the browser (TypeScript, Web Worker) | No inference server and no cost per prediction. Navigation never waits for the model ([ADR 0003](docs/adr/0003-snapshot-e-modelo-fora-do-main-thread.md)) | The model has to live in TS. With 30 swimmers × 4 seasons, the first request of a session runs a full pass of about 3 s, and a reload runs it again ([ML card §6](docs/ml/README.md)). Python libraries (LightGBM, MixedLM) stay in the offline harness, where they did not beat v1 ([case study](docs/portfolio/caso-ml.md)) |
-| Shadow mode + append-only prediction ledger | A new model is judged on real times before anyone sees it. `ML_REDE` switches the network layer off at runtime, without a build ([monitoring](docs/ml/monitorizacao.md)) | Promotion waits for ≥ 200 paired reps over ≥ 6 weeks. Until then the better synthetic model stays hidden |
+| One model for every club: trained on the server, run in the browser | The network layer learns from comparable situations in other clubs while each club still reads only its own rows. Running it stays free and works offline, because the browser keeps the last trees. `ML_REDE` switches the layer off at runtime without a build, and a club can be left out of training (`teams.ml_rede`) ([monitoring](docs/ml/monitorizacao.md)) | Training has to fit a free Vercel function (LightGBM, under 300 s). Every prediction goes to an append-only ledger before the time exists, so the model can be judged later, but it has not met real times yet: the January 2027 pilot is its first measurement |
 
 ## Engineering highlights
 
@@ -105,7 +112,7 @@ Measured locally on a synthetic team (32 swimmers × 4 seasons, 71,636 times) wi
 ## Security
 
 - Row-level security with two database roles without `BYPASSRLS`: one for team requests, one only for sign-in.
-  Checked by 49 tests against a real Postgres (cross-team reads and writes, cascades, races).
+  Checked by 100 tests against a real Postgres (cross-team reads and writes, cascades, races).
 - argon2id, HttpOnly/Secure/SameSite sessions, origin-based CSRF checks, rate limits, no account enumeration.
 - Strict Content-Security-Policy with a fresh nonce per request (`'strict-dynamic'`, no inline scripts), and
   Cloudflare Turnstile on sign-in and sign-up, verified at the edge.
@@ -117,13 +124,23 @@ Measured locally on a synthetic team (32 swimmers × 4 seasons, 71,636 times) wi
 
 ## Prediction model, honestly
 
-A hierarchical state model (v1.0, robust Kalman filter) predicts every training rep with an interval.
+Every training rep gets an expected time with an 80 % interval, and after the session the coach sees whether the
+swimmer came in faster, within or slower than expected. One model is visible, `rede@1.0`, in two layers:
 
-- Pre-registered, then validated **only on a synthetic generator**: on held-out confirmation seeds its error is
-  0.16 percentage points lower than the previous model (95 % CI 0.11–0.21) and it predicts 100 % of reps
-  (the model in production covers 24–77 %).
-- Production has no timed reps yet to confirm it, so it runs **in shadow mode**: predictions go to an immutable
-  ledger and coaches keep seeing the previous model. Race predictions exist in the engine but are not shown.
+- **Base, on the device, with the club's data only:** a hierarchical state model (robust Kalman filter) per swimmer,
+  sharing strength across teammates. A time written to the tenth or the whole second counts as the middle of its
+  interval and weighs less than one written to the hundredth.
+- **Network layer, trained on the server across clubs:** gradient-boosted trees correct the day-ahead prediction
+  from features the device computes from the club's own past: place in the set and rest, load, sleep and
+  recovery, gym, season phase, days to the next race, the club's profile. The final time is base × exp(correction),
+  with a conformal interval. Below 200 timed reps there is no network model and the base runs alone. Each club still
+  reads only its own rows; only the model sees them all.
+- **Where it stands, honestly:** on the synthetic clubs every step beat the one before (first model < v1 < v3 <
+  network approach). The shipped network model differs from the one tested there (across clubs, new features,
+  precision weights) and, by the owner's decision, was not re-measured before the pilot. The pilot from January
+  2027 is its first measurement on real times, judged only on predictions logged before each time existed
+  ([pre-registration draft](docs/ml/piloto-rede-pre-registo.md)). Race predictions exist in the engine but are
+  not shown.
 - Every attempt, including the ones that failed, is logged: [docs/ml/](docs/ml/README.md).
 - A second generation (LightGBM quantiles + CQR, mixed effects) did not beat v1.0.1 and stopped under the
   pre-registered rule. Case study, in Portuguese: [docs/portfolio/caso-ml.md](docs/portfolio/caso-ml.md).
@@ -177,8 +194,8 @@ Open `http://127.0.0.1:3000` (not `localhost`) and sign in as `treinador@demo.aq
 
 | Command | Covers |
 |---|---|
-| `cd apps/api && pytest` | 150+ API tests; with `TEST_ADMIN_DATABASE_URL` also the RLS, cascade and race suite on real Postgres |
-| `cd apps/web && npm test` | 120+ logic tests (node:test), the model harness and its golden test |
+| `cd apps/api && pytest` | 250 API tests; with `TEST_ADMIN_DATABASE_URL` also the 100 that need a real Postgres (RLS, cascades, races) |
+| `cd apps/web && npm test` | 500 logic tests (node:test), including the model's golden tests and the network layer |
 | `cd apps/web && npm run e2e` | Playwright on a phone viewport against the demo: timing a rep, swimmer summary, race analysis, training report, swimmer view, CSP |
 | `npx next typegen && npx tsc --noEmit`, `npm run lint` | Types and lint |
 | `npx tsx scripts/ml-backtest.ts --seeds tune …` | Model backtest ([docs/ml/harness.md](docs/ml/harness.md)) |
@@ -188,7 +205,9 @@ and the production build of the site), plus `pip-audit`, `npm audit`, gitleaks a
 
 ## Deployment and operations
 
-Official CLIs only (`wrangler`, `vercel`); rollback, restore and incident runbooks are kept in the private repository.
+Official CLIs only (`wrangler`, `vercel`), run by a manual GitHub workflow: it publishes only from `main`, only a
+commit whose CI is green, the API first and then the site and the AI worker. Migrations are rehearsed on a Neon
+staging branch before production. Rollback, restore and incident runbooks: [docs/runbooks.md](docs/runbooks.md).
 Changes per version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Licence

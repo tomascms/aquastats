@@ -9,6 +9,7 @@ Most documents are in European Portuguese; the [root README](../README.md) is th
 | See the legal texts (GDPR, minors, retention) and the clubs' data processing agreement | [legal/](legal/dpa-clubes.md), pages `/privacidade` and `/termos` |
 | See the coach logic and why each screen looks the way it does | [natacao/guia-do-treinador.md](natacao/guia-do-treinador.md), [natacao/benchmark-visualizacao.md](natacao/benchmark-visualizacao.md), [natacao/logica-treinador.md](natacao/logica-treinador.md), [natacao/indicadores.md](natacao/indicadores.md) |
 | Understand the prediction model | [ml/README.md](ml/README.md) (model card), [ml/experiments.md](ml/experiments.md) (every attempt), raw outputs in [ml/results/](ml/results/) |
+| Follow the model in production (`rede@1.0`) and its January 2027 pilot | [superpowers/specs/2026-12-07-modelo-rede-producao-design.md](superpowers/specs/2026-12-07-modelo-rede-producao-design.md) (design), [ml/piloto-rede-pre-registo.md](ml/piloto-rede-pre-registo.md) (pre-registration draft), [ml/rede-limites-gratis.md](ml/rede-limites-gratis.md) (free-tier limits), [ml/monitorizacao.md](ml/monitorizacao.md) |
 | See how the synthetic demo data is generated | [natacao/gerador.md](natacao/gerador.md) |
 | Operate, deploy, roll back, restore | [runbooks.md](runbooks.md) |
 | Check performance and accessibility measurements | [release/desempenho.md](release/desempenho.md), [release/acessibilidade.md](release/acessibilidade.md) |

@@ -71,26 +71,26 @@ export default function SwimmerHomePage() {
           {me && strokeLabel(me.primaryStroke) ? ` · ${strokeLabel(me.primaryStroke)}` : ""}
         </p>
         <div className="mt-5 grid grid-cols-2 gap-3">
-          <div className="rounded-2xl bg-ink-2 px-3 py-3">
-            <p className="text-xs tracking-[0.16em] text-mute">{t("Volume total")}</p>
-            <p className="font-mono text-xl text-aqua">{formatMeters(me ? athleteTotalM(workouts, me.id, undefined, undefined, attendance) : 0)}</p>
+          <div className="rounded-xl bg-panel-2 px-3 py-3 ring-1 ring-inset ring-line">
+            <p className="metric-label">{t("Volume total")}</p>
+            <p className="metric-value mt-1.5">{formatMeters(me ? athleteTotalM(workouts, me.id, undefined, undefined, attendance) : 0)}</p>
           </div>
-          <div className="rounded-2xl bg-ink-2 px-3 py-3">
-            <p className="text-xs tracking-[0.16em] text-mute">{t(isToday ? "Tempos hoje" : "Tempos neste treino")}</p>
-            <p className="text-xl font-semibold tracking-tight">{mineTimed.length}</p>
+          <div className="rounded-xl bg-panel-2 px-3 py-3 ring-1 ring-inset ring-line">
+            <p className="metric-label">{t(isToday ? "Tempos hoje" : "Tempos neste treino")}</p>
+            <p className="metric-value mt-1.5">{mineTimed.length}</p>
           </div>
         </div>
         {today ? (
           <Link
             href={`/swimmer/workout/${today.id}`}
-            className="mt-5 flex h-12 items-center justify-center rounded-2xl bg-aqua text-sm font-medium text-ink"
+            className="btn-primary mt-5 min-h-12 w-full"
           >
             {t("Ver a minha série")}
           </Link>
         ) : (
           <p className="mt-5 text-sm text-mute">{t("Quando o treinador te convocar, o treino aparece aqui.")}</p>
         )}
-        <Link href="/swimmer/provas" className="mt-3 flex h-11 items-center justify-center rounded-2xl border border-line text-sm font-semibold">
+        <Link href="/swimmer/provas" className="btn-ghost mt-3 min-h-11 w-full">
           {t("As minhas provas")}
         </Link>
       </section>

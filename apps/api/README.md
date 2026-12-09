@@ -13,6 +13,11 @@ FastAPI (Python 3.12) sobre PostgreSQL 18 (Neon) com isolamento por RLS. Corre n
   Markdown e a API valida cada valor contra o texto antes de o aceitar.
 - **Integrações:** SwimRankings (recordes), Polar (frequência cardíaca), resultados ao vivo, email (SMTP).
 - **Previsões:** ledger imutável das previsões do modelo (o modelo corre no browser; a API guarda e compara).
+- **Modelo da rede:** recebe as linhas de treino dos aparelhos (`ml_rede_rows`), treina todas as noites as árvores
+  LightGBM com todos os clubes (`POST /api/v1/auth/internal/rede-train`, chamado pelo cron do `aquastats-ai` às
+  03:30) e serve o último modelo (`ml_rede_models`). Uma equipa com `teams.ml_rede = false` fica fora do treino.
+- **Tarefas internas:** backup, retenção (contas inativas há 3 anos, com aviso) e o treino acima, todas protegidas
+  por `CRON_SECRET` e chamadas pelos crons do Worker de IA.
 
 ## Estrutura
 
@@ -27,7 +32,8 @@ src/app/
   schemas/         modelos de entrada e saída
 db/
   schema.sql       esquema base
-  migrations/      001–014, numeradas e aplicadas por ordem (RLS, roles, ledger, índices…)
+  migrations/      001–021, numeradas e aplicadas por ordem (RLS, roles, ledger, índices, precisão do tempo,
+                   modelo da rede…); ensaiadas num ramo de staging do Neon antes da produção
 scripts/           build_local_db, seed_synthetic, load_test, gestão de credenciais das roles
 tests/             pytest (unidade e segurança) e tests/postgres (RLS, cascatas e corridas contra Postgres real)
 ```

@@ -70,12 +70,12 @@ export function RaceInsights({ session, others }: { session: RaceSession; others
     <section className="space-y-4">
       <div className="overflow-hidden rounded-xl border border-line bg-panel">
         <header className="flex items-center justify-between border-b border-line bg-panel-2 px-4 py-2.5">
-          <h3 className="text-sm font-semibold uppercase tracking-[0.08em] text-mute">{t("Análise da prova")}</h3>
+          <h3 className="text-sm font-semibold text-mist">{t("Análise da prova")}</h3>
         </header>
         <dl className="grid grid-cols-2 divide-line sm:grid-cols-4 lg:grid-cols-7 [&>div]:border-b [&>div]:border-r [&>div]:border-line">
           {kpis.map((kpi) => (
             <div key={kpi.label} className="px-4 py-3">
-              <dt className="text-xs font-semibold uppercase tracking-wide text-mute">{kpi.label}</dt>
+              <dt className="text-xs font-semibold text-mute">{kpi.label}</dt>
               <dd className="mt-1 font-display text-2xl font-bold leading-none tabular text-mist">
                 {kpi.value}
                 {kpi.unit && kpi.value !== "—" ? <span className="ml-1 font-sans text-xs font-medium text-mute">{kpi.unit}</span> : null}
@@ -87,7 +87,7 @@ export function RaceInsights({ session, others }: { session: RaceSession; others
         <div className="overflow-x-auto">
           <table className="w-full min-w-[640px] text-sm tabular">
             <thead>
-              <tr className="border-b border-line bg-panel-2 text-left text-xs font-semibold uppercase tracking-wide text-mute">
+              <tr className="border-b border-line bg-panel-2 text-left text-xs font-semibold text-mute">
                 <th className="px-4 py-2">{t("Troço")}</th>
                 <th className="px-3 py-2">{t("Fase")}</th>
                 <th className="px-3 py-2 text-right">{t("Tempo")}</th>
@@ -108,18 +108,18 @@ export function RaceInsights({ session, others }: { session: RaceSession; others
                       {t(SEGMENT_KIND_LABEL[segment.kind])}
                     </span>
                   </td>
-                  <td className="px-3 py-2 text-right font-mono">{num(segment.timeS)}</td>
+                  <td className="px-3 py-2 text-right tabular">{num(segment.timeS)}</td>
                   <td className="px-3 py-2">
                     <span className="flex items-center gap-2">
                       <span className="h-2 w-24 overflow-hidden rounded-full bg-panel-2">
                         <span className="block h-full rounded-full bg-pool" style={{ width: `${(segment.velocity / maxV) * 100}%` }} />
                       </span>
-                      <span className="font-mono text-xs">{num(segment.velocity)}</span>
+                      <span className="tabular text-xs">{num(segment.velocity)}</span>
                     </span>
                   </td>
-                  <td className="px-3 py-2 text-right font-mono">{num(segment.sr, 1)}</td>
-                  <td className="px-3 py-2 text-right font-mono">{num(segment.dps)}</td>
-                  <td className="px-4 py-2 text-right font-mono">{num(segment.strokeIndex)}</td>
+                  <td className="px-3 py-2 text-right tabular">{num(segment.sr, 1)}</td>
+                  <td className="px-3 py-2 text-right tabular">{num(segment.dps)}</td>
+                  <td className="px-4 py-2 text-right tabular">{num(segment.strokeIndex)}</td>
                 </tr>
               ))}
             </tbody>
@@ -128,12 +128,12 @@ export function RaceInsights({ session, others }: { session: RaceSession; others
 
         {summary.underwater.length ? (
           <div className="border-t border-line px-4 py-3">
-            <p className="text-xs font-semibold uppercase tracking-wide text-mute">{t("Subaquático")}</p>
+            <p className="text-xs font-semibold text-mute">{t("Subaquático")}</p>
             <ul className="mt-1.5 flex flex-wrap gap-x-6 gap-y-1 text-sm tabular">
               {summary.underwater.map((item) => (
                 <li key={item.lap}>
                   <span className="text-mute">{t("Parcial {n}", { n: item.lap })}: </span>
-                  <span className="font-mono text-mist">
+                  <span className="tabular text-mist">
                     {item.timeS ? `${item.timeS.toFixed(2)} s` : "—"} · {item.distanceM ? `${item.distanceM} m` : "—"} ·{" "}
                     {t("{count} pernadas", { count: item.kicks })}
                   </span>
@@ -150,7 +150,7 @@ export function RaceInsights({ session, others }: { session: RaceSession; others
 
       <div className="overflow-hidden rounded-xl border border-line bg-panel">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-panel-2 px-4 py-2.5">
-          <h3 className="text-sm font-semibold uppercase tracking-[0.08em] text-mute">{t("Comparar com outra prova")}</h3>
+          <h3 className="text-sm font-semibold text-mist">{t("Comparar com outra prova")}</h3>
           {candidates.length ? (
             <select
               className="field h-9 w-auto min-w-56 py-1 text-sm"
@@ -182,7 +182,7 @@ export function RaceInsights({ session, others }: { session: RaceSession; others
             <div className="overflow-x-auto">
               <table className="w-full min-w-[560px] text-sm tabular">
                 <thead>
-                  <tr className="border-b border-line bg-panel-2 text-left text-xs font-semibold uppercase tracking-wide text-mute">
+                  <tr className="border-b border-line bg-panel-2 text-left text-xs font-semibold text-mute">
                     <th className="px-4 py-2">{t("Troço")}</th>
                     <th className="px-3 py-2 text-right">{formatDatePt(other.date)}</th>
                     <th className="px-3 py-2 text-right">{formatDatePt(session.date)}</th>
@@ -200,8 +200,8 @@ export function RaceInsights({ session, others }: { session: RaceSession; others
                             {t(SEGMENT_KIND_LABEL[segment.kind])}
                           </span>
                         </td>
-                        <td className="px-3 py-2 text-right font-mono text-mute">{num(segment.a)}</td>
-                        <td className="px-3 py-2 text-right font-mono">{num(segment.b)}</td>
+                        <td className="px-3 py-2 text-right tabular text-mute">{num(segment.a)}</td>
+                        <td className="px-3 py-2 text-right tabular">{num(segment.b)}</td>
                         <td className="px-3 py-2">
                           <span className="flex items-center gap-2">
                             <span className="relative h-2 w-28 rounded-full bg-panel-2">
@@ -211,7 +211,7 @@ export function RaceInsights({ session, others }: { session: RaceSession; others
                                 style={segment.delta <= 0 ? { right: "50%", width: `${width / 2}%` } : { left: "50%", width: `${width / 2}%` }}
                               />
                             </span>
-                            <span className={`font-mono text-xs font-semibold ${segment.delta <= 0 ? "text-good" : "text-coral"}`}>
+                            <span className={`tabular text-xs font-semibold ${segment.delta <= 0 ? "text-good" : "text-coral"}`}>
                               {signed(segment.delta)}
                             </span>
                           </span>
@@ -236,7 +236,7 @@ function DeltaCell({ label, value, strong = false }: { label: string; value: num
   const tone = value < 0 ? "text-good" : value > 0 ? "text-coral" : "text-mist";
   return (
     <div className={`px-4 py-3 ${strong ? "bg-panel-2" : ""}`}>
-      <dt className="text-xs font-semibold uppercase tracking-wide text-mute">{label}</dt>
+      <dt className="text-xs font-semibold text-mute">{label}</dt>
       <dd className={`mt-1 font-display text-2xl font-bold leading-none tabular ${tone}`}>
         {signed(value)}
         <span className="ml-1 font-sans text-xs font-medium text-mute">s</span>

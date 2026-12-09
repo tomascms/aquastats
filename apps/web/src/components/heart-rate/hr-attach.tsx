@@ -34,7 +34,7 @@ export function HrAttach({ athleteId, workoutId, session }: { athleteId: string;
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-mute">
       {session ? (
         <>
-          <span className="font-mono text-coral">♥</span>
+          <span className="tabular text-coral">♥</span>
           <span>
             {t("Média {avg} · máx. {max} bpm", { avg: session.avgHr ?? "—", max: session.maxHr ?? "—" })}
           </span>
