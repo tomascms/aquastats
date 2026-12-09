@@ -8,7 +8,7 @@ const H2 = "pt-2 text-xl font-semibold tracking-tight";
 const LIST = "list-disc space-y-1 pl-5 text-mute";
 const NOTE = "rounded-lg border border-line bg-aqua-soft px-3 py-2 text-mist";
 // Same date as TERMS_VERSION in apps/api/src/app/domain/privacy.py.
-const UPDATED = new Date("2026-11-22T12:00:00");
+const UPDATED = new Date("2026-12-09T12:00:00");
 const CNPD = "https://www.cnpd.pt";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -28,7 +28,7 @@ export default async function PrivacyPage() {
         <p className={NOTE}>Draft: this text must be reviewed by a lawyer before it is final. The Portuguese version prevails.</p>
         <p>
           This policy explains which personal data Aquastats processes, why, on what legal basis, for how long and
-          how to exercise your rights. Version 2026-11-22.
+          how to exercise your rights. Version 2026-12-09.
         </p>
 
         <h2 className={H2}>Who is responsible</h2>
@@ -61,10 +61,27 @@ export default async function PrivacyPage() {
           <li>Security, abuse prevention and keeping logs: legitimate interest in protecting the service and its users (art. 6(1)(f)).</li>
           <li>Account emails (confirmation, password reset, inactivity warning): performance of the contract.</li>
           <li>
+            Improving the predictions of all clubs with a model trained on the data of all of them: legal basis to be
+            confirmed (see the section below).
+          </li>
+          <li>
             Time predictions and training indicators are estimates to help the coach; they produce no decision with legal
             or similarly significant effects (art. 22).
           </li>
         </ul>
+
+        <h2 className={H2}>A model trained on all clubs’ data</h2>
+        <p className="text-mute">
+          To improve the predictions of every club, Aquastats trains one model with the data of all clubs. It uses times,
+          the structure of the sets, training load, sleep, gym and recovery (including entries filled in late), the
+          season plan, age and sex. No club sees another club’s data and none is sent to another club’s device: what
+          reaches the devices is only the model’s learned parameters, which are not data, plus a calibration factor
+          computed from that club’s own data. If you delete health data, it stops being used for training.
+        </p>
+        <p className={NOTE}>
+          To be confirmed: the legal basis for this training, in particular for minors and for health data (sleep and
+          recovery), and whether it needs its own consent.
+        </p>
 
         <h2 className={H2}>Children under 13</h2>
         <p className="text-mute">
@@ -119,7 +136,8 @@ export default async function PrivacyPage() {
 
         <h2 className={H2}>Security</h2>
         <p className="text-mute">
-          Encryption in transit, row-level isolation between teams in the database, passwords as Argon2id hashes and
+          Encryption in transit, row-level isolation of access between teams in the database (each team only reaches its
+          own data; the shared model above uses the data without exposing it to other teams), passwords as Argon2id hashes and
           watch tokens encrypted at rest. Details at /seguranca.
         </p>
 
@@ -137,7 +155,7 @@ export default async function PrivacyPage() {
       <p className={NOTE}>Rascunho: este texto deve ser revisto por um jurista antes de ser considerado final.</p>
       <p>
         Esta política explica que dados pessoais a Aquastats trata, para quê, com que fundamento, durante quanto tempo e
-        como exerces os teus direitos. Versão 2026-11-22.
+        como exerces os teus direitos. Versão 2026-12-09.
       </p>
 
       <h2 className={H2}>Quem é o responsável</h2>
@@ -172,10 +190,28 @@ export default async function PrivacyPage() {
         <li>Segurança, prevenção de abusos e registos: interesse legítimo em proteger o serviço e quem o usa (art. 6.º, n.º 1, al. f).</li>
         <li>Emails da conta (confirmação, repor palavra-passe, aviso de inatividade): execução do contrato.</li>
         <li>
+          Melhorar as previsões de todos os clubes com um modelo treinado com os dados de todos: base legal a confirmar
+          (ver a secção abaixo).
+        </li>
+        <li>
           As previsões de tempos e os indicadores de treino são estimativas para ajudar o treinador; não produzem decisões
           com efeitos jurídicos ou semelhantes (art. 22.º).
         </li>
       </ul>
+
+      <h2 className={H2}>Um modelo treinado com os dados de todos os clubes</h2>
+      <p className="text-mute">
+        Para melhorar as previsões de todos os clubes, a Aquastats treina um só modelo com os dados de todos eles. Entram
+        os tempos, a estrutura das séries, a carga de treino, o sono, o ginásio e a recuperação (incluindo o que é
+        preenchido mais tarde), o plano de época, a idade e o sexo. Nenhum clube vê dados de outro, nem os recebe no seu
+        dispositivo: o que chega aos dispositivos são só os parâmetros aprendidos pelo modelo, que não são dados, e um
+        fator de calibração calculado com os dados do próprio clube. Se apagares dados de saúde, deixam de ser usados no
+        treino.
+      </p>
+      <p className={NOTE}>
+        A confirmar: a base legal deste treino, em particular para menores e para dados de saúde (sono e recuperação), e
+        se precisa de consentimento próprio.
+      </p>
 
       <h2 className={H2}>Menores de 13 anos</h2>
       <p className="text-mute">
@@ -234,7 +270,8 @@ export default async function PrivacyPage() {
 
       <h2 className={H2}>Segurança</h2>
       <p className="text-mute">
-        Cifra em trânsito, isolamento entre equipas na própria base de dados, palavras-passe em hash Argon2id e tokens de
+        Cifra em trânsito, isolamento do acesso entre equipas na própria base de dados (cada equipa só chega aos seus
+        dados; o modelo comum acima usa os dados sem os expor a outras equipas), palavras-passe em hash Argon2id e tokens de
         relógios cifrados. Detalhes em /seguranca.
       </p>
 

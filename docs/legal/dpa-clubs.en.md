@@ -1,7 +1,7 @@
 # Data processing agreement (template for clubs)
 
 > **Draft: this text must be reviewed by a lawyer before it is signed.** Template under GDPR art. 28. Version
-> 2026-11-23. The Portuguese version ([dpa-clubes.md](dpa-clubes.md)) prevails.
+> 2026-12-09. The Portuguese version ([dpa-clubes.md](dpa-clubes.md)) prevails.
 
 Between:
 
@@ -12,6 +12,14 @@ Between:
 
 Aquastats processes personal data on the Club's behalf to provide the swim training app: planning workouts, recording
 times, attendance, races and results, and showing indicators to the Club's coaches.
+
+The Club also instructs Aquastats to use the data it records (times, set structure, training load, sleep, gym and
+recovery, season plan, age and sex of the athletes) to train one prediction model with the data of all clubs, to improve
+everyone's predictions. No club sees another club's data or receives it on its device: the distributed model holds only
+learned parameters, plus a calibration factor computed from the Club's own data. If the Club deletes health data, it
+stops being used for training. **To be confirmed:** the legal basis for this training, in particular for minors and
+health data (sleep and recovery), the consent needed, and whether, for this purpose, Aquastats acts as processor or as
+controller.
 
 ## 2. Data and data subjects
 
@@ -30,7 +38,8 @@ controller, under the [privacy policy](https://aquastats.net/privacidade).
 1. Process the data only on the Club's documented instructions (this agreement and the use of the app), unless the law
    requires otherwise, in which case it tells the Club first where the law allows.
 2. Ensure that anyone with access to the data is bound by confidentiality.
-3. Apply the art. 32 measures: encryption in transit, isolation between teams by row-level security in the database,
+3. Apply the art. 32 measures: encryption in transit, isolation of access between teams by row-level security in the database
+   (each team only reaches its own data; training the shared model, section 1, does not expose it to other teams),
    Argon2id password hashes, encrypted third-party tokens, access logs, recovery backups and security reviews (see
    `docs/security/`).
 4. Not engage another processor without the Club's general authorisation. The Club authorises those in section 5;

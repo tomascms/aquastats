@@ -1,7 +1,7 @@
 # Acordo de tratamento de dados (modelo para clubes)
 
 > **Rascunho: este texto deve ser revisto por um jurista antes de ser assinado.** Modelo ao abrigo do art. 28.º do
-> RGPD. Versão 2026-11-23. English version: [dpa-clubs.en.md](dpa-clubs.en.md).
+> RGPD. Versão 2026-12-09. English version: [dpa-clubs.en.md](dpa-clubs.en.md).
 
 Entre:
 
@@ -13,6 +13,14 @@ Entre:
 
 A Aquastats trata dados pessoais por conta do Clube para lhe prestar a app de treino de natação: planear treinos,
 registar tempos, presenças, provas e resultados, e mostrar indicadores aos treinadores do Clube.
+
+O Clube instrui também a Aquastats a usar os dados que regista (tempos, estrutura das séries, carga de treino,
+sono, ginásio e recuperação, plano de época, idade e sexo dos atletas) para treinar um só modelo de previsão com os
+dados de todos os clubes, a fim de melhorar as previsões de todos. Nenhum clube vê dados de outro nem os recebe no seu
+dispositivo: o modelo distribuído contém só parâmetros aprendidos, mais um fator de calibração calculado com os dados do
+próprio Clube. Se o Clube apagar dados de saúde, deixam de ser usados no treino. **A confirmar:** a base legal deste
+treino, em particular para menores e dados de saúde (sono e recuperação), o consentimento necessário e se, para este
+fim, a Aquastats age como subcontratante ou como responsável.
 
 ## 2. Dados e titulares
 
@@ -31,8 +39,9 @@ responsável, nos termos da [política de privacidade](https://aquastats.net/pri
 1. Tratar os dados só segundo instruções documentadas do Clube (este acordo e o uso da app), salvo obrigação legal,
    caso em que avisa o Clube antes, se a lei o permitir.
 2. Garantir que quem tem acesso aos dados está obrigado a confidencialidade.
-3. Aplicar as medidas do art. 32.º: cifra em trânsito, isolamento entre equipas por row-level security na base de
-   dados, palavras-passe em hash Argon2id, tokens de terceiros cifrados, registos de acesso, cópias de recuperação e
+3. Aplicar as medidas do art. 32.º: cifra em trânsito, isolamento do acesso entre equipas por row-level security na
+   base de dados (cada equipa só acede aos seus dados; o treino do modelo comum, secção 1, não os expõe a outras
+   equipas), palavras-passe em hash Argon2id, tokens de terceiros cifrados, registos de acesso, cópias de recuperação e
    revisões de segurança (ver `docs/security/`).
 4. Não recorrer a outro subcontratante sem autorização geral do Clube. O Clube autoriza os da secção 5; a Aquastats avisa
    com 30 dias de antecedência qualquer alteração, e o Clube pode opor-se.

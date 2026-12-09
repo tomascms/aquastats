@@ -7,7 +7,7 @@ import { contactEmail } from "@/lib/site";
 const H2 = "pt-2 text-xl font-semibold tracking-tight";
 const NOTE = "rounded-lg border border-line bg-aqua-soft px-3 py-2 text-mist";
 // Same date as TERMS_VERSION in apps/api/src/app/domain/privacy.py: signups store which version they accepted.
-const UPDATED = new Date("2026-11-22T12:00:00");
+const UPDATED = new Date("2026-12-09T12:00:00");
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await getServerLocale();
@@ -26,7 +26,7 @@ export default async function TermsPage() {
         <p className={NOTE}>Draft: this text must be reviewed by a lawyer before it is final. The Portuguese version prevails.</p>
         <p>
           These terms govern the use of Aquastats (aquastats.net), provided by Tomás Sousa. Creating an account means
-          accepting them, and we keep which version you accepted and when. Version 2026-11-22.
+          accepting them, and we keep which version you accepted and when. Version 2026-12-09.
         </p>
 
         <h2 className={H2}>1. The service</h2>
@@ -59,7 +59,9 @@ export default async function TermsPage() {
 
         <h2 className={H2}>5. Content and licence</h2>
         <p className="text-mute">
-          Your data remains yours; you let us process it only to provide the service. The Aquastats software is
+          Your data remains yours; you let us process it to provide the service, which includes training one prediction
+          model with the data of all clubs to improve everyone’s predictions, as the privacy policy (/privacidade)
+          explains. No club sees another club’s data. The Aquastats software is
           proprietary (all rights reserved, Tomás Sousa): you may use the app, but not copy, modify or redistribute its
           code.
         </p>
@@ -104,7 +106,7 @@ export default async function TermsPage() {
       <p className={NOTE}>Rascunho: este texto deve ser revisto por um jurista antes de ser considerado final.</p>
       <p>
         Estes termos regem o uso da Aquastats (aquastats.net), disponibilizada por Tomás Sousa. Criar uma conta implica
-        aceitá-los, e guardamos a versão aceite e a data. Versão 2026-11-22.
+        aceitá-los, e guardamos a versão aceite e a data. Versão 2026-12-09.
       </p>
 
       <h2 className={H2}>1. O serviço</h2>
@@ -139,7 +141,9 @@ export default async function TermsPage() {
 
       <h2 className={H2}>5. Conteúdos e licença</h2>
       <p className="text-mute">
-        Os teus dados continuam teus; autorizas-nos a tratá-los só para prestar o serviço. O software Aquastats é
+        Os teus dados continuam teus; autorizas-nos a tratá-los para prestar o serviço, o que inclui treinar um só modelo
+        de previsão com os dados de todos os clubes, para melhorar as previsões de todos, como explica a política de
+        privacidade (/privacidade). Nenhum clube vê dados de outro. O software Aquastats é
         proprietário (todos os direitos reservados, Tomás Sousa): podes usar a app, mas não copiar, modificar nem
         redistribuir o código.
       </p>

@@ -167,7 +167,7 @@ def test_cron_needs_a_long_secret(monkeypatch):
 def test_privacy_texts_do_not_mention_rpe():
     for text in (privacy.HEALTH_BLOCKED, privacy.HEALTH_NO_BIRTH, privacy.HEALTH_NOT_AUTHORISED):
         assert "RPE" not in text
-    assert privacy.TERMS_VERSION == "2026-11-22"
+    assert privacy.TERMS_VERSION == "2026-12-09"
     assert privacy.HEALTH_CONSENT_VERSION == "2026-11-22"
 
 
