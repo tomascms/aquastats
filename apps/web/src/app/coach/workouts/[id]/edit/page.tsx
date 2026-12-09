@@ -28,7 +28,7 @@ export default function EditWorkoutPage() {
 
   return (
     <div>
-      <Link href={`/coach?date=${workout.date}`} className="mb-3 inline-block text-sm text-mute">
+      <Link href={`/coach?date=${workout.date}`} className="mb-3 inline-block text-sm font-semibold text-pool hover:underline">
         ← {t("Calendário")}
       </Link>
       <h1 className="mb-4 text-2xl font-semibold tracking-tight">{t("Editar treino")}</h1>

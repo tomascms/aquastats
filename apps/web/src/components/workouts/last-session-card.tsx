@@ -25,12 +25,11 @@ export function LastSessionCard({ athlete }: { athlete: Athlete }) {
     <section className="rounded-2xl border border-line bg-panel px-4 py-3" aria-labelledby="ultimo-treino">
       <h2 id="ultimo-treino" className="font-semibold">
         {t("O teu último treino")}
-        <span className="font-normal text-mute">
-          {" "}
-          · {formatDatePt(data.workout.date)} · {displayTitle(data.workout.title)}
-        </span>
       </h2>
-      <p className="mt-1 font-semibold text-mist">{say(data.report.headline)}</p>
+      <p className="text-sm text-mute">
+        {formatDatePt(data.workout.date)} · {displayTitle(data.workout.title)}
+      </p>
+      <p className="mt-2 font-semibold text-mist">{say(data.report.headline)}</p>
       <ReportPoints points={data.report.points} />
       <Link href={`/swimmer/workout/${data.workout.id}`} className="mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-pool">
         {t("Ver o treino série a série")} →

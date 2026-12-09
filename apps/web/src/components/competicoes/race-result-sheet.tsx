@@ -75,7 +75,7 @@ function Count({
   readOnly?: boolean;
 }) {
   if (readOnly) {
-    return <span className="font-mono text-xs text-mist">{value || "—"}</span>;
+    return <span className="tabular text-xs text-mist">{value || "—"}</span>;
   }
   return (
     <input
@@ -96,7 +96,7 @@ function Count({
 }
 
 function CalcClock({ sec }: { sec: number }) {
-  return <span className="font-mono text-xs text-aqua">{sec > 0 ? formatRaceClock(sec) : "—"}</span>;
+  return <span className="tabular text-xs text-aqua">{sec > 0 ? formatRaceClock(sec) : "—"}</span>;
 }
 
 function num(value: string): number {
@@ -409,7 +409,7 @@ export function RaceResultSheet({
     window.setTimeout(() => setSaved(""), 1800);
   }
 
-  const th = "border border-line bg-ink-2 px-1.5 py-2 text-center text-[10px] font-semibold uppercase tracking-wide text-mute";
+  const th = "border border-line bg-ink-2 px-1.5 py-2 text-center text-[11px] font-semibold text-mute";
   const td = "border border-line px-1 py-1.5 text-center align-middle";
   const officialParts = officialTimeS ? toClock(officialTimeS) : manualOfficial;
   const displayFinal = officialTimeS;
@@ -443,7 +443,7 @@ export function RaceResultSheet({
             {t("Final")}
             <div className="mt-1">
               {readOnly ? (
-                <p className="font-mono text-lg text-aqua">{displayFinal ? formatRaceClock(displayFinal) : "—"}</p>
+                <p className="metric-value tabular text-aqua">{displayFinal ? formatRaceClock(displayFinal) : "—"}</p>
               ) : (
                 <ClockField
                   mark="race"
@@ -478,14 +478,14 @@ export function RaceResultSheet({
       {readOnly ? null : (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-panel-2 px-3 py-2">
           <div className="flex min-w-48 flex-1 items-center gap-2">
-            <span className="text-xs font-semibold uppercase tracking-wide text-mute">{t("Preenchido")}</span>
+            <span className="text-xs font-semibold text-mute">{t("Preenchido")}</span>
             <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-line">
               <span
                 className={`block h-full rounded-full ${completeness.filled === completeness.total ? "bg-good" : "bg-pool"}`}
                 style={{ width: `${completeness.total ? (completeness.filled / completeness.total) * 100 : 0}%` }}
               />
             </span>
-            <span className="font-mono text-xs text-mist">
+            <span className="tabular text-xs text-mist">
               {completeness.filled}/{completeness.total}
             </span>
           </div>
@@ -648,7 +648,7 @@ export function RaceResultSheet({
                   </td>
                   <td className={td}>
                     {row.showScSr ? (
-                      <span className="font-mono text-xs text-aqua">{row.sr ? row.sr.toFixed(1) : "—"}</span>
+                      <span className="tabular text-xs text-aqua">{row.sr ? row.sr.toFixed(1) : "—"}</span>
                     ) : (
                       <span className="text-mute">—</span>
                     )}

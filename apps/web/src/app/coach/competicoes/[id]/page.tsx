@@ -261,7 +261,7 @@ function AthleteEvents({
       <div className="relative overflow-x-auto">
         <table className="w-full min-w-[860px] text-sm tabular">
           <thead>
-            <tr className="bg-panel-2 text-left text-xs font-semibold uppercase tracking-wide text-mute">
+            <tr className="bg-panel-2 text-left text-xs font-semibold text-mute">
               <th className="px-3 py-1.5">{t("Prova")}</th>
               <th className="px-2 py-1.5 text-right">N.º</th>
               <th className="px-2 py-1.5">{t("Dia")}</th>
@@ -297,12 +297,12 @@ function AthleteEvents({
                 <Fragment key={entry.id}>
                   <tr className="border-t border-line align-top">
                     <td className="px-3 py-2 font-semibold text-mist">{formatEvent(entry.distanceM, entry.stroke)}</td>
-                    <td className="px-2 py-2 text-right font-mono text-mute">{entry.eventNumber ?? "—"}</td>
+                    <td className="px-2 py-2 text-right tabular text-mute">{entry.eventNumber ?? "—"}</td>
                     <td className="px-2 py-2 text-mute">
                       {entry.date ? formatDatePt(entry.date).slice(0, 5) : "—"}
                       {entry.sessionTime ? <span className="block text-xs">{entry.sessionTime}</span> : null}
                     </td>
-                    <td className="px-2 py-2 text-center font-mono">
+                    <td className="px-2 py-2 text-center tabular">
                       {heatLane(entry.heat, entry.lane)}
                       {heat ? (
                         <span className="block text-xs text-mute">
@@ -310,7 +310,7 @@ function AthleteEvents({
                         </span>
                       ) : null}
                     </td>
-                    <td className="px-2 py-2 text-center font-mono">
+                    <td className="px-2 py-2 text-center tabular">
                       {heatLane(entry.finalHeat, entry.finalLane)}
                       {final ? (
                         <span className="block text-xs text-mute">
@@ -318,7 +318,7 @@ function AthleteEvents({
                         </span>
                       ) : null}
                     </td>
-                    <td className="px-2 py-2 text-right font-mono">
+                    <td className="px-2 py-2 text-right tabular">
                       {entry.entryTimeS ? (
                         <>
                           {clock(entry.entryTimeS)}
@@ -328,7 +328,7 @@ function AthleteEvents({
                         "NT"
                       )}
                     </td>
-                    <td className="px-2 py-2 text-right font-mono text-aqua">{clock(target)}</td>
+                    <td className="px-2 py-2 text-right tabular text-aqua">{clock(target)}</td>
                     <td className="px-2 py-2 text-right">
                       <span className={`font-display text-lg font-bold ${best && target && best <= target ? "text-good" : "text-mist"}`}>{clock(best)}</span>
                       {result?.reactionS ? <span className="block text-xs text-mute">RT {result.reactionS.toFixed(2)}</span> : null}
@@ -343,7 +343,7 @@ function AthleteEvents({
                         "—"
                       )}
                     </td>
-                    <td className="px-2 py-2 text-right font-mono">
+                    <td className="px-2 py-2 text-right tabular">
                       {pb ? (
                         <>
                           {clock(pb.timeS)}

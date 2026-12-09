@@ -50,7 +50,7 @@ export function HrChart({ session }: { session: HrSession }) {
     <figure className="rounded-2xl border border-line bg-panel p-4">
       <figcaption id={captionId} className="mb-2 flex flex-wrap items-baseline justify-between gap-2 text-sm">
         <span className="font-semibold">{t("Frequência cardíaca")}</span>
-        <span className="font-mono text-xs text-mute">
+        <span className="tabular text-xs text-mute">
           {stats}
         </span>
       </figcaption>

@@ -342,7 +342,7 @@ function CourseList({
                     {formatDatePt(record.date)}
                   </span>
                 </span>
-                <span className="font-mono text-xs text-sand">
+                <span className="tabular text-xs text-sand">
                   {finaPoints(record.timeS, record.course, record.stroke, record.distanceM, gender) || "—"}
                 </span>
               </button>
@@ -428,7 +428,7 @@ function RecordDetail({
         <p className="mt-1 text-sm text-mute">
           {formatDatePt(record.date)} · {COURSE_LABEL[record.course]}
         </p>
-        <p className="mt-1 font-mono text-sm text-sand">
+        <p className="mt-1 tabular text-sm text-sand">
           {finaPoints(record.timeS, record.course, record.stroke, record.distanceM, gender) || "—"} {t("pts")}
         </p>
         {sameEvent.length ? (

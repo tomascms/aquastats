@@ -201,7 +201,7 @@ export function WorkoutForm({
       {/* The session as it will read on the sheet, always visible. */}
       <aside className="space-y-3 lg:sticky lg:top-6">
         <section className="rounded-xl border border-line bg-panel p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-mute">{t("Treino escrito")}</p>
+          <p className="text-xs font-semibold text-mute">{t("Treino escrito")}</p>
           <p className="mt-1 font-display text-3xl font-bold tabular text-mist">{formatMeters(total)}</p>
           <div className="mt-3 space-y-2 font-mono text-[12px] leading-5 text-mist">
             {SECTIONS.map((type) => {

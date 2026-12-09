@@ -163,7 +163,7 @@ export function MeetFilesDrop({ compact = false, competitionId }: { compact?: bo
       ) : summary ? (
         <div className="overflow-hidden rounded-xl border border-line bg-panel">
           <header className="border-b border-line bg-panel-2 px-4 py-3">
-            <p className="text-xs font-semibold uppercase tracking-wide text-mute">
+            <p className="text-xs font-semibold text-mute">
               {summary.kind === "results" ? t("Resultados oficiais") : t("Inscrições")} · {pending?.name}
             </p>
             <p className="mt-0.5 font-display text-2xl font-bold">{summary.meet.name}</p>
@@ -288,7 +288,7 @@ function RulesPreview({
   return (
     <div className="overflow-hidden rounded-xl border border-line bg-panel">
       <header className="border-b border-line bg-panel-2 px-4 py-3">
-        <p className="text-xs font-semibold uppercase tracking-wide text-mute">
+        <p className="text-xs font-semibold text-mute">
           {t("Regulamento")} · {name}
         </p>
         {creates ? <p className="mt-0.5 text-sm text-mist">{t("Confirma os dados e a competição fica criada. A start list juntas quando sair.")}</p> : null}
@@ -353,7 +353,7 @@ function RulesPreview({
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <dt className="text-xs font-semibold uppercase tracking-wide text-mute">{label}</dt>
+      <dt className="text-xs font-semibold text-mute">{label}</dt>
       <dd className="mt-0.5 truncate font-semibold text-mist" title={value}>
         {value}
       </dd>

@@ -59,7 +59,7 @@ export function MeetInfoPanel({ meet, highlightLive = false }: { meet: Competiti
   return (
     <section className={`overflow-hidden rounded-xl border bg-panel ${highlightLive ? "border-pool ring-2 ring-pool/20" : "border-line"}`}>
       <div className="border-b border-line px-4 py-3">
-        <p className="text-xs font-semibold uppercase tracking-wide text-mute">{t("Resultados em direto")}</p>
+        <p className="text-xs font-semibold text-mute">{t("Resultados em direto")}</p>
         {highlightLive ? (
           <p className="mt-1 text-sm text-mist">{t("Start list importada. Cola agora o link dos resultados em direto (na página da prova no SwimRankings) e os resultados entram sozinhos à medida que saem.")}</p>
         ) : null}
@@ -110,7 +110,7 @@ export function MeetInfoPanel({ meet, highlightLive = false }: { meet: Competiti
 
       {essentialRules(meet.rules).length ? (
         <table className="w-full text-sm">
-          <caption className="bg-panel-2 px-4 py-1.5 text-left text-xs font-semibold uppercase tracking-wide text-mute">
+          <caption className="bg-panel-2 px-4 py-1.5 text-left text-xs font-semibold text-mute">
             {t("Regulamento")}
           </caption>
           <tbody>

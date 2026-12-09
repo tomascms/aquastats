@@ -101,7 +101,7 @@ export function PbGrid({
     <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={t("Recordes pessoais")}>
       <table className="w-full min-w-[560px] text-sm tabular">
         <thead>
-          <tr className="bg-panel-2 text-xs font-semibold uppercase tracking-wide text-mute">
+          <tr className="bg-panel-2 text-xs font-semibold text-mute">
             <th className="px-4 py-1.5 text-left">{t("Prova")}</th>
             {COURSES.map((course) => (
               <th key={course} colSpan={3} className="border-l border-line px-3 py-1.5 text-center">
@@ -109,7 +109,7 @@ export function PbGrid({
               </th>
             ))}
           </tr>
-          <tr className="bg-panel-2 text-[10px] font-semibold uppercase tracking-wide text-mute">
+          <tr className="bg-panel-2 text-[11px] font-semibold text-mute">
             <th><span className="sr-only">{t("Prova")}</span></th>
             {COURSES.map((course) => (
               <FragmentHeaders key={course} />
@@ -155,12 +155,12 @@ export function PbGrid({
                               type="button"
                               onClick={() => onOpen(record)}
                               title={titleFor?.(record)}
-                              className="font-mono font-bold text-pool hover:underline"
+                              className="tabular font-bold text-pool hover:underline"
                             >
                               {formatRaceClock(record.timeS)}
                             </button>
                           ) : (
-                            <span className="font-mono font-bold text-mist">{formatRaceClock(record.timeS)}</span>
+                            <span className="tabular font-bold text-mist">{formatRaceClock(record.timeS)}</span>
                           )}
                           {isFromProfile(record) ? <span className="ml-1 text-[9px] font-semibold text-mute">SR</span> : null}
                         </td>

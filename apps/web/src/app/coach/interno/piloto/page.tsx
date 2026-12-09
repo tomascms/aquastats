@@ -133,7 +133,7 @@ export default function PilotReportPage() {
       </section>
 
       <section className="rounded-xl border border-line bg-panel px-4 py-3 text-sm">
-        <h2 className="text-xs font-semibold uppercase tracking-wide text-mute">{t("Suficiência ({from} a {to})", { from: s.from, to: s.to })}</h2>
+        <h2 className="text-sm font-semibold text-mist">{t("Suficiência ({from} a {to})", { from: s.from, to: s.to })}</h2>
         <ul className="mt-2 space-y-1 font-mono">
           <li>S1 {t("reps")}: {s.reps} / {PROMOTION_MIN_REPS} {s.s1 ? "✓" : "✗"}</li>
           <li>S2 {t("semanas válidas")}: {s.validWeeks} / {PROMOTION_MIN_WEEKS} {s.s2 ? "✓" : "✗"}</li>
@@ -143,7 +143,7 @@ export default function PilotReportPage() {
 
       {m ? (
         <section className="rounded-xl border border-line bg-panel px-4 py-3 text-sm">
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-mute">{t("Critérios ({doc})", { doc: PILOT_DOC.path })}</h2>
+          <h2 className="text-sm font-semibold text-mist">{t("Critérios ({doc})", { doc: PILOT_DOC.path })}</h2>
           <ul className="mt-2 space-y-1 font-mono">
             {m.criteria.map((item) => (
               <li key={item.id}>
@@ -156,7 +156,7 @@ export default function PilotReportPage() {
 
       {m ? (
         <section className="rounded-xl border border-line bg-panel px-4 py-3 text-sm">
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-mute">{t("Medidas")}</h2>
+          <h2 className="text-sm font-semibold text-mist">{t("Medidas")}</h2>
           <ul className="mt-2 space-y-1 font-mono">
             <li>{t("Todas as previsões")}: {describe(m.total)}</li>
             <li>{t("Só as da rede")}: {describe(m.camadaRede)}</li>

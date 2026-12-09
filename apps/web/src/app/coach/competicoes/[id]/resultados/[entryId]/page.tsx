@@ -5,9 +5,9 @@ import { useParams } from "next/navigation";
 import { RaceInsights } from "@/components/competicoes/race-insights";
 import { RaceResultSheet } from "@/components/competicoes/race-result-sheet";
 import { COURSE_LABEL, formatDatePt, formatEvent } from "@/lib/labels";
-import { sessionForEntry } from "@/lib/race";
+import { formatRaceClock, sessionForEntry } from "@/lib/race";
 import { useAppState } from "@/lib/store";
-import { formatTime, hasClockTime } from "@/lib/swim-time";
+import { hasClockTime } from "@/lib/swim-time";
 import { useT } from "@/i18n/provider";
 
 export default function ResultViewPage() {
@@ -33,7 +33,7 @@ export default function ResultViewPage() {
 
   return (
     <div className="space-y-4">
-      <Link href={`/coach/team/${athlete.id}`} className="text-sm text-mute">
+      <Link href={`/coach/team/${athlete.id}`} className="text-sm font-semibold text-pool hover:underline">
         ← {athlete.name}
       </Link>
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -42,12 +42,12 @@ export default function ResultViewPage() {
           <h1 className="text-2xl font-semibold tracking-tight">{formatEvent(entry.distanceM, entry.stroke)}</h1>
           <p className="text-sm text-mute">
             {formatDatePt(existing?.date || meet.date)} · {COURSE_LABEL[meet.course]}
-            {result && hasClockTime(result.mm, result.ss, result.cc) ? ` · ${formatTime(result.mm, result.ss, result.cc)}` : ""}
+            {result && hasClockTime(result.mm, result.ss, result.cc) ? ` · ${formatRaceClock(result.mm * 60 + result.ss + result.cc / 100)}` : ""}
           </p>
         </div>
         <Link
           href={`/coach/competicoes/${meet.id}/resultados/${entry.id}/edit`}
-          className="flex h-12 items-center justify-center rounded-2xl border border-line px-5 text-sm font-semibold"
+          className="btn-ghost min-h-11 self-start"
         >
           {t("Adicionar informação")}
         </Link>
