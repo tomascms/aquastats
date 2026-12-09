@@ -77,7 +77,7 @@ as reps de semanas válidas do período; D3 sobre todas as reps reconciliadas do
 | D2 | Cobertura do intervalo de 80 % | **\|cobertura − 0,80\| ≤ 0,12**; sem intervalo, não cumpre | v3 monitorização §3, `HEALTH.coverageGap` = 0,12 (valor copiado; aqui aplicado a todo o período) |
 | D3 | Alertas persistentes (`persistentAlerts`, nominal 0,80) | **nenhum** (cobertura, viés ou deriva) | v3 §4.2 C6 (copiado) |
 | D4 | Viés por atleta: entre os atletas com ≥ 20 reps, fração com \|viés\| > **2,0 %** | **≤ 50 %** dos atletas | fração: v3 §4.2 C8 (copiado, mas em viés absoluto e não "pior que o atual"); limite de 2,0 %: **proposta — o dono decide** |
-| D5 | Viés por tipo de série (tipo de bloco: aquecimento, principal, recuperação): em cada tipo com ≥ 200 reps | **\|viés\| ≤ 1,0 %** | v3 monitorização §3, `HEALTH.biasPct` = 1 (copiado); mínimo de 200 reps: v3 §4.2 C7 (copiado). Tipos com < 200 reps só se relatam |
+| D5 | Viés por tipo de série = **zona de intensidade da série** (A1, A2, A3, Prog, PA, MAX, Ritmo 50/100/200/400, a `intensity` da rep): em cada zona com ≥ 200 reps. Não se usa o tipo de bloco porque aquecimento e soltar nunca levam tempo de relógio (só mediria o bloco principal), e `setTypeKey` (piscina, estilo, distância, zona, material, descanso, reps) é fino demais para chegar às 200 reps | **\|viés\| ≤ 1,0 %** | v3 monitorização §3, `HEALTH.biasPct` = 1 (copiado); mínimo de 200 reps: v3 §4.2 C7 (copiado). Zonas com < 200 reps só se relatam |
 
 Não têm equivalente absoluto e **não entram** (eram relativos ao `atual`): C1–C3 (ΔMAPE e semanas melhores), C4 (CRPS
 não pior), C5 (erro de cobertura relativo), C7 (paridade por subgrupo, relativa), C8 (atletas em que o v3 é pior). O CRPS,

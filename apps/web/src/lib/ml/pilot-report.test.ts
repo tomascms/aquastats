@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { addDays } from "../dates";
-import type { TimeLog } from "../types";
+import type { Intensity, SetSegment, TimeLog } from "../types";
 import type { LedgerEntry } from "./ledger";
 import { translate } from "@/i18n";
 import { PILOT, PILOT_DOC, pilotHeadline, pilotReport, type PilotInput, type PilotReport } from "./pilot-report";
@@ -20,7 +20,7 @@ const athlete = (id: string, extra: Partial<Athlete> = {}): Athlete => ({ id, ge
 const team = (count: number, extra: Partial<Athlete> = {}) => Array.from({ length: count }, (_, index) => athlete(`a${index}`, extra));
 
 /** One rep: a time of 60 s, the prediction error in %, the prediction recorded before. */
-function build(reps: Rep[], athletes: Athlete[], today: string, more: Partial<PilotInput> = {}): PilotInput {
+function build(reps: Rep[], athletes: Athlete[], today: string, more: Partial<PilotInput> = {}, zoneOf: (repNumber: number) => Intensity = () => "A2"): PilotInput {
   const entries: LedgerEntry[] = [];
   const timeLogs: TimeLog[] = [];
   const workouts = new Map<string, string>();
@@ -56,8 +56,22 @@ function build(reps: Rep[], athletes: Athlete[], today: string, more: Partial<Pi
     });
     timeLogs.push({ id: `l${index}`, workoutId, blockId: "b", athleteId: rep.athlete, repNumber, mm: 1, ss: 0, cc: 0, splits: [], stroke: "", pending: false, recordedAt: `${date}T09:00:00Z` });
   });
-  return { d0: D0, today, athletes, workouts: [...workouts].map(([id, date]) => ({ id, date, blocks: [{ id: "b", type: "main" as const }] })), timeLogs, entries, ...more };
+  // One block per workout; its rep `n` (1-based, rounds = 1) has the zone `zoneOf(n)`, as the planned detail of the segment.
+  const blocks = (reps: number) => [{ id: "b", noSendOff: false, segments: [segment(Array.from({ length: reps }, (_, index) => zoneOf(index + 1)))] }];
+  const maxRep = Math.max(1, ...counters.values());
+  return { d0: D0, today, athletes, workouts: [...workouts].map(([id, date]) => ({ id, date, blocks: blocks(maxRep) })), timeLogs, entries, ...more };
 }
+
+const segment = (zones: Intensity[]): SetSegment => ({
+  reps: zones.length,
+  distanceM: 100,
+  intensity: zones[0],
+  sendOffSeconds: 90,
+  fromBlock: false,
+  gear: [],
+  details: zones.map((intensity) => ({ intensity, sendOffSeconds: 90, fromBlock: false, gear: [] })),
+  splitMarks: [],
+});
 
 /** `perWeek` reps per athlete in each of the given weeks. */
 function grid(athletes: Athlete[], weeks: number[], perWeek: number, rep: Omit<Rep, "athlete" | "week">): Rep[] {
@@ -237,9 +251,12 @@ test("escalão FPN pela época da rep e sexo; valores em falta ficam fora", () =
 /** The criteria of docs/ml/piloto-rede-pre-registo.md by id. */
 const met = (report: PilotReport) => Object.fromEntries(report.measures!.criteria.map((item) => [item.id, item.met]));
 /** The same fixture with every prediction shifted by `shift` (fraction of the 60 s time). */
-const shifted = (input: PilotInput, shift: number): PilotInput => ({
+const shifted = (input: PilotInput, shift: number | ((entry: LedgerEntry) => number)): PilotInput => ({
   ...input,
-  entries: input.entries.map((entry) => ({ ...entry, meanS: entry.meanS + 60 * shift, loS: entry.loS! + 60 * shift, hiS: entry.hiS! + 60 * shift })),
+  entries: input.entries.map((entry) => {
+    const by = 60 * (typeof shift === "number" ? shift : shift(entry));
+    return { ...entry, meanS: entry.meanS + by, loS: entry.loS! + by, hiS: entry.hiS! + by };
+  }),
 });
 
 test("NÃO PASSA por D1: erro do horizonte dia acima do limite, e só D1 falha", () => {
@@ -267,16 +284,21 @@ test("NÃO PASSA por D4: mais de metade dos atletas com |viés| acima do limite"
   assert.equal(met(fine).D4, true);
 });
 
-test("NÃO PASSA por D5: viés de um tipo de série com ≥ 200 reps; com menos só se relata", () => {
+test("NÃO PASSA por D5: viés de uma zona de intensidade com ≥ 200 reps (a média dos blocos esconde-o); com menos só se relata", () => {
   const athletes = team(8);
-  const input = shifted(build(grid(athletes, EVAL1, 5, { err: 0.5 }), athletes, LOOK1), (PILOT.seriesBiasPct + 0.5) / 100);
+  const lean = (shift: number, from: number) => (entry: LedgerEntry) => (entry.repNumber > from ? shift : 0);
+  // 480 reps: reps 1–5 in A1 without bias, reps 6–10 in P100 leaning +1.5 % (> 1 %). All together the bias is 0.75 %.
+  const zones = (n: number): Intensity => (n <= 5 ? "A1" : "P100");
+  const input = shifted(build(grid(athletes, EVAL1, 10, { err: 0.5 }), athletes, LOOK1, {}, zones), lean((PILOT.seriesBiasPct + 0.5) / 100, 5));
   const report = pilotReport(input);
   assert.equal(met(report).D5, false);
   assert.equal(report.verdict, "NÃO PASSA");
-  assert.deepEqual(report.measures!.series.map((group) => [group.type, group.reps, group.judged]), [["main", 240, true]]);
-  // split into two types of 120 reps: reported, not judged
-  const split = pilotReport({ ...input, workouts: input.workouts.map((workout, index) => ({ ...workout, blocks: [{ id: "b", type: index % 2 ? ("warmup" as const) : ("recovery" as const) }] })) });
-  assert.deepEqual(split.measures!.series.map((group) => group.judged), [false, false]);
+  assert.deepEqual(report.measures!.series.map((group) => [group.zone, group.reps, group.judged]), [["A1", 240, true], ["P100", 240, true]]);
+  assert.ok(report.measures!.series[1].biasPct > PILOT.seriesBiasPct && Math.abs(report.measures!.series[0].biasPct) <= PILOT.seriesBiasPct);
+  // two zones of 96 and 144 reps, all leaning: reported, not judged
+  const small = shifted(build(grid(athletes, EVAL1, 5, { err: 0.5 }), athletes, LOOK1, {}, (n) => (n <= 2 ? "A1" : "P100")), lean((PILOT.seriesBiasPct + 0.5) / 100, 0));
+  const split = pilotReport(small);
+  assert.deepEqual(split.measures!.series.map((group) => [group.zone, group.reps, group.judged]), [["A1", 96, false], ["P100", 144, false]]);
   assert.equal(met(split).D5, true);
 });
 

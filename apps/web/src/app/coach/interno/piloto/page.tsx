@@ -86,7 +86,7 @@ export default function PilotReportPage() {
     D2: t("D2 cobertura do intervalo de 80 %"),
     D3: t("D3 alertas persistentes"),
     D4: t("D4 atletas com viés acima do limite"),
-    D5: t("D5 maior viés de um tipo de série"),
+    D5: t("D5 maior viés de uma zona de intensidade"),
   };
   const describe = (item: Measure) =>
     t("{n} reps · erro médio {mape}% · CRPS {crps} · cobertura {coverage}", { n: item.n, mape: num(item.mapePct), crps: num(item.crpsPct, 3), coverage: num(item.coverage) });
@@ -160,7 +160,7 @@ export default function PilotReportPage() {
             <li>{t("Só as da rede")}: {describe(m.camadaRede)}</li>
             <li>{t("Alertas persistentes")}: {m.alerts.join(", ") || "—"}</li>
             <li>
-              {t("Viés por tipo de série")}: {m.series.map((group) => `${group.type} ${num(group.biasPct)}% (${group.reps}${group.judged ? "" : ", " + t("só relatado")})`).join(" · ") || "—"}
+              {t("Viés por zona de intensidade")}: {m.series.map((group) => `${group.zone} ${num(group.biasPct)}% (${group.reps}${group.judged ? "" : ", " + t("só relatado")})`).join(" · ") || "—"}
             </li>
             <li>
               {m.subgroups.map((group) => `${group.dimension} ${group.value}: ${num(group.mapePct)}% (${group.reps}${group.judged ? "" : ", " + t("só relatado")})`).join(" · ") || "—"}

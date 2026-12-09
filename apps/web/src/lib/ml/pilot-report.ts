@@ -1,5 +1,6 @@
 import { addDays, seasonEnd } from "../dates";
 import type { MessageKey, MessageVars } from "@/i18n";
+import { flattenInner } from "../set";
 import { hasClockTime } from "../swim-time";
 import type { Athlete, TimeLog, Workout, WorkoutBlock } from "../types";
 import { dayNumber } from "./backtest";
@@ -33,7 +34,7 @@ export const PILOT = {
   athleteBiasPct: 2,
   /** D4 — v3 C8: share of such athletes allowed over the limit. */
   athleteBiasShare: 0.5,
-  /** D5 — v3 pre-registration, HEALTH.biasPct: |mean signed error| of a block type with ≥ subgroupReps reps, %. */
+  /** D5 — v3 pre-registration, HEALTH.biasPct: |mean signed error| of an intensity zone with ≥ subgroupReps reps, %. */
   seriesBiasPct: HEALTH.biasPct,
 } as const;
 
@@ -49,7 +50,7 @@ export type PilotInput = {
   today: string;
   /** The pilot team: only its rows count. */
   athletes: Pick<Athlete, "id" | "gender" | "dateOfBirth" | "primaryStroke">[];
-  workouts: (Pick<Workout, "id" | "date"> & { blocks?: Pick<WorkoutBlock, "id" | "type">[] })[];
+  workouts: (Pick<Workout, "id" | "date"> & { blocks?: Pick<WorkoutBlock, "id" | "segments" | "noSendOff">[] })[];
   timeLogs: TimeLog[];
   entries: LedgerEntry[];
 };
@@ -66,8 +67,8 @@ export type Measures = {
   /** Persistent health alerts of the whole series. */
   alerts: string[];
   subgroups: Subgroup[];
-  /** Mean signed error per type of block (warmup, main, recovery); judged from PILOT.subgroupReps reps. */
-  series: { type: string; reps: number; biasPct: number; judged: boolean }[];
+  /** Mean signed error per intensity zone of the set (A1, A2, …, P400); judged from PILOT.subgroupReps reps. */
+  series: { zone: string; reps: number; biasPct: number; judged: boolean }[];
   /** D1–D5 of PILOT_DOC. */
   criteria: Criterion[];
 };
@@ -203,14 +204,17 @@ export function pilotReport(input: PilotInput): PilotReport {
     }));
     const total = measure(list);
 
-    // D5 groups: the type of block the rep belongs to (repKey = workoutId|blockId|athleteId|repNumber).
-    const blockType = new Map<string, string>(input.workouts.flatMap((workout) => (workout.blocks ?? []).map((block): [string, string] => [`${workout.id}|${block.id}`, block.type])));
-    const byType = new Map<string, Outcome[]>();
+    // D5 groups: the intensity zone of the set the rep belongs to. repKey = workoutId|blockId|athleteId|repNumber and
+    // repNumber = (round − 1) · inner + position + 1, so the position in the block's flattened set is (repNumber − 1) % inner.
+    const innerOf = new Map(input.workouts.flatMap((workout) => (workout.blocks ?? []).map((block) => [`${workout.id}|${block.id}`, flattenInner(block)] as const)));
+    const byZone = new Map<string, Outcome[]>();
     for (const item of list) {
-      const type = blockType.get(item.repKey.split("|").slice(0, 2).join("|"));
-      if (type) byType.set(type, [...(byType.get(type) ?? []), item]);
+      const [workoutId, blockId, , repNumber] = item.repKey.split("|");
+      const inner = innerOf.get(`${workoutId}|${blockId}`);
+      const zone = inner?.length ? inner[(Number(repNumber) - 1) % inner.length]?.intensity : undefined;
+      if (zone) byZone.set(zone, [...(byZone.get(zone) ?? []), item]);
     }
-    const series = [...byType].map(([type, group]) => ({ type, reps: group.length, biasPct: mean(group.map((item) => item.errorPct)), judged: group.length >= PILOT.subgroupReps }));
+    const series = [...byZone].map(([zone, group]) => ({ zone, reps: group.length, biasPct: mean(group.map((item) => item.errorPct)), judged: group.length >= PILOT.subgroupReps }));
     const byAthlete = new Map<string, number[]>();
     for (const item of list) byAthlete.set(item.athleteId, [...(byAthlete.get(item.athleteId) ?? []), item.errorPct]);
     const athletesJudged = [...byAthlete.values()].filter((errors) => errors.length >= PILOT.athleteReps);
