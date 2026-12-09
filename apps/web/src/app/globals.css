@@ -104,6 +104,13 @@
     color: var(--mist);
   }
 
+  /* Even line lengths in titles: no lone word on the last line. */
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
   h1 {
     font-size: clamp(1.75rem, 1.4rem + 1.2vw, 2.35rem);
     line-height: 1.05;
