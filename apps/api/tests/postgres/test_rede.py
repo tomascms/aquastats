@@ -383,6 +383,25 @@ def test_train_endpoint_writes_model_corrections_and_keeps_7(world, nightly, tea
     assert _oos(world, kept)[2] == at  # same correction: the row is not rewritten
 
 
+def test_train_leaves_out_reps_marked_skipped(world, nightly, team, monkeypatch):
+    """A timed rep marked skipped keeps its time and its training row (no cascade, and the device never deletes the
+    row): the training must not read it (spec §6.3, "não skipped")."""
+    from app.domain import rede_train
+
+    (skipped, _), (kept, _) = _reps(world, team)[:2]
+    with psycopg.connect(world.admin_url) as conn:  # as commands.upsert_time_log writes a skipped rep
+        conn.execute("update time_logs set splits = %s where id = %s", (Jsonb([{"skipped": True}]), skipped))
+    seen = {}
+
+    def fake(data, today):
+        seen["reps"] = set(data.rep_id)
+        return None
+
+    monkeypatch.setattr(rede_train, "train_rede", fake)
+    assert nightly.post("/api/v1/auth/internal/rede-train", headers=CRON).json()["trained"] is False
+    assert str(kept) in seen["reps"] and str(skipped) not in seen["reps"]
+
+
 def test_train_endpoint_refuses_an_oversized_model(world, nightly, team, monkeypatch):
     from app.domain import rede_train
 

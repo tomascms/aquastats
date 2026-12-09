@@ -135,12 +135,15 @@ _IN_TRAINING = "t.ml_rede AND t.deleted_at IS NULL"
 
 def load(session: Session) -> tuple[RedeData, list]:
     """The rows at the current versions of the clubs taking part, with each row's updated_at (to skip, when writing,
-    a row its device re-sent while this ran: its correction was cleared and belongs to the next night)."""
+    a row its device re-sent while this ran: its correction was cleared and belongs to the next night). Not the reps
+    marked skipped after they were timed (spec §6.3): their time and their row stay, so only the time log says so
+    (the test as in queries._TIME_LOGS_JSON)."""
     rows = session.execute(text(f"""
         SELECT r.rep_id, r.team_id, r.rep_date, r.features, r.health, r.time_mid, r.base_mean, r.base_lo, r.base_hi,
                r.precision_cs, r.updated_at
-        FROM ml_rede_rows r JOIN teams t ON t.id = r.team_id
+        FROM ml_rede_rows r JOIN teams t ON t.id = r.team_id JOIN time_logs l ON l.id = r.rep_id
         WHERE {_IN_TRAINING} AND r.feature_version = :fv AND r.base_version = :bv
+          AND NOT jsonb_path_exists(l.splits, '$[*] ? (@.skipped == true)')
         ORDER BY r.rep_date, r.rep_id
     """), {"fv": REDE_FEATURE_VERSION, "bv": REDE_BASE_VERSION}).all()
     # ponytail: the whole network in memory (~2.5 KB of Python objects per row, 240k rows ≈ 0.6 GB of the function's
