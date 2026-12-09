@@ -8,11 +8,12 @@ import { useLocale, useT } from "@/i18n/provider";
 import { addDays } from "@/lib/dates";
 import type { ExplainedRep } from "@/lib/explained-times";
 import { formatDatePt, formatEvent } from "@/lib/labels";
+import { explainRede, screenInputs } from "@/lib/ml/rede/explain";
+import { useScreen, type Screen } from "@/lib/ml/rede/use-screen-prediction";
 import { bestBefore, clock, laps50, leadIn, leadInTags, paceCheck, readSplits, resultLine, trainingForm, vsBest, type Tag, type Tone } from "@/lib/race-story";
 import { meetEnd, raceRecords } from "@/lib/rankings";
 import { useAppState } from "@/lib/store";
 import { annotateTrainingReps, isPlausibleRep } from "@/lib/training-context";
-import { explainTrainingTargets } from "@/lib/training-prediction";
 import type { Athlete, Competition, MeetEntry, MeetResult } from "@/lib/types";
 
 const TONE_TEXT: Record<Tone, string> = { faster: "text-good", normal: "text-mist", slower: "text-slower" };
@@ -20,8 +21,27 @@ const SPLIT_WORD: Record<Tone, MessageKey> = { faster: "mais rápido do que no r
 
 const seconds = (result?: MeetResult) => (result && (result.mm || result.ss || result.cc) ? result.mm * 60 + result.ss + result.cc / 100 : null);
 
-/** One card per swum event: the result in a sentence, how the athlete came in, training vs race, splits, and against the best. */
-export function RaceStories({ meet, athlete, entries, results }: { meet: Competition; athlete: Athlete; entries: MeetEntry[]; results: MeetResult[] }) {
+/** The 4 weeks of training before a meet that its stories read (race pace, and training form over the last 3). */
+const fromOf = (meet: Competition) => addDays(meet.date, -28);
+
+/** The screen's explanation of every athlete's training before the meet: one Worker job for the whole page (Ruling 42). */
+export function useMeetScreen(meet: Competition | undefined, athletes: Athlete[]): Screen | null | undefined {
+  const app = useAppState();
+  const { workouts, timeLogs } = app;
+  const since = meet ? fromOf(meet) : "";
+  const until = meet ? meetEnd(meet) : "";
+  const ids = athletes.map((athlete) => athlete.id).join(",");
+  const logs = useMemo(() => {
+    const who = new Set(ids.split(","));
+    const inWindow = new Set(workouts.filter((workout) => workout.date >= since && workout.date <= until).map((workout) => workout.id));
+    return timeLogs.filter((log) => who.has(log.athleteId) && inWindow.has(log.workoutId));
+  }, [ids, workouts, timeLogs, since, until]);
+  return useScreen(app, logs, since, until);
+}
+
+/** One card per swum event: the result in a sentence, how the athlete came in, training vs race, splits, and against the best.
+ * `screen`: useMeetScreen's, for the page's athletes; until it is in, no training form. */
+export function RaceStories({ meet, athlete, entries, results, screen }: { meet: Competition; athlete: Athlete; entries: MeetEntry[]; results: MeetResult[]; screen: Screen | null | undefined }) {
   const t = useT();
   const { workouts, timeLogs, competitions, meetEntries, meetResults, raceSessions, attendance } = useAppState();
 
@@ -30,11 +50,11 @@ export function RaceStories({ meet, athlete, entries, results }: { meet: Competi
     if (!swum.length) return [];
     const wellness = athlete.wellness ?? [];
     const records = raceRecords(competitions, meetEntries, meetResults, raceSessions, athlete.id, athlete.seedRecords);
-    // 4 weeks of race-pace training before the meet, plus the 6 weeks the usual times look back on.
-    const from = addDays(meet.date, -70);
+    const from = fromOf(meet);
     const windowed = workouts.filter((workout) => workout.date >= addDays(from, -7) && workout.date <= meetEnd(meet));
     const reps = annotateTrainingReps(windowed, timeLogs, athlete.id, wellness).filter((row) => isPlausibleRep(row) && row.date >= from);
-    const explained = explainTrainingTargets(reps);
+    const { base, features } = screenInputs(screen?.reps ?? {});
+    const explained = explainRede(reps, screen?.predictions ?? new Map(), base, features);
     const list: ExplainedRep[] = reps.filter((row) => explained.has(row.log.id)).map((row) => ({ ...explained.get(row.log.id)!, row }));
     return swum.map(({ entry, result }) => {
       const date = entry.date ?? meet.date;
@@ -58,7 +78,7 @@ export function RaceStories({ meet, athlete, entries, results }: { meet: Competi
         best: best && best.timeS < timeS ? { record: best, diffs: vsBest(here, leadIn(best.date, athlete.id, workouts, wellness, attendance)) } : null,
       };
     });
-  }, [meet, athlete, entries, results, workouts, timeLogs, competitions, meetEntries, meetResults, raceSessions, attendance]);
+  }, [meet, athlete, entries, results, screen, workouts, timeLogs, competitions, meetEntries, meetResults, raceSessions, attendance]);
 
   if (!stories.length) return null;
   return (

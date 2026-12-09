@@ -9,12 +9,13 @@ import { type Locale, translate } from "@/i18n";
 import { en } from "@/i18n/en";
 import { LocaleProvider } from "@/i18n/provider";
 import { REDE_COLUMNS } from "@/lib/ml/rede/features";
+import { FRASE } from "@/lib/ml/rede/frases";
 import type { ScreenPrediction } from "@/lib/ml/rede/screen";
 import { writtenTime } from "@/lib/swim-time";
 import type { Dashboard, RepCell, Session, SetRead } from "@/lib/training-dashboard";
 import type { Athlete, Workout } from "@/lib/types";
 import { modoOf, Series } from "./series";
-import { FRASE, TabelaSerie } from "./tabela-serie";
+import { TabelaSerie } from "./tabela-serie";
 import { readSet } from "./texto";
 
 const html = (element: ReactElement, locale: Locale = "pt") =>

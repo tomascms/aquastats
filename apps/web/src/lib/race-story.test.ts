@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { addDays } from "./dates";
-import { bestBefore, laps50, leadIn, leadInTags, paceCheck, raceProfileLines, readSplits, resultLine, vsBest } from "./race-story";
+import type { ExplainedRep } from "./explained-times";
+import { explainRede } from "./ml/rede/explain";
+import type { ScreenPrediction } from "./ml/rede/screen";
+import { bestBefore, laps50, leadIn, leadInTags, paceCheck, raceProfileLines, readSplits, resultLine, trainingForm, vsBest } from "./race-story";
 import type { RaceRecord } from "./rankings";
 import type { TrainingRep } from "./training-context";
 import type { Workout } from "./types";
@@ -63,5 +66,19 @@ describe("prova: resultado, preparação e parciais", () => {
     const races = [60, 60.3, 60.6, 61.5, 61.8, 62].map((timeS, i) => ({ record: record(`r${i}`, `2026-0${i + 1}-10`, timeS), leadIn: li(i < 3 ? -35 : 0) }));
     assert.equal(raceProfileLines(races.slice(0, 5)).length, 0);
     assert.equal(raceProfileLines(races)[0].key, "As melhores provas de {d} m costumam coincidir com 2 semanas de volume mais baixo antes.");
+  });
+
+  it("forma no treino: as reps das 3 semanas antes contra o nível da rede; só as que a previsão do ecrã explica", () => {
+    const race = "2026-06-01";
+    const terms = { structural: Math.log(30), form: 0, returnDeficit: 0, day: 0, session: 0, set: 0 };
+    const reps = Array.from({ length: 12 }, (_, i) => ({ log: { id: `t${i}` }, date: addDays(race, -1 - i), timeS: 30 * 1.03, distanceM: 50 }) as unknown as TrainingRep);
+    const p: ScreenPrediction = { mean: 30, lo: 29, hi: 31, source: "ledger", porque: [], revistaCom: [] };
+    const explain = (ids: number) => {
+      const e = explainRede(reps, new Map(reps.slice(0, ids).map((r) => [r.log.id, p])), new Map(reps.map((r) => [r.log.id, { mean: 30, lo: 29, hi: 31, terms, logSd: 0.02 }])), new Map());
+      return reps.filter((r) => e.has(r.log.id)).map((r): ExplainedRep => ({ ...e.get(r.log.id)!, row: r }));
+    };
+    assert.equal(trainingForm(explain(12), race), "slower");
+    // 9 reps with a screen prediction: too few to say.
+    assert.equal(trainingForm(explain(9), race), null);
   });
 });

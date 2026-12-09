@@ -1,17 +1,18 @@
 import type { MessageKey } from "@/i18n";
 import type { Msg } from "./coach-analysis";
-import { addDays, weekStartMonday } from "./dates";
+import { weekStartMonday } from "./dates";
+import type { FactorShare, LearnedEffect, RepExplanation } from "./explanation-types";
 import { attribute } from "./ml/attribution";
+import { MODELS } from "./ml/models";
+import { OTHER } from "./ml/rede/explain";
 import { weeklyMeters } from "./load";
 import type { TrainingRep } from "./training-context";
-import type { FactorShare, LearnedEffect, RepExplanation } from "./training-prediction";
 import type { AttendanceSession, Gender, Workout } from "./types";
 
 /*
- * "Tempos explicados" in a coach's words: the model's own split of each time (explainTrainingTargets)
- * turned into three states (faster / normal / slower than usual) and at most three reasons, each said as
- * what "usually coincides" with the time in this swimmer's records. Association, never cause: the context
- * part did not pass the backtest. Numbers stay in the details.
+ * "Tempos explicados" in a coach's words: the rede model's own split of each time (lib/ml/rede/explain.ts) turned into
+ * three states (faster / normal / slower than usual) and at most three reasons, each the factor's neutral name, said as
+ * what "usually coincides" with the time in this swimmer's records. Association, never cause. Numbers stay in the details.
  */
 
 /** Below ≈ 1 % a gap is noise (indicadores.md, "% do melhor") and is not explained. */
@@ -39,72 +40,15 @@ export const secText = (value: number) => (Math.abs(value) < 0.005 ? "< 0,01 s" 
 
 export type Reason = { key: string; slower: boolean; seconds: number; msg: Msg };
 
-const GYM_DAY: Record<string, MessageKey> = { gymStrength: "ginásio de força nesse dia", gymExplosive: "ginásio explosivo nesse dia", gymMobility: "mobilidade nesse dia" };
-
-/** Consecutive training days before `date`. */
-function streakBefore(date: string, days: Set<string>): number {
-  let count = 0;
-  while (days.has(addDays(date, -(count + 1)))) count += 1;
-  return count;
-}
-
-/** Length of the last break of 10+ days before `date` (as the model's "return" factor), or null. */
-function lastBreak(date: string, sorted: string[]): number | null {
-  const earlier = sorted.filter((day) => day <= date);
-  for (let i = earlier.length - 1; i > 0; i -= 1) {
-    if (addDays(earlier[i], 42) < date) return null;
-    const gap = Math.round((Date.parse(earlier[i]) - Date.parse(earlier[i - 1])) / 86_400_000);
-    if (gap >= 10) return gap;
-  }
-  return null;
-}
-
-/** One factor of one rep, said the way a coach would: only break, sleep, days in a row, volume, morning, gym, send-off. */
-function reasonMsg(key: string, row: TrainingRep, days: Set<string>, sorted: string[]): Msg | null {
-  if (GYM_DAY[key]) return { key: GYM_DAY[key] };
-  switch (key) {
-    case "morning":
-      return { key: "treino de manhã" };
-    case "sendoff":
-      return row.restLabel ? { key: "saída de {rest}", vars: { rest: row.restLabel } } : null;
-    case "loadBefore":
-      return { key: "já tinha nadado {km} km no treino", vars: { km: r1(row.loadBeforeM / 1000) } };
-    case "weekly":
-      return { key: "{km} km nessa semana", vars: { km: Math.round(row.weeklyLoadM / 1000) } };
-    case "streak":
-      return { key: "{n}.º dia seguido de treino", vars: { n: streakBefore(row.date, days) + 1 } };
-    case "return": {
-      const gap = lastBreak(row.date, sorted);
-      return gap ? { key: "voltou de {d} dias sem treinar", vars: { d: gap } } : null;
-    }
-    case "sleep":
-      return row.sleepHours == null ? null : { key: "dormiu {h} h", vars: { h: r1(row.sleepHours) } };
-    default:
-      // Weekday, set position, 2nd session, block start, "trend" and pooled low-data factors: not reasons a coach controls.
-      return null;
-  }
-}
-
-/** The factors of a group of reps, summed, said in words; largest first. Only factors worth ≥ 0,2 % of the time. */
-export function reasonsFor(reps: ExplainedRep[], days: Set<string>): Reason[] {
-  const sorted = [...days].sort();
+/** The named factors of a group of reps, summed, by name (a factor's key is its phrase); largest first. Only factors worth
+ * ≥ 0,2 % of the time; the neutral share is no reason. */
+export function reasonsFor(reps: ExplainedRep[]): Reason[] {
   const total = reps.reduce((sum, rep) => sum + rep.levelS, 0);
-  const sums = new Map<string, { seconds: number; best: { rep: ExplainedRep; factor: FactorShare } }>();
-  for (const rep of reps) {
-    for (const factor of rep.factors) {
-      const known = sums.get(factor.key);
-      if (!known) sums.set(factor.key, { seconds: factor.seconds, best: { rep, factor } });
-      else {
-        known.seconds += factor.seconds;
-        if (Math.abs(factor.seconds) > Math.abs(known.best.factor.seconds)) known.best = { rep, factor };
-      }
-    }
-  }
+  const sums = new Map<string, number>();
+  for (const rep of reps) for (const factor of rep.factors) sums.set(factor.key, (sums.get(factor.key) ?? 0) + factor.seconds);
   const out: Reason[] = [];
-  for (const [key, { seconds, best }] of sums) {
-    if (Math.abs(seconds / total) < 0.002) continue;
-    const msg = reasonMsg(key, best.rep.row, days, sorted);
-    if (msg) out.push({ key, slower: seconds > 0, seconds, msg });
+  for (const [key, seconds] of sums) {
+    if (key !== OTHER && Math.abs(seconds / total) >= 0.002) out.push({ key, slower: seconds > 0, seconds, msg: { key: key as MessageKey } });
   }
   return out.sort((a, b) => Math.abs(b.seconds) - Math.abs(a.seconds));
 }
@@ -114,7 +58,7 @@ export function reasonsFor(reps: ExplainedRep[], days: Set<string>): Reason[] {
 export type WeekRead = { week: string; state: RepState; per100S: number; pct: number; n: number; reasons: Reason[]; noSleep: boolean };
 
 /** Each week of timed reps: state, mean seconds per 100 m against usual, and up to 3 reasons (both ways). */
-export function readWeeks(list: ExplainedRep[], days: Set<string>): WeekRead[] {
+export function readWeeks(list: ExplainedRep[]): WeekRead[] {
   const byWeek = new Map<string, ExplainedRep[]>();
   for (const rep of list) {
     const week = weekStartMonday(rep.row.date);
@@ -131,7 +75,7 @@ export function readWeeks(list: ExplainedRep[], days: Set<string>): WeekRead[] {
         per100S: mean(reps.map(per100)),
         pct,
         n: reps.length,
-        reasons: state === "normal" ? [] : reasonsFor(reps, days).slice(0, 3),
+        reasons: state === "normal" ? [] : reasonsFor(reps).slice(0, 3),
         noSleep: reps.every((rep) => rep.row.sleepHours == null),
       };
     });
@@ -144,14 +88,15 @@ export function abnormalDays(list: ExplainedRep[]): string[] {
       outcome: {
         id: rep.row.log.id,
         athleteId: "a",
-        model: "atual",
-        modelKey: "atual@1",
+        model: MODELS.rede.id,
+        modelKey: `${MODELS.rede.id}@${MODELS.rede.version}`,
         date: rep.row.date,
         repKey: rep.row.log.id,
         meanS: rep.expectedS,
-        loS: null,
-        hiS: null,
-        sdS: rep.marginS,
+        // The margin is the 80 % interval's half-width: the miss test reads it as such.
+        loS: rep.expectedS - rep.marginS,
+        hiS: rep.expectedS + rep.marginS,
+        sdS: null,
         actualS: rep.actualS,
         errorPct: ((rep.expectedS - rep.actualS) / rep.actualS) * 100,
         inside: null,
@@ -203,37 +148,26 @@ export function loadSlope(points: LoadPoint[]): { per10Pct: number; marginPct: n
   return { per10Pct: slope * 10, marginPct: 2 * se * 10, n };
 }
 
-const WHEN: Record<string, MessageKey> = {
-  morning: "de manhã",
-  sendoff: "por cada 10 s a mais de saída",
-  loadBefore: "por cada km já nadado no treino",
-  streak: "por cada dia seguido de treino",
-  return: "nos primeiros dias depois de uma paragem",
-  sleep: "por cada hora a menos de sono (abaixo de 8 h)",
-  gymStrength: "nos dias de ginásio de força",
-  gymExplosive: "nos dias de ginásio explosivo",
-  gymMobility: "nos dias de mobilidade",
-};
 const WHOSE: Record<Who, MessageKey> = { F: "da {name}", M: "do {name}", "": "de {name}" };
 export const whoseMsg = (who: Who, name: string): Msg => ({ key: WHOSE[who] ?? WHOSE[""], vars: { name } });
 
 export type ProfileEffect = LearnedEffect & { marginPct: number };
 
 /**
- * C and F as short sentences under a title naming the athlete: "Cerca de 1 s mais devagar por 100 m de manhã."
- * Only associations clear of their margin, at most 4, largest first; the weekly-volume one from the
- * weeks' slope ("costumam manter-se / piorar / melhorar").
+ * C and F as short lines under a title naming the athlete: "carga da semana — em média cerca de 1 s mais devagar por
+ * 100 m" (the learned effect's key is its phrase). Only associations clear of their margin, at most 4, largest first;
+ * the weekly-volume one from the weeks' slope ("costumam manter-se / piorar / melhorar").
  */
 export function profileLines(effects: ProfileEffect[], points: LoadPoint[], paceS: number): Msg[] {
   const lines: { weight: number; msg: Msg }[] = effects
-    .filter((effect) => WHEN[effect.key] && Math.abs(effect.pct) > effect.marginPct)
+    .filter((effect) => Math.abs(effect.pct) > effect.marginPct)
     .map((effect) => ({ weight: Math.abs(effect.pct), s: r1(Math.abs((effect.pct / 100) * paceS)), effect }))
     .filter((line) => line.s >= 0.1)
     .map(({ weight, s, effect }) => ({
       weight,
       msg: {
-        key: (effect.pct > 0 ? "Cerca de {s} s mais devagar por 100 m {when}." : "Cerca de {s} s mais depressa por 100 m {when}.") as MessageKey,
-        vars: { s, when: { key: WHEN[effect.key] } },
+        key: effect.pct > 0 ? "{factor} — em média cerca de {s} s mais devagar por 100 m" : "{factor} — em média cerca de {s} s mais depressa por 100 m",
+        vars: { s, factor: { key: effect.key as MessageKey } },
       },
     }));
   const slope = loadSlope(points);

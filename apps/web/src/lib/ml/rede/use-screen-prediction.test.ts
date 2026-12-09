@@ -3,7 +3,7 @@ import { afterEach, describe, it } from "node:test";
 import type { TimeLog } from "../../types";
 import type { MlJob, MlJobResult } from "../ml-jobs";
 import { addDays } from "../../dates";
-import { heldFor, loadScreenPrediction, screenKey, weekWindows } from "./use-screen-prediction";
+import { heldFor, loadScreen, loadScreenPrediction, screenKey, weekWindows } from "./use-screen-prediction";
 
 type Data = Parameters<typeof loadScreenPrediction>[0];
 
@@ -56,6 +56,20 @@ describe("previsão do ecrã: pedidos", () => {
     assert.deepEqual(asked("/api/v1/ml/rede/corrections?").sort(), expected);
   });
 
+  it("reps anteriores (suporte dos tempos explicados): no mesmo job, sem previsão nem pedidos de outras datas", async () => {
+    const urls = serve();
+    const jobs: MlJob[] = [];
+    const base = { mean: 31, lo: 30, hi: 32, terms: { structural: 0, form: 0, returnDeficit: 0, day: 0, session: 0, set: 0 }, logSd: 0.02 };
+    const run = async (job: MlJob): Promise<MlJobResult> => (jobs.push(job), { kind: "screen", reps: { l1: { base, entradas: [] }, l0: { base, entradas: [], valores: [1] } } });
+    const earlier = [{ ...logs[0], id: "l0", workoutId: "w0" }];
+    const screen = (await loadScreen(data("coach"), logs, DAY, DAY, "a", earlier, run))!;
+    assert.deepEqual(jobs.map((job) => job.kind === "screen" && job.repIds), [["l1", "l0"]]);
+    assert.deepEqual([...screen.predictions.keys()], ["l1"]);
+    assert.deepEqual(Object.keys(screen.reps).sort(), ["l0", "l1"]);
+    assert.equal(screen.model, null); // 204: no model yet
+    assert.deepEqual(urls.filter((url) => url.includes("since=")).map((url) => url.includes(`since=${DAY}&until=${DAY}`)), [true, true]);
+  });
+
   it("a sessão da equipa pede as correções de todos (sem athleteId)", async () => {
     const urls = serve();
     await loadScreenPrediction(data("coach"), logs, DAY, DAY, undefined, async () => ({ kind: "screen", reps: {} }));
@@ -65,7 +79,7 @@ describe("previsão do ecrã: pedidos", () => {
 
   it("as previsões de um atleta não passam para a vista de equipa nem para outro atleta", () => {
     const athleteKey = screenKey(data("coach"), logs, DAY, "2026-11-30", "a");
-    const held = { key: athleteKey, map: new Map([["l1", { mean: 31, lo: 30, hi: 32, source: "ledger" as const, porque: [], revistaCom: [] }]]) };
+    const held = { key: athleteKey, value: new Map([["l1", { mean: 31, lo: 30, hi: 32, source: "ledger" as const, porque: [], revistaCom: [] }]]) };
     assert.equal(heldFor(held, athleteKey)?.get("l1")?.mean, 31);
     // Back to the team view: no reps asked, so nothing is shown from the athlete's map.
     assert.equal(heldFor(held, screenKey(data("coach"), [], DAY, "2026-11-30")), undefined);

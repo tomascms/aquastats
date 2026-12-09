@@ -1,5 +1,6 @@
 import { tx, type MessageKey } from "@/i18n";
 import { weekStartMonday } from "./dates";
+import { MIN_FACTOR_SUPPORT, type FactorShare, type LearnedEffect, type RepExplanation } from "./explanation-types";
 import { isPlausibleRep, type TrainingRep } from "./training-context";
 
 /*
@@ -27,14 +28,6 @@ export type TrainingTarget = {
   groupN: number;
   trainN: number;
   basis: string;
-};
-
-export type LearnedEffect = {
-  key: string;
-  label: string;
-  /** Change in time, in % (negative = faster). */
-  pct: number;
-  support: number;
 };
 
 export type FormPoint = { week: string; indexPct: number; n: number };
@@ -297,29 +290,8 @@ export function learnedPatterns(rows: TrainingRep[]): { effects: LearnedEffect[]
   return { effects, n: fit.n, residualSd: fit.residualSd };
 }
 
-export type FactorShare = {
-  key: string;
-  label: string;
-  /** Share of the level, in % (negative = faster). */
-  pct: number;
-  seconds: number;
-  /** Earlier reps where the factor was present (what it was learned from). */
-  support: number;
-};
-
-export type RepExplanation = {
-  levelS: number;
-  /** Context terms; level + Σ seconds = expectedS exactly (the ±8 % cap is spread over them). */
-  factors: FactorShare[];
-  expectedS: number;
-  actualS: number;
-  /** Half-width of the band predictTrainingTargets shows, in seconds. */
-  marginS: number;
-  capped: boolean;
-  fitN: number;
-};
-
-export const MIN_FACTOR_SUPPORT = 8;
+/** The old model's split also says whether the ±8 % cap bit and how many reps the fit had. */
+type OldExplanation = RepExplanation & { capped: boolean; fitN: number };
 
 /**
  * The same estimate as predictTrainingTargets, split into its parts: level, one term per context
@@ -327,10 +299,10 @@ export const MIN_FACTOR_SUPPORT = 8;
  * weekdays seen, the mean going to the intercept, so the sum is unchanged. Factors learned from
  * fewer than 8 reps are pooled into one term and never named.
  */
-export function explainTrainingTargets(rows: TrainingRep[]): Map<string, RepExplanation> {
+export function explainTrainingTargets(rows: TrainingRep[]): Map<string, OldExplanation> {
   const samples = buildSamples(rows);
   const fits = new Map<string, { fit: Fit; support: number[] }>();
-  const out = new Map<string, RepExplanation>();
+  const out = new Map<string, OldExplanation>();
   for (const sample of samples) {
     const date = sample.row.date;
     let entry = fits.get(date);
