@@ -6,11 +6,11 @@ import { useT } from "@/i18n/provider";
 import { api } from "@/lib/api";
 import { weekdayIndexMonday } from "@/lib/dates";
 import { PROMOTION_MIN_REPS, PROMOTION_MIN_WEEKS, type LedgerEntry } from "@/lib/ml/ledger";
-import { PILOT, pilotHeadline, pilotReport, type Measure } from "@/lib/ml/pilot-report";
+import { PILOT, PILOT_DOC, pilotHeadline, pilotReport, type Measure } from "@/lib/ml/pilot-report";
 import { useAppState } from "@/lib/store";
 
 /*
- * Internal report of the rede@1.0 pilot (the criteria come with the new pre-registration): no menu link, shown only to the
+ * Internal report of the rede@1.0 pilot (criteria D1–D5 of docs/ml/piloto-rede-pre-registo.md): no menu link, shown only to the
  * user ids in NEXT_PUBLIC_ML_REPORT_USERS. That is only a UI gate: the data stay behind the API and RLS
  * (the viewer must be a coach of the pilot team). D0 comes from the build (NEXT_PUBLIC_ML_PILOT_D0), so the
  * blind rule cannot be moved from the page.
@@ -81,6 +81,13 @@ export default function PilotReportPage() {
   }
 
   const { sufficiency: s, measures: m } = report;
+  const criterionLabel: Record<string, string> = {
+    D1: t("D1 erro médio do dia"),
+    D2: t("D2 cobertura do intervalo de 80 %"),
+    D3: t("D3 alertas persistentes"),
+    D4: t("D4 atletas com viés acima do limite"),
+    D5: t("D5 maior viés de um tipo de série"),
+  };
   const describe = (item: Measure) =>
     t("{n} reps · erro médio {mape}% · CRPS {crps} · cobertura {coverage}", { n: item.n, mape: num(item.mapePct), crps: num(item.crpsPct, 3), coverage: num(item.coverage) });
 
@@ -134,11 +141,27 @@ export default function PilotReportPage() {
 
       {m ? (
         <section className="rounded-xl border border-line bg-panel px-4 py-3 text-sm">
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-mute">{t("Critérios ({doc})", { doc: PILOT_DOC.path })}</h2>
+          <ul className="mt-2 space-y-1 font-mono">
+            {m.criteria.map((item) => (
+              <li key={item.id}>
+                {criterionLabel[item.id]}: {num(item.value, 3)} {item.met ? "✓" : "✗"}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {m ? (
+        <section className="rounded-xl border border-line bg-panel px-4 py-3 text-sm">
           <h2 className="text-xs font-semibold uppercase tracking-wide text-mute">{t("Medidas")}</h2>
           <ul className="mt-2 space-y-1 font-mono">
             <li>{t("Todas as previsões")}: {describe(m.total)}</li>
             <li>{t("Só as da rede")}: {describe(m.camadaRede)}</li>
             <li>{t("Alertas persistentes")}: {m.alerts.join(", ") || "—"}</li>
+            <li>
+              {t("Viés por tipo de série")}: {m.series.map((group) => `${group.type} ${num(group.biasPct)}% (${group.reps}${group.judged ? "" : ", " + t("só relatado")})`).join(" · ") || "—"}
+            </li>
             <li>
               {m.subgroups.map((group) => `${group.dimension} ${group.value}: ${num(group.mapePct)}% (${group.reps}${group.judged ? "" : ", " + t("só relatado")})`).join(" · ") || "—"}
             </li>

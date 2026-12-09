@@ -4,7 +4,7 @@ import { addDays } from "../dates";
 import type { TimeLog } from "../types";
 import type { LedgerEntry } from "./ledger";
 import { translate } from "@/i18n";
-import { pilotHeadline, pilotReport, type PilotInput, type PilotReport } from "./pilot-report";
+import { PILOT, PILOT_DOC, pilotHeadline, pilotReport, type PilotInput, type PilotReport } from "./pilot-report";
 
 // The rede@1.0 series alone. D0 is a Monday; E0 = D0 + 14; looks on E0 + 44 and E0 + 72.
 const D0 = "2027-01-04";
@@ -56,7 +56,7 @@ function build(reps: Rep[], athletes: Athlete[], today: string, more: Partial<Pi
     });
     timeLogs.push({ id: `l${index}`, workoutId, blockId: "b", athleteId: rep.athlete, repNumber, mm: 1, ss: 0, cc: 0, splits: [], stroke: "", pending: false, recordedAt: `${date}T09:00:00Z` });
   });
-  return { d0: D0, today, athletes, workouts: [...workouts].map(([id, date]) => ({ id, date })), timeLogs, entries, ...more };
+  return { d0: D0, today, athletes, workouts: [...workouts].map(([id, date]) => ({ id, date, blocks: [{ id: "b", type: "main" as const }] })), timeLogs, entries, ...more };
 }
 
 /** `perWeek` reps per athlete in each of the given weeks. */
@@ -77,7 +77,8 @@ test("olhar 1 com suficiências cumpridas: contagens e medidas da série única"
   assert.ok(report.measures);
   assert.equal(report.measures.total.n, 240);
   assert.ok(Math.abs(report.measures.total.mapePct - 2) < 1e-9);
-  assert.equal(report.verdict, null);
+  assert.equal(report.verdict, "PASSA");
+  assert.deepEqual(report.measures.criteria.map((item) => [item.id, item.met]), [["D1", true], ["D2", true], ["D3", true], ["D4", true], ["D5", true]]);
 });
 
 test("só as previsões da rede (camada) entram na segunda medida; o total tem todas", () => {
@@ -144,7 +145,7 @@ test("olhar 2: semanas 3–12; suficiente dá medidas, insuficiente dá INCONCLU
   assert.equal(later.look, 2);
   assert.equal(later.sufficiency.to, addDays(D0, 83));
   assert.ok(later.measures);
-  assert.equal(later.verdict, null);
+  assert.equal(later.verdict, "PASSA");
 });
 
 /** Times of the given weeks written at `at` (recordedAt), not on the day they were swum. */
@@ -233,15 +234,74 @@ test("escalão FPN pela época da rep e sexo; valores em falta ficam fora", () =
   assert.deepEqual(dims, ["escalão:juvenis_b:180", "estilo:free:210", "sexo:M:210"].sort());
 });
 
-test("cabeçalho: contagens às cegas, olhar insuficiente, medidas e INCONCLUSIVO, nunca com data vazia", () => {
+/** The criteria of docs/ml/piloto-rede-pre-registo.md by id. */
+const met = (report: PilotReport) => Object.fromEntries(report.measures!.criteria.map((item) => [item.id, item.met]));
+/** The same fixture with every prediction shifted by `shift` (fraction of the 60 s time). */
+const shifted = (input: PilotInput, shift: number): PilotInput => ({
+  ...input,
+  entries: input.entries.map((entry) => ({ ...entry, meanS: entry.meanS + 60 * shift, loS: entry.loS! + 60 * shift, hiS: entry.hiS! + 60 * shift })),
+});
+
+test("NÃO PASSA por D1: erro do horizonte dia acima do limite, e só D1 falha", () => {
+  const athletes = team(8);
+  const report = pilotReport(build(grid(athletes, EVAL1, 5, { err: PILOT.maxMapePct + 1 }), athletes, LOOK1));
+  assert.equal(report.verdict, "NÃO PASSA");
+  assert.equal(met(report).D1, false);
+});
+
+test("NÃO PASSA por D2 e D3: cobertura de 100 % está fora da banda de 80 % ± 12 pp; sem intervalo também não cumpre", () => {
+  const athletes = team(8);
+  const report = pilotReport(build(grid(athletes, EVAL1, 5, { ...GOOD, inside: true }), athletes, LOOK1));
+  assert.equal(report.verdict, "NÃO PASSA");
+  assert.deepEqual([met(report).D1, met(report).D2, met(report).D3], [true, false, false]);
+  const none = pilotReport(build(grid(athletes, EVAL1, 5, { ...GOOD, sd: null, interval: false }), athletes, LOOK1));
+  assert.equal(met(none).D2, false);
+});
+
+test("NÃO PASSA por D4: mais de metade dos atletas com |viés| acima do limite", () => {
+  const athletes = team(8);
+  const report = pilotReport(shifted(build(grid(athletes, EVAL1, 5, { err: 0.5 }), athletes, LOOK1), (PILOT.athleteBiasPct + 0.5) / 100));
+  assert.equal(met(report).D4, false);
+  assert.equal(report.verdict, "NÃO PASSA");
+  const fine = pilotReport(build(grid(athletes, EVAL1, 5, GOOD), athletes, LOOK1));
+  assert.equal(met(fine).D4, true);
+});
+
+test("NÃO PASSA por D5: viés de um tipo de série com ≥ 200 reps; com menos só se relata", () => {
+  const athletes = team(8);
+  const input = shifted(build(grid(athletes, EVAL1, 5, { err: 0.5 }), athletes, LOOK1), (PILOT.seriesBiasPct + 0.5) / 100);
+  const report = pilotReport(input);
+  assert.equal(met(report).D5, false);
+  assert.equal(report.verdict, "NÃO PASSA");
+  assert.deepEqual(report.measures!.series.map((group) => [group.type, group.reps, group.judged]), [["main", 240, true]]);
+  // split into two types of 120 reps: reported, not judged
+  const split = pilotReport({ ...input, workouts: input.workouts.map((workout, index) => ({ ...workout, blocks: [{ id: "b", type: index % 2 ? ("warmup" as const) : ("recovery" as const) }] })) });
+  assert.deepEqual(split.measures!.series.map((group) => group.judged), [false, false]);
+  assert.equal(met(split).D5, true);
+});
+
+test("o relatório cita o documento do pré-registo e os ids dos critérios", () => {
+  assert.equal(PILOT_DOC.path, "docs/ml/piloto-rede-pre-registo.md");
+  const athletes = team(8);
+  const report = pilotReport(build(grid(athletes, EVAL1, 5, GOOD), athletes, LOOK1));
+  assert.deepEqual(report.measures!.criteria.map((item) => item.id), PILOT_DOC.criteria);
+});
+
+test("cabeçalho: contagens às cegas, olhar insuficiente, um veredicto por estado, em PT e em EN", () => {
   const t = (key: Parameters<typeof translate>[1], vars?: Parameters<typeof translate>[2]) => translate("pt", key, vars);
+  const en = (key: Parameters<typeof translate>[1], vars?: Parameters<typeof translate>[2]) => translate("en", key, vars);
   const eight = team(8);
   const blind = pilotReport(build(grid(eight, EVAL1, 5, GOOD), eight, addDays(LOOK1, -1)));
   assert.equal(pilotHeadline(blind, t), `Às cegas: só contagens até ao olhar de ${LOOK1}.`);
   const short = pilotReport(build(grid(eight, EVAL1, 4, GOOD), eight, LOOK1));
   assert.equal(pilotHeadline(short, t), `Olhar 1: insuficiente. Às cegas: só contagens até ao olhar de ${LOOK2}.`);
-  const sufficient = pilotReport(build(grid(eight, EVAL1, 5, GOOD), eight, LOOK1));
-  assert.equal(pilotHeadline(sufficient, t), "Olhar 1: suficiente, medidas abaixo.");
+  const passes = pilotReport(build(grid(eight, EVAL1, 5, GOOD), eight, LOOK1));
+  assert.equal(pilotHeadline(passes, t), "Olhar 1: PASSA");
+  assert.equal(pilotHeadline(passes, en), "Look 1: PASSES");
+  const fails = pilotReport(build(grid(eight, EVAL1, 5, { err: 5 }), eight, LOOK1));
+  assert.equal(pilotHeadline(fails, t), "Olhar 1: NÃO PASSA");
+  assert.equal(pilotHeadline(fails, en), "Look 1: DOES NOT PASS");
   const inconclusive = pilotReport(build(grid(eight, [3, 4, 5, 6, 7, 8, 9, 10, 11, 12], 3, GOOD), eight, LOOK2));
   assert.equal(pilotHeadline(inconclusive, t), "Olhar 2: INCONCLUSIVO");
+  assert.equal(pilotHeadline(inconclusive, en), "Look 2: INCONCLUSIVE");
 });

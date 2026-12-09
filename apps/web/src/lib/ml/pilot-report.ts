@@ -1,17 +1,17 @@
 import { addDays, seasonEnd } from "../dates";
 import type { MessageKey, MessageVars } from "@/i18n";
 import { hasClockTime } from "../swim-time";
-import type { Athlete, TimeLog, Workout } from "../types";
+import type { Athlete, TimeLog, Workout, WorkoutBlock } from "../types";
 import { dayNumber } from "./backtest";
-import { modelKeyOf, persistentAlerts, PROMOTION_MIN_REPS, PROMOTION_MIN_WEEKS, reconcile, trackRecord, type LedgerEntry, type Outcome } from "./ledger";
+import { HEALTH, modelKeyOf, persistentAlerts, PROMOTION_MIN_REPS, PROMOTION_MIN_WEEKS, reconcile, trackRecord, type LedgerEntry, type Outcome } from "./ledger";
 import { MODELS } from "./models";
 import { fpnCategory } from "./realism";
 
 /*
  * The rede@1.0 pilot (one club): the one series, measured on its own, no comparison with another model. Blind until the
- * look that decides: before it only counts come out, and no error metric is computed at all. The criteria of the new
- * pre-registration (Task 17) are not here yet: until then the report gives the measures and no verdict other than
- * "INCONCLUSIVO" when the look has too little data.
+ * look that decides: before it only counts come out, and no error metric is computed at all. The verdict uses only the
+ * absolute criteria D1–D5 of docs/ml/piloto-rede-pre-registo.md (PILOT_DOC): PASSA, NÃO PASSA, or INCONCLUSIVO when
+ * look 2 has too little data. Nothing compares with another model.
  */
 
 /** Fixed before the first pilot time. */
@@ -25,7 +25,20 @@ export const PILOT = {
   athleteReps: 20,
   minAthletes: 6,
   subgroupReps: 200,
+  /** D1 — proposta, o dono decide: mean error of the day horizon, %. */
+  maxMapePct: 3,
+  /** D2 — v3 pre-registration, HEALTH.coverageGap: |coverage − nominal 0.80|. */
+  coverageBand: HEALTH.coverageGap,
+  /** D4 — limit proposta, o dono decide: |mean signed error| of an athlete with ≥ athleteReps reps, %. */
+  athleteBiasPct: 2,
+  /** D4 — v3 C8: share of such athletes allowed over the limit. */
+  athleteBiasShare: 0.5,
+  /** D5 — v3 pre-registration, HEALTH.biasPct: |mean signed error| of a block type with ≥ subgroupReps reps, %. */
+  seriesBiasPct: HEALTH.biasPct,
 } as const;
+
+/** The pre-registration these criteria come from; the report and the page cite it. */
+export const PILOT_DOC = { path: "docs/ml/piloto-rede-pre-registo.md", criteria: ["D1", "D2", "D3", "D4", "D5"] } as const;
 
 const REDE = { key: modelKeyOf(MODELS.rede.id, MODELS.rede.version), nominal: MODELS.rede.nominal };
 
@@ -36,7 +49,7 @@ export type PilotInput = {
   today: string;
   /** The pilot team: only its rows count. */
   athletes: Pick<Athlete, "id" | "gender" | "dateOfBirth" | "primaryStroke">[];
-  workouts: Pick<Workout, "id" | "date">[];
+  workouts: (Pick<Workout, "id" | "date"> & { blocks?: Pick<WorkoutBlock, "id" | "type">[] })[];
   timeLogs: TimeLog[];
   entries: LedgerEntry[];
 };
@@ -53,7 +66,13 @@ export type Measures = {
   /** Persistent health alerts of the whole series. */
   alerts: string[];
   subgroups: Subgroup[];
+  /** Mean signed error per type of block (warmup, main, recovery); judged from PILOT.subgroupReps reps. */
+  series: { type: string; reps: number; biasPct: number; judged: boolean }[];
+  /** D1–D5 of PILOT_DOC. */
+  criteria: Criterion[];
 };
+/** value: what was measured (D1 %, D2 coverage, D3 alert count, D4 share of biased athletes, D5 worst series bias %). */
+export type Criterion = { id: string; value: number | null; met: boolean };
 export type PilotReport = {
   e0: string;
   lookDates: [string, string];
@@ -67,7 +86,8 @@ export type PilotReport = {
   sufficiency: Sufficiency;
   /** Only in a look whose sufficiencies are met; null otherwise (blind or insufficient). */
   measures: Measures | null;
-  verdict: "INCONCLUSIVO" | null;
+  /** PASSA / NÃO PASSA when the look's sufficiencies are met (D1–D5 all met or not); INCONCLUSIVO after an insufficient look 2. */
+  verdict: "PASSA" | "NÃO PASSA" | "INCONCLUSIVO" | null;
 };
 
 const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
@@ -181,15 +201,37 @@ export function pilotReport(input: PilotInput): PilotReport {
       mapePct: mean(group.list.map((item) => Math.abs(item.errorPct))),
       judged: group.list.length >= PILOT.subgroupReps,
     }));
-    const measures: Measures = { total: measure(list), camadaRede: measure(list.filter((item) => rows.network.has(item.id))), alerts, subgroups };
-    return { ...base, look, nextLook: null, sufficiency: suff, measures, verdict: null };
+    const total = measure(list);
+
+    // D5 groups: the type of block the rep belongs to (repKey = workoutId|blockId|athleteId|repNumber).
+    const blockType = new Map<string, string>(input.workouts.flatMap((workout) => (workout.blocks ?? []).map((block): [string, string] => [`${workout.id}|${block.id}`, block.type])));
+    const byType = new Map<string, Outcome[]>();
+    for (const item of list) {
+      const type = blockType.get(item.repKey.split("|").slice(0, 2).join("|"));
+      if (type) byType.set(type, [...(byType.get(type) ?? []), item]);
+    }
+    const series = [...byType].map(([type, group]) => ({ type, reps: group.length, biasPct: mean(group.map((item) => item.errorPct)), judged: group.length >= PILOT.subgroupReps }));
+    const byAthlete = new Map<string, number[]>();
+    for (const item of list) byAthlete.set(item.athleteId, [...(byAthlete.get(item.athleteId) ?? []), item.errorPct]);
+    const athletesJudged = [...byAthlete.values()].filter((errors) => errors.length >= PILOT.athleteReps);
+    const biased = athletesJudged.filter((errors) => Math.abs(mean(errors)) > PILOT.athleteBiasPct).length;
+    const biasedShare = athletesJudged.length ? biased / athletesJudged.length : 0;
+
+    const criteria: Criterion[] = [
+      { id: "D1", value: total.mapePct, met: total.mapePct <= PILOT.maxMapePct },
+      { id: "D2", value: total.coverage, met: total.coverage != null && Math.abs(total.coverage - REDE.nominal) <= PILOT.coverageBand },
+      { id: "D3", value: alerts.length, met: alerts.length === 0 },
+      { id: "D4", value: biasedShare, met: biasedShare <= PILOT.athleteBiasShare },
+      { id: "D5", value: series.filter((group) => group.judged).reduce((worst, group) => Math.max(worst, Math.abs(group.biasPct)), 0), met: series.every((group) => !group.judged || Math.abs(group.biasPct) <= PILOT.seriesBiasPct) },
+    ];
+    const measures: Measures = { total, camadaRede: measure(list.filter((item) => rows.network.has(item.id))), alerts, subgroups, series, criteria };
+    return { ...base, look, nextLook: null, sufficiency: suff, measures, verdict: criteria.every((item) => item.met) ? "PASSA" : "NÃO PASSA" };
   }
 }
 
-/** The header line of the report: blind counts, an insufficient look, the measures of a sufficient one, or INCONCLUSIVO. */
-export function pilotHeadline(report: Pick<PilotReport, "look" | "nextLook" | "measures" | "verdict">, t: (key: MessageKey, vars?: MessageVars) => string): string {
-  if (report.measures) return t("Olhar {look}: suficiente, medidas abaixo.", { look: report.look });
-  if (report.verdict) return t("Olhar {look}: {verdict}", { look: report.look, verdict: report.verdict });
+/** The header line of the report: blind counts, an insufficient look, or the verdict (PASSA, NÃO PASSA, INCONCLUSIVO) translated. */
+export function pilotHeadline(report: Pick<PilotReport, "look" | "nextLook" | "verdict">, t: (key: MessageKey, vars?: MessageVars) => string): string {
+  if (report.verdict) return t("Olhar {look}: {verdict}", { look: report.look, verdict: t(report.verdict) });
   const blind = t("Às cegas: só contagens até ao olhar de {date}.", { date: report.nextLook ?? "" });
   return report.look ? `${t("Olhar {look}: insuficiente.", { look: report.look })} ${blind}` : blind;
 }
