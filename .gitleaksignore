@@ -6,3 +6,11 @@
 59e4cb3925c61f2d364aa4202cc37bcab9826cf0:docs/ml/results/v3-confirmacao.json:generic-api-key:29
 59e4cb3925c61f2d364aa4202cc37bcab9826cf0:docs/ml/runs.jsonl:generic-api-key:99
 59e4cb3925c61f2d364aa4202cc37bcab9826cf0:docs/ml/runs.jsonl:generic-api-key:101
+# Nonces de uso único das confirmações v4/rede (secrets.token_hex(16) em ml/scripts/torneio_v4.py) e as suas cópias nos testes da guarda de uso único; não são credenciais, corridas gastas.
+587be16fe4ad791ebb25eccb75b7da552d5b6099:docs/ml/runs.jsonl:generic-api-key:973
+d46a42a6cc7024b4f9517527cfc18d45b275bc5e:docs/ml/runs.jsonl:generic-api-key:975
+d46a42a6cc7024b4f9517527cfc18d45b275bc5e:docs/ml/runs.jsonl:generic-api-key:988
+ee2f6a92551054ecd5bb60bb76df7e13eb8c9e00:apps/web/src/lib/ml/runs.test.ts:generic-api-key:58
+ee2f6a92551054ecd5bb60bb76df7e13eb8c9e00:apps/web/src/lib/ml/runs.test.ts:generic-api-key:59
+ee2f6a92551054ecd5bb60bb76df7e13eb8c9e00:ml/tests/test_seeds.py:generic-api-key:115
+ee2f6a92551054ecd5bb60bb76df7e13eb8c9e00:ml/tests/test_seeds.py:generic-api-key:116
