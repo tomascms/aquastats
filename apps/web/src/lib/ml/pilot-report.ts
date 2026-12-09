@@ -1,4 +1,5 @@
 import { addDays, seasonEnd } from "../dates";
+import type { MessageKey, MessageVars } from "@/i18n";
 import { hasClockTime } from "../swim-time";
 import type { Athlete, TimeLog, Workout } from "../types";
 import { dayNumber } from "./backtest";
@@ -183,4 +184,12 @@ export function pilotReport(input: PilotInput): PilotReport {
     const measures: Measures = { total: measure(list), camadaRede: measure(list.filter((item) => rows.network.has(item.id))), alerts, subgroups };
     return { ...base, look, nextLook: null, sufficiency: suff, measures, verdict: null };
   }
+}
+
+/** The header line of the report: blind counts, an insufficient look, the measures of a sufficient one, or INCONCLUSIVO. */
+export function pilotHeadline(report: Pick<PilotReport, "look" | "nextLook" | "measures" | "verdict">, t: (key: MessageKey, vars?: MessageVars) => string): string {
+  if (report.measures) return t("Olhar {look}: suficiente, medidas abaixo.", { look: report.look });
+  if (report.verdict) return t("Olhar {look}: {verdict}", { look: report.look, verdict: report.verdict });
+  const blind = t("Às cegas: só contagens até ao olhar de {date}.", { date: report.nextLook ?? "" });
+  return report.look ? `${t("Olhar {look}: insuficiente.", { look: report.look })} ${blind}` : blind;
 }

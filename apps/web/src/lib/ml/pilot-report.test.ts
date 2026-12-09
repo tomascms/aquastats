@@ -3,7 +3,8 @@ import { test } from "node:test";
 import { addDays } from "../dates";
 import type { TimeLog } from "../types";
 import type { LedgerEntry } from "./ledger";
-import { pilotReport, type PilotInput, type PilotReport } from "./pilot-report";
+import { translate } from "@/i18n";
+import { pilotHeadline, pilotReport, type PilotInput, type PilotReport } from "./pilot-report";
 
 // The rede@1.0 series alone. D0 is a Monday; E0 = D0 + 14; looks on E0 + 44 and E0 + 72.
 const D0 = "2027-01-04";
@@ -230,4 +231,17 @@ test("escalão FPN pela época da rep e sexo; valores em falta ficam fora", () =
   const report = pilotReport(build(grid(athletes, EVAL1, 5, GOOD), athletes, LOOK1));
   const dims = report.measures!.subgroups.map((group) => `${group.dimension}:${group.value}:${group.reps}`).sort();
   assert.deepEqual(dims, ["escalão:juvenis_b:180", "estilo:free:210", "sexo:M:210"].sort());
+});
+
+test("cabeçalho: contagens às cegas, olhar insuficiente, medidas e INCONCLUSIVO, nunca com data vazia", () => {
+  const t = (key: Parameters<typeof translate>[1], vars?: Parameters<typeof translate>[2]) => translate("pt", key, vars);
+  const eight = team(8);
+  const blind = pilotReport(build(grid(eight, EVAL1, 5, GOOD), eight, addDays(LOOK1, -1)));
+  assert.equal(pilotHeadline(blind, t), `Às cegas: só contagens até ao olhar de ${LOOK1}.`);
+  const short = pilotReport(build(grid(eight, EVAL1, 4, GOOD), eight, LOOK1));
+  assert.equal(pilotHeadline(short, t), `Olhar 1: insuficiente. Às cegas: só contagens até ao olhar de ${LOOK2}.`);
+  const sufficient = pilotReport(build(grid(eight, EVAL1, 5, GOOD), eight, LOOK1));
+  assert.equal(pilotHeadline(sufficient, t), "Olhar 1: suficiente, medidas abaixo.");
+  const inconclusive = pilotReport(build(grid(eight, [3, 4, 5, 6, 7, 8, 9, 10, 11, 12], 3, GOOD), eight, LOOK2));
+  assert.equal(pilotHeadline(inconclusive, t), "Olhar 2: INCONCLUSIVO");
 });

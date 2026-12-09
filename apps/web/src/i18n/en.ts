@@ -2018,6 +2018,7 @@ export const en = {
   "O ledger de um atleta chegou ao limite de {cap} linhas da API: o relatório não se calcula.": "One athlete's ledger reached the API limit of {cap} rows: the report is not computed.",
   "Não foi possível obter a data do servidor.": "Could not get the server date.",
   "Olhar {look}: insuficiente.": "Look {look}: insufficient.",
+  "Olhar {look}: suficiente, medidas abaixo.": "Look {look}: sufficient, measures below.",
   "leve": "light",
   "moderado": "moderate",
   "exigente": "hard",

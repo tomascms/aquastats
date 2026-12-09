@@ -6,7 +6,7 @@ import { useT } from "@/i18n/provider";
 import { api } from "@/lib/api";
 import { weekdayIndexMonday } from "@/lib/dates";
 import { PROMOTION_MIN_REPS, PROMOTION_MIN_WEEKS, type LedgerEntry } from "@/lib/ml/ledger";
-import { PILOT, pilotReport, type Measure } from "@/lib/ml/pilot-report";
+import { PILOT, pilotHeadline, pilotReport, type Measure } from "@/lib/ml/pilot-report";
 import { useAppState } from "@/lib/store";
 
 /*
@@ -93,10 +93,7 @@ export default function PilotReportPage() {
           {t("D0 {d0} · avaliação desde {e0} · olhar 1 a {look1} · olhar 2 a {look2}", { d0: D0, e0: report.e0, look1: report.lookDates[0], look2: report.lookDates[1] })}
         </p>
         <p className="mt-1 text-sm font-semibold">
-          {report.look && !report.verdict ? `${t("Olhar {look}: insuficiente.", { look: report.look })} ` : null}
-          {report.verdict
-            ? t("Olhar {look}: {verdict}", { look: report.look, verdict: report.verdict })
-            : t("Às cegas: só contagens até ao olhar de {date}.", { date: report.nextLook ?? "" })}
+          {pilotHeadline(report, t)}
         </p>
       </header>
 
