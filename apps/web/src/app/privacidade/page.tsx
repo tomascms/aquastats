@@ -100,7 +100,8 @@ export default async function PrivacyPage() {
         <ul className={LIST}>
           <li>Neon (database, EU — Frankfurt).</li>
           <li>Cloudflare (website hosting, bot protection with Turnstile, reading PDF files with Workers AI).</li>
-          <li>Google Cloud (API servers in the EU — Frankfurt, logs, Google sign-in, reading meet documents with Gemini).</li>
+          <li>Vercel (API servers in the EU — Frankfurt, logs, temporary storage of uploads above 4 MB).</li>
+          <li>Google (Google sign-in, reading meet documents with Gemini).</li>
           <li>Resend (sending emails).</li>
           <li>Polar (only if the athlete connects their Polar account, to import heart rate).</li>
         </ul>
@@ -231,7 +232,8 @@ export default async function PrivacyPage() {
       <ul className={LIST}>
         <li>Neon (base de dados, UE — Frankfurt).</li>
         <li>Cloudflare (alojamento do site, proteção contra robôs com Turnstile, leitura de PDFs com Workers AI).</li>
-        <li>Google Cloud (servidores da API na UE — Frankfurt, registos, entrada com Google, leitura de regulamentos com Gemini).</li>
+        <li>Vercel (servidores da API na UE — Frankfurt, registos, armazenamento temporário de envios acima de 4 MB).</li>
+        <li>Google (entrada com Google, leitura de regulamentos com Gemini).</li>
         <li>Resend (envio de emails).</li>
         <li>Polar (só se o atleta ligar a conta Polar, para importar a frequência cardíaca).</li>
       </ul>
