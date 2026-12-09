@@ -213,6 +213,31 @@ curl -X POST "https://aquastats-api.vercel.app/api/v1/auth/internal/retention?dr
   -H "x-cron-key: $CRON_SECRET" -H "x-edge-auth: $EDGE_AUTH_TOKEN" -H "Origin: https://aquastats.net"
 ```
 
+## Modelo da rede: clube do piloto no treino — PASSO DO DONO (não executado)
+
+`POST /api/v1/auth/internal/rede-train` treina o modelo da rede todas as noites (cron `30 3 * * *` UTC do
+`aquastats-ai`) só com as equipas com `teams.ml_rede = true`. A migração 021 põe `false` em **todas** as equipas que já
+existem quando corre (as de teste do dono); as criadas depois entram com `true`. Se a equipa do piloto já existia
+quando a 021 correu, o treino ignora-a em silêncio (`trained: false`) e o piloto mede só a base. Com "autorizo" do dono,
+depois de aplicar a 021 (secção Migrações):
+
+1. Ver as equipas: `select id, name, ml_rede from teams where deleted_at is null;`
+2. Se a equipa do piloto tem `ml_rede = false`: `update teams set ml_rede = true where id = '<id da equipa do piloto>';`
+   (só essa; as de teste ficam de fora).
+3. Correr o treino à mão (valores fora do repositório):
+
+   ```bash
+   curl -X POST "https://aquastats-api.vercel.app/api/v1/auth/internal/rede-train" \
+     -H "x-cron-key: $CRON_SECRET" -H "x-edge-auth: $EDGE_AUTH_TOKEN" -H "Origin: https://aquastats.net"
+   ```
+
+4. A resposta tem de dizer `"trained": true` (com `n` reps e `seconds`). `"trained": false` com "Menos de 200 reps com
+   alvo" quer dizer que o servidor ainda não tem linhas suficientes da equipa (os aparelhos dos treinadores enviam-nas
+   quando o histórico carrega): repetir no dia seguinte, até dar `true`. Nas noites seguintes a resposta do cron fica
+   nos logs do `aquastats-ai` (`job /api/v1/auth/internal/rede-train: 200 {...}`).
+5. Na página interna `coach/interno/piloto`, a coluna "Gravadas pela rede" tem de passar de 0 na semana a seguir ao
+   primeiro `trained: true`. Se só "Gravadas pela base" sobe, a camada da rede não está a correr: voltar ao passo 1.
+
 ## Branch diária de backup — PASSO DO DONO (não executado)
 
 `POST /api/v1/auth/internal/backup-branch` (404 sem `x-cron-key` válido ou sem configuração) cria na Neon a branch

@@ -108,7 +108,7 @@ export default function PilotReportPage() {
         <table className="w-full text-sm">
           <thead className="bg-panel-2 text-xs text-mute">
             <tr>
-              {[t("Semana"), t("Início"), t("Reps com tempo"), t("Reps com previsão"), t("Previstas"), t("Válida")].map((label) => (
+              {[t("Semana"), t("Início"), t("Reps com tempo"), t("Reps com previsão"), t("Previstas"), t("Válida"), t("Gravadas pela rede"), t("Gravadas pela base")].map((label) => (
                 <th key={label} className="px-3 py-2 text-left font-semibold">
                   {label}
                 </th>
@@ -124,6 +124,8 @@ export default function PilotReportPage() {
                 <td className="px-3 py-1.5 font-mono">{week.reps}</td>
                 <td className="px-3 py-1.5 font-mono">{week.timedReps ? `${Math.round((week.reps / week.timedReps) * 100)}%` : "—"}</td>
                 <td className="px-3 py-1.5">{week.week <= PILOT.rodagemWeeks ? "—" : week.valid ? t("Sim") : t("Não")}</td>
+                <td className="px-3 py-1.5 font-mono">{week.rede}</td>
+                <td className="px-3 py-1.5 font-mono">{week.base}</td>
               </tr>
             ))}
           </tbody>

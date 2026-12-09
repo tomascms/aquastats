@@ -2004,6 +2004,8 @@ export const en = {
   "Reps com previsão": "Reps with a prediction",
   "Previstas": "Predicted",
   "Válida": "Valid",
+  "Gravadas pela rede": "Recorded by the network",
+  "Gravadas pela base": "Recorded by the base",
   "rodagem": "run-in",
   "Suficiência ({from} a {to})": "Sufficiency ({from} to {to})",
   "reps": "reps",

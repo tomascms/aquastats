@@ -55,7 +55,9 @@ export type PilotInput = {
   entries: LedgerEntry[];
 };
 
-export type PilotWeek = { week: number; start: string; timedReps: number; reps: number; valid: boolean };
+/** rede / base: the week's rede@1.0 predictions in the ledger by `details.camada`, timed or not. Counts only, shown while
+ * blind, so a network layer that never runs is seen in week 1 (pre-registration §3). */
+export type PilotWeek = { week: number; start: string; timedReps: number; reps: number; valid: boolean; rede: number; base: number };
 export type Sufficiency = { from: string; to: string; reps: number; validWeeks: number; athletes: number; s1: boolean; s2: boolean; s3: boolean; met: boolean };
 export type Measure = { n: number; mapePct: number; crpsPct: number | null; coverage: number | null };
 export type Subgroup = { dimension: "sexo" | "escalão" | "estilo"; value: string; reps: number; mapePct: number; judged: boolean };
@@ -135,11 +137,19 @@ export function pilotReport(input: PilotInput): PilotReport {
     if (!date || date < d0 || !team.has(log.athleteId) || log.skipped || !hasClockTime(log.mm, log.ss, log.cc)) continue;
     timedByWeek.set(weekOf(date), (timedByWeek.get(weekOf(date)) ?? 0) + 1);
   }
+  const camadaByWeek = new Map<number, { rede: number; base: number }>();
+  for (const entry of entries) {
+    const counts = camadaByWeek.get(weekOf(entry.targetDate)) ?? { rede: 0, base: 0 };
+    if (entry.details.camada === "rede") counts.rede += 1;
+    else counts.base += 1;
+    camadaByWeek.set(weekOf(entry.targetDate), counts);
+  }
   const lastWeek = Math.max(0, weekOf(today));
   const weeks: PilotWeek[] = Array.from({ length: lastWeek }, (_, index) => {
     const week = index + 1;
     const reps = now.repsByWeek.get(week) ?? 0;
-    return { week, start: addDays(d0, 7 * index), timedReps: timedByWeek.get(week) ?? 0, reps, valid: week > PILOT.rodagemWeeks && reps >= PILOT.validWeekReps };
+    const camada = camadaByWeek.get(week) ?? { rede: 0, base: 0 };
+    return { week, start: addDays(d0, 7 * index), timedReps: timedByWeek.get(week) ?? 0, reps, valid: week > PILOT.rodagemWeeks && reps >= PILOT.validWeekReps, ...camada };
   });
 
   // The reps that enter a look: evaluation weeks up to its last week, valid weeks only.

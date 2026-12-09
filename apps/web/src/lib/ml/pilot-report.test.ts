@@ -126,6 +126,17 @@ test("rodagem (semanas 1–2) não entra; semana com < 30 reps não é válida",
   assert.equal(report.weeks[0].timedReps, 40);
 });
 
+test("previsões gravadas por semana, da camada rede e da base, já às cegas (uma camada morta vê-se na semana 1)", () => {
+  const athletes = team(4);
+  const reps = [...grid(athletes, [1], 3, { err: 2, camada: "base" }), ...grid(athletes, [3], 2, { err: 2 }), ...grid(athletes, [3], 1, { err: 2, camada: "base" })];
+  const input = build(reps, athletes, addDays(LOOK1, -1));
+  // Week 3's times are not in yet: the counts are of the ledger's predictions, not of the reps reconciled.
+  const report = pilotReport({ ...input, timeLogs: input.timeLogs.filter((log) => log.workoutId !== "w3") });
+  assert.deepEqual(report.weeks.map((week) => [week.week, week.rede, week.base]).slice(0, 3), [[1, 0, 12], [2, 0, 0], [3, 8, 4]]);
+  assert.equal(report.weeks[2].reps, 0);
+  assert.equal(report.measures, null);
+});
+
 test("semana com exatamente 30 reps é válida", () => {
   const athletes = team(6);
   const report = pilotReport(build(grid(athletes, EVAL1, 5, GOOD), athletes, addDays(LOOK1, -1)));
