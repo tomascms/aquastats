@@ -49,9 +49,10 @@ async function runInline(job: MlJob): Promise<MlJobResult> {
   return runMlJob(job);
 }
 
-/** The network rows job is never run inline: it is the whole history (~25 s on a phone) and would freeze the page. */
+/** The network rows and screen jobs are never run inline: each is the whole history's base (rows ~25 s, screen ~3 s on a
+ * desktop, more on a phone) and would freeze the page. A failed screen job leaves the screens without a prediction. */
 const fallback = (job: MlJob, error?: unknown): Promise<MlJobResult> =>
-  job.kind === "rows" ? Promise.reject(error ?? new Error("no ml worker")) : runInline(job);
+  job.kind === "rows" || job.kind === "screen" ? Promise.reject(error ?? new Error("no ml worker")) : runInline(job);
 
 export function runMlJob(job: MlJob): Promise<MlJobResult> {
   if (worker === undefined) worker = startWorker();
