@@ -32,6 +32,7 @@ class SaveTimeBody(StrictModel):
     mm: int = Field(ge=0, le=99, default=0)
     ss: int = Field(ge=0, le=59, default=0)
     cc: int = Field(ge=0, le=99, default=0)
+    precisionCs: Any = None  # checked by commands._precision_cs (1, 10 or 100; otherwise 400)
     stroke: str = "free"
     splits: list[Any] = Field(default_factory=list, max_length=64)
     recordedAt: str | None = Field(default=None, max_length=40)
