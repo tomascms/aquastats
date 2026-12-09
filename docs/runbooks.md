@@ -161,7 +161,10 @@ rebuild); `npx wrangler secret delete ML_REDE` volta a ligá-la.
 A migração 017 (RGPD) tem de ser aplicada **antes** do deploy da API que a usa: o modelo `User` lê
 `terms_version`, `terms_accepted_at` e `inactivity_notice_at`, e sem essas colunas qualquer login falha.
 
-### Migração 018 — PASSO DO DONO (não executado)
+Estado em 2026-12-09: produção e `staging-hardening` têm até à 021 (`schema_migrations`). A 020 e a 021 foram aplicadas
+nesse dia (ponto de restauro da produção: 11:02:48 UTC); a 021 deixou as 2 equipas de teste com `ml_rede = false`.
+
+### Migração 018 — aplicada (os passos ficam como referência)
 
 `apps/api/db/migrations/018_privacy_rls.sql` só foi testada em Postgres local. Com "autorizo" do dono:
 
@@ -213,7 +216,7 @@ curl -X POST "https://aquastats-api.vercel.app/api/v1/auth/internal/retention?dr
   -H "x-cron-key: $CRON_SECRET" -H "x-edge-auth: $EDGE_AUTH_TOKEN" -H "Origin: https://aquastats.net"
 ```
 
-## Modelo da rede: clube do piloto no treino — PASSO DO DONO (não executado)
+## Modelo da rede: clube do piloto no treino — PASSO DO DONO (só se a equipa do piloto já existia antes da 021)
 
 `POST /api/v1/auth/internal/rede-train` treina o modelo da rede todas as noites (cron `30 3 * * *` UTC do
 `aquastats-ai`) só com as equipas com `teams.ml_rede = true`. A migração 021 põe `false` em **todas** as equipas que já
