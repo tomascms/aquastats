@@ -2,9 +2,19 @@ import { expect, test, type Page } from "@playwright/test";
 import { COACH, cspViolations, signIn } from "./helpers";
 
 // The grid opens on the first empty cell, which may be a 50 (the keypad then starts at the seconds and 1'23"45 cannot be
-// typed): open a main set of 100 m or more first.
+// typed): open a main set of 100 m or more first. A single rep has no "1×" ("Tarefa · 200 …").
 async function pickLongSet(page: Page) {
-  await page.getByRole("button", { name: /^Tarefa · \d+×[1-9]\d{2,}/ }).first().click();
+  await page.getByRole("button", { name: /^Tarefa · (\d+×)?[1-9]\d{2,}/ }).first().click();
+}
+
+type SnapshotSession = { id: string; date: string; athleteIds: string[]; blocks: { type: string; rounds: number; segments: { distanceM: number }[] }[] };
+
+// The latest session with swimmers and a set pickLongSet can open, whatever the generated data looks like (taper and
+// pre-meet days can be all 25s and 50s).
+async function latestTimedSession(page: Page): Promise<SnapshotSession> {
+  const snapshot = (await (await page.request.get("/api/v1/snapshot")).json()) as { workouts: SnapshotSession[] };
+  const long = (w: SnapshotSession) => w.blocks.some((b) => b.type === "main" && b.rounds <= 1 && (b.segments[0]?.distanceM ?? 0) >= 100);
+  return snapshot.workouts.filter((w) => w.athleteIds.length && long(w)).sort((a, b) => b.date.localeCompare(a.date))[0];
 }
 
 test("pages carry a nonce-based CSP", async ({ request }) => {
@@ -54,9 +64,7 @@ test("coach: the profile's 'Ver evolução' opens the analysis at the evolution 
 test("coach: times a rep in the timing grid", async ({ page }) => {
   const csp = cspViolations(page);
   await signIn(page, COACH);
-  // The latest session with swimmers, whatever the generated data looks like.
-  const snapshot = (await (await page.request.get("/api/v1/snapshot")).json()) as { workouts: { id: string; date: string; athleteIds: string[] }[] };
-  const latest = snapshot.workouts.filter((w) => w.athleteIds.length).sort((a, b) => b.date.localeCompare(a.date))[0];
+  const latest = await latestTimedSession(page);
   await page.goto(`/coach/workouts/${latest.id}`);
   await page.getByRole("link", { name: "Registar tempos" }).click();
   await pickLongSet(page);
@@ -103,8 +111,7 @@ test("coach: the model runs in the Web Worker, never inline", async ({ page }) =
 
 test("coach: apagar mostra Desfazer 5 s e Desfazer repõe o tempo sem duplicar a gravação", async ({ page, context }) => {
   await signIn(page, COACH);
-  const snapshot = (await (await page.request.get("/api/v1/snapshot")).json()) as { workouts: { id: string; date: string; athleteIds: string[] }[] };
-  const latest = snapshot.workouts.filter((w) => w.athleteIds.length).sort((a, b) => b.date.localeCompare(a.date))[0];
+  const latest = await latestTimedSession(page);
   await page.goto(`/coach/workouts/${latest.id}`);
   await page.getByRole("link", { name: "Registar tempos" }).click();
   await pickLongSet(page);
