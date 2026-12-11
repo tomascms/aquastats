@@ -1,13 +1,13 @@
-fastapi==0.143.5
+fastapi==0.165.2
 # fastapi accepts any starlette >= 0.46; pinned to a release without the 0.46.x advisories.
-starlette==1.8.0
-uvicorn==0.54.0
-pydantic==2.14.1
-pydantic-settings==2.16.0
-sqlalchemy==2.1.5
-psycopg[binary]==3.3.6
+starlette==1.10.0
+uvicorn==0.56.0
+pydantic==2.14.4
+pydantic-settings==2.16.4
+sqlalchemy==2.1.10
+psycopg[binary]==3.3.10
 redis==5.2.1
-httpx==0.28.1
+httpx==0.29.0
 truststore==0.10.5
 argon2-cffi==25.1.0
 PyJWT[crypto]==2.15.1
