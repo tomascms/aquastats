@@ -19,3 +19,20 @@ keywords = ["@outlook", "@gmail"]
     "230edc292b4b6c56674586381cd21eb1a1b3492f",
     "451700062f10b00a61edc6099808c0c57b5bd4bc",
   ]
+
+# O espelho público corre `gitleaks dir` sobre a árvore limpa, e as entradas do .gitleaksignore (com commit) só valem
+# no modo git. Estes valores não são credenciais: nonces de uso único das corridas de confirmação ML (já gastos) e
+# tokens falsos de testes. Só a regra genérica, só a chave "token" e só nestes ficheiros.
+[[allowlists]]
+description = "Nonces gastos das corridas ML e tokens falsos de testes"
+condition = "AND"
+targetRules = ["generic-api-key"]
+paths = [
+  '''(^|[\/])docs[\/]ml[\/]runs\.jsonl$''',
+  '''(^|[\/])docs[\/]ml[\/]results[\/][^\/]+\.json$''',
+  '''(^|[\/])apps[\/]web[\/]src[\/]lib[\/]ml[\/]runs\.test\.ts$''',
+  '''(^|[\/])apps[\/]web[\/]src[\/]lib[\/]upload-blob\.test\.ts$''',
+  '''(^|[\/])ml[\/]tests[\/]test_seeds\.py$''',
+]
+regexTarget = "match"
+regexes = ['''(?i)token''']
