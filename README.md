@@ -139,7 +139,7 @@ swimmer came in faster, within or slower than expected. One model is visible, `r
   network approach). The shipped network model differs from the one tested there (across clubs, new features,
   precision weights) and, by the owner's decision, was not re-measured before the pilot. The pilot from January
   2027 is its first measurement on real times, judged only on predictions logged before each time existed
-  ([pre-registration draft](docs/ml/piloto-rede-pre-registo.md)). Race predictions exist in the engine but are
+  ([pre-registration](docs/ml/piloto-rede-pre-registo.md), approved 2026-12-12). Race predictions exist in the engine but are
   not shown.
 - Every attempt, including the ones that failed, is logged: [docs/ml/](docs/ml/README.md).
 - A second generation (LightGBM quantiles + CQR, mixed effects) did not beat v1.0.1 and stopped under the

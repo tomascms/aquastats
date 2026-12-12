@@ -154,7 +154,7 @@ foi mais rápido, igual ou mais lento do que o esperado. Há um só modelo visí
   abordagem da rede). O modelo da rede que está em produção é diferente do testado (entre clubes, features novas,
   pesos pela precisão) e, por decisão do dono, não foi medido outra vez antes do piloto. O piloto a partir de
   janeiro de 2027 é a primeira medição com tempos reais, julgada só com as previsões gravadas antes de cada tempo
-  existir ([rascunho do pré-registo](docs/ml/piloto-rede-pre-registo.md)). O motor também estima tempos de prova,
+  existir ([pré-registo](docs/ml/piloto-rede-pre-registo.md), aprovado a 2026-12-12). O motor também estima tempos de prova,
   mas isso não aparece na app.
 
 Uma geração anterior (LightGBM com quantis e CQR, efeitos mistos) não bateu o v1.0.1 e parou pela regra
