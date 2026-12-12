@@ -26,11 +26,11 @@ export const PILOT = {
   athleteReps: 20,
   minAthletes: 6,
   subgroupReps: 200,
-  /** D1 — proposta, o dono decide: mean error of the day horizon, %. */
+  /** D1 — fixed by the owner on 2026-12-12: mean error of the day horizon, %. */
   maxMapePct: 3,
   /** D2 — v3 pre-registration, HEALTH.coverageGap: |coverage − nominal 0.80|. */
   coverageBand: HEALTH.coverageGap,
-  /** D4 — limit proposta, o dono decide: |mean signed error| of an athlete with ≥ athleteReps reps, %. */
+  /** D4 — limit fixed by the owner on 2026-12-12: |mean signed error| of an athlete with ≥ athleteReps reps, %. */
   athleteBiasPct: 2,
   /** D4 — v3 C8: share of such athletes allowed over the limit. */
   athleteBiasShare: 0.5,

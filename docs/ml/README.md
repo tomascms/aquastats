@@ -22,7 +22,7 @@
 | | |
 |---|---|
 | Em produção (2026-12-09) | **`rede@1.0`**, o único modelo visível (sem sombras): base v1.0.1 + pacote 1 do v3 no aparelho (`v1.ts`, `state-model.ts`, `v3.ts`) e camada da rede (`apps/web/src/lib/ml/rede/`, árvores LightGBM treinadas todas as noites na API com todos os clubes). Desenho: [`docs/superpowers/specs/2026-12-07-modelo-rede-producao-design.md`](../superpowers/specs/2026-12-07-modelo-rede-producao-design.md) |
-| Validação | Só em clubes sintéticos. A versão da rede em produção não foi medida antes do piloto (decisão do dono): a primeira medição é o piloto a partir de 2027-01-04 ([pré-registo, rascunho](piloto-rede-pre-registo.md)) |
+| Validação | Só em clubes sintéticos. A versão da rede em produção não foi medida antes do piloto (decisão do dono): a primeira medição é o piloto a partir de 2027-01-04 ([pré-registo](piloto-rede-pre-registo.md), aprovado a 2026-12-12) |
 | Esta ficha | Descreve o **v1.0** (a base), como foi desenvolvido e confirmado. Os resultados abaixo são do v1.0, não da camada da rede |
 | Registo de tentativas | [`experiments.md`](experiments.md) (todas, incluindo falhadas) |
 | Protocolo | [`protocolo.md`](protocolo.md) (pré-registado, com adendas datadas antes dos resultados) |

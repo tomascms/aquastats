@@ -1,8 +1,7 @@
-# Pré-registo do piloto do modelo da rede (`rede@1.0`) — RASCUNHO
+# Pré-registo do piloto do modelo da rede (`rede@1.0`)
 
-**Rascunho para o dono. O dono aprova este texto antes de D0 (2027-01-04).** Só depois de aprovado é commitado como
-definitivo; até lá, qualquer valor aqui pode mudar. Os valores marcados **"proposta — o dono decide"** são sugestões
-minhas: o dono fixa-os (ou troca-os) ao aprovar.
+**Aprovado pelo dono em 2026-12-12, antes de D0 (2027-01-04).** Este é o texto definitivo. Os dois limiares que o
+rascunho deixava ao dono ficaram como propostos: D1 = 3,0 % e o limite de D4 = 2,0 %.
 
 Spec: `docs/superpowers/specs/2026-12-07-modelo-rede-producao-design.md` §6.10. Substitui o pré-registo do piloto v3 vs
 `atual` (`docs/ml/piloto-v3-pre-registo.md`), que já não se aplica: o `atual` e o v3 saíram. Protocolo de recolha:
@@ -77,10 +76,10 @@ as reps de semanas válidas do período; D3 sobre todas as reps reconciliadas do
 
 | # | O que se mede | Exige | Origem |
 |---|---|---|---|
-| D1 | Erro médio do horizonte dia, todas as previsões | **≤ 3,0 %** | **proposta — o dono decide** (o v3 só tinha critérios relativos ao `atual`; não há limite absoluto equivalente) |
+| D1 | Erro médio do horizonte dia, todas as previsões | **≤ 3,0 %** | fixado pelo dono em 2026-12-12 (o v3 só tinha critérios relativos ao `atual`; não há limite absoluto equivalente) |
 | D2 | Cobertura do intervalo de 80 % | **\|cobertura − 0,80\| ≤ 0,12**; sem intervalo, não cumpre | v3 monitorização §3, `HEALTH.coverageGap` = 0,12 (valor copiado; aqui aplicado a todo o período) |
 | D3 | Alertas persistentes (`persistentAlerts`, nominal 0,80) | **nenhum** (cobertura, viés ou deriva) | v3 §4.2 C6 (copiado) |
-| D4 | Viés por atleta: entre os atletas com ≥ 20 reps, fração com \|viés\| > **2,0 %** | **≤ 50 %** dos atletas | fração: v3 §4.2 C8 (copiado, mas em viés absoluto e não "pior que o atual"); limite de 2,0 %: **proposta — o dono decide** |
+| D4 | Viés por atleta: entre os atletas com ≥ 20 reps, fração com \|viés\| > **2,0 %** | **≤ 50 %** dos atletas | fração: v3 §4.2 C8 (copiado, mas em viés absoluto e não "pior que o atual"); limite de 2,0 %: fixado pelo dono em 2026-12-12 |
 | D5 | Viés por tipo de série = **zona de intensidade da série** (A1, A2, A3, Prog, PA, MAX, Ritmo 50/100/200/400, a `intensity` da rep): em cada zona com ≥ 200 reps. Não se usa o tipo de bloco porque aquecimento e soltar nunca levam tempo de relógio (só mediria o bloco principal), e `setTypeKey` (piscina, estilo, distância, zona, material, descanso, reps) é fino demais para chegar às 200 reps | **\|viés\| ≤ 1,0 %** | v3 monitorização §3, `HEALTH.biasPct` = 1 (copiado); mínimo de 200 reps: v3 §4.2 C7 (copiado). Zonas com < 200 reps só se relatam |
 
 Não têm equivalente absoluto e **não entram** (eram relativos ao `atual`): C1–C3 (ΔMAPE e semanas melhores), C4 (CRPS
@@ -143,4 +142,4 @@ acordo do clube" (sem esse acesso não há relatório, e sem relatório não há
 - Um só clube: o resultado não diz nada sobre outros clubes. Com 6 a 10 semanas, as médias são pouco estáveis.
 - Só se gravam previsões das sessões abertas no próprio dia antes de haver tempo; sessões cronometradas de outra forma
   não dão pares.
-- Os limiares marcados "proposta" não assentam em dados do `rede@1.0`: são escolhas de relevância, a confirmar pelo dono.
+- Os limiares de D1 e D4 não assentam em dados do `rede@1.0`: são escolhas de relevância, fixadas pelo dono.
