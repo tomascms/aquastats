@@ -3,7 +3,7 @@
 import { useT } from "@/i18n/provider";
 import { type Dashboard, sessionId } from "@/lib/training-dashboard";
 import type { Athlete } from "@/lib/types";
-import { flagText, joinNodes, Lnk, num, pts, visibleFlags } from "./texto";
+import { flagText, hasNormal, joinNodes, Lnk, num, pts, visibleFlags } from "./texto";
 
 /** Summary (spec 6.1.1): tiles that answer a question, never archive counts or averages, and two sentences. */
 export function Resumo({
@@ -29,8 +29,9 @@ export function Resumo({
     return { faster: list.filter((x) => x.state === "faster").length, slower: list.filter((x) => x.state === "slower").length, n: list.length };
   };
   const flagsOf = (id: string) => visibleFlags(dashboard.flags.get(id), costVisible);
-  // While the history loads the flags are not known yet: "—", never "0".
-  const outCount = (n: number) => (dashboard.loading ? "—" : String(n));
+  const judged = athletes.some((a) => hasNormal(dashboard.judged.get(a.id), costVisible));
+  // While the history loads, or before anyone has a normal, the flags are not known: "—", never "0".
+  const outCount = (n: number) => (dashboard.loading || (!judged && !n) ? "—" : String(n));
   const name = (athlete: Athlete) => <Lnk onClick={onAthlete && (() => onAthlete(athlete.id))}>{athlete.name}</Lnk>;
 
   let tiles: [string, string][];
@@ -74,7 +75,7 @@ export function Resumo({
         .
       </>
     ) : (
-      t("Ninguém fora do seu normal nos últimos 3 treinos.")
+      t(judged ? "Ninguém fora do seu normal nos últimos 3 treinos." : "Ainda não dá para dizer: sem habitual para comparar.")
     );
   } else {
     const a = athletes[0];
@@ -94,7 +95,7 @@ export function Resumo({
       : t("Ainda sem tipos de série repetidos no período.");
     attention = flags.length
       ? `${t("Fora do seu normal nos últimos 3 treinos:")} ${flags.map((f) => flagText(f, t)).join("; ")}.`
-      : t("Nos últimos 3 treinos esteve dentro do seu normal.");
+      : t(judged ? "Nos últimos 3 treinos esteve dentro do seu normal." : "Ainda não dá para dizer: sem habitual para comparar.");
   }
 
   return (

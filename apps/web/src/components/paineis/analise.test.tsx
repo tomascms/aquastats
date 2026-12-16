@@ -59,6 +59,7 @@ function dashboard(extra: Partial<Dashboard> = {}): Dashboard {
     sessions,
     trends: new Map(),
     flags: new Map(),
+    judged: new Map([["a1", ["cost"]], ["a2", ["cost"]]]),
     costBand: new Map(),
     loading: false,
     ...extra,
@@ -246,6 +247,24 @@ describe("Resumo", () => {
       assert.match(resumo(dashboard({ loading: true }), athletes), />—<\/div><div[^>]*>fora do seu normal/);
       assert.match(resumo(dashboard(), athletes), />0<\/div><div[^>]*>fora do seu normal/);
     }
+  });
+
+  it("sem dados para haver um normal, não diz que esteve dentro do normal", () => {
+    const d = dashboard({ judged: new Map() });
+    for (const athletes of [[ana, bruno], [ana]]) {
+      assert.match(resumo(d, athletes), />—<\/div><div[^>]*>fora do seu normal/);
+      assert.match(resumo(d, athletes), /Ainda não dá para dizer: sem habitual para comparar\./);
+      assert.doesNotMatch(resumo(d, athletes), /dentro do seu normal|Ninguém fora do seu normal/);
+      const panel = html(createElement(ForaNormal, { dashboard: d, athletes, team: athletes.length > 1, costVisible: true }));
+      assert.match(panel, /Ainda não dá para dizer: sem habitual para comparar\./);
+      assert.doesNotMatch(panel, /esteve dentro do seu normal|Ninguém fora do seu normal/);
+    }
+    assert.match(resumo(dashboard(), [ana]), /esteve dentro do seu normal/);
+  });
+
+  it("um normal só de custo não conta para quem não vê o custo", () => {
+    const out = html(createElement(Resumo, { dashboard: dashboard(), athletes: [ana], team: false, weeks: 4, costVisible: false }));
+    assert.doesNotMatch(out, /esteve dentro do seu normal/);
   });
 
   it("dois sinais do mesmo tipo levam a data de cada treino", () => {

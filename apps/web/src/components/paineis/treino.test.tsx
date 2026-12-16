@@ -85,6 +85,7 @@ function dashboard(): Dashboard {
     ]),
     trends: new Map(),
     flags: new Map(),
+    judged: new Map(),
     costBand: new Map(),
     loading: false,
   };

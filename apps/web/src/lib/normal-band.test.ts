@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { normalBand, outsideNormal, type MetricKey, type MetricPoint } from "./normal-band";
+import { judgedMetrics, normalBand, outsideNormal, type MetricKey, type MetricPoint } from "./normal-band";
 
 const points = (values: (number | null)[]): MetricPoint[] =>
   values.map((value, i) => ({ date: `2026-11-${String(i + 1).padStart(2, "0")}`, workoutId: null, value }));
@@ -23,6 +23,14 @@ describe("faixa do normal", () => {
 
   it("usa só os últimos 12 valores", () => {
     assert.equal(normalBand([100, ...Array(12).fill(8)], 0.45)?.mid, 8);
+  });
+});
+
+describe("medidas com normal", () => {
+  it("só com 4 valores antes do último, e o último dentro do período", () => {
+    const s = series({ sleep: [8, 8, 8, 8], recovery: [4, null, 4, 4, 4, 4] });
+    assert.deepEqual(judgedMetrics(s, "2026-11-01"), ["recovery"]);
+    assert.deepEqual(judgedMetrics(s, "2026-11-07"), []);
   });
 });
 

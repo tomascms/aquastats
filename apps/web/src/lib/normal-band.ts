@@ -41,3 +41,11 @@ export function outsideNormal(series: Record<MetricKey, MetricPoint[]>): Flag[] 
   }
   return flags;
 }
+
+/** Metrics whose last value, not older than `from`, has enough values before it to be read against a normal. */
+export function judgedMetrics(series: Record<MetricKey, MetricPoint[]>, from: string): MetricKey[] {
+  return METRICS.map(({ key }) => key).filter((key) => {
+    const known = series[key].filter((point) => point.value != null);
+    return known.length > MIN_VALUES && known[known.length - 1].date >= from;
+  });
+}

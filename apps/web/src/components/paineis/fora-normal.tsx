@@ -7,7 +7,7 @@ import { useT } from "@/i18n/provider";
 import { METRICS, type MetricKey, normalBand } from "@/lib/normal-band";
 import { type Dashboard, type Session, sessionId } from "@/lib/training-dashboard";
 import type { Athlete } from "@/lib/types";
-import { flagText, joinNodes, Lnk, num, Panel, pts, type T, visibleFlags, workoutLabel } from "./texto";
+import { flagText, hasNormal, joinNodes, Lnk, num, Panel, pts, type T, visibleFlags, workoutLabel } from "./texto";
 
 const MEASURES: { key: MetricKey; label: "Sono" | "Recuperação" | "Custo do treino" | "Séries principais"; value: (s: Session) => number | null; format: (v: number, t: T) => string }[] = [
   { key: "sleep", label: "Sono", value: (s) => s.sleep, format: (v, t) => t("{v} h", { v: num(v, 1) }) },
@@ -34,6 +34,7 @@ export function ForaNormal({
   const [only, setOnly] = useState(true);
   const measures = MEASURES.filter((m) => costVisible || m.key !== "cost");
   const flagsOf = (athleteId: string) => visibleFlags(dashboard.flags.get(athleteId), costVisible);
+  const judged = athletes.some((a) => hasNormal(dashboard.judged.get(a.id), costVisible));
 
   function read(athleteId: string, m: (typeof MEASURES)[number]) {
     const list = dashboard.workouts.map((w) => dashboard.sessions.get(sessionId(athleteId, w.id))).filter((s): s is Session => s != null);
@@ -69,7 +70,7 @@ export function ForaNormal({
     const flags = flagsOf(a.id);
     const answer = flags.length
       ? `${t("Fora do seu normal nos últimos 3 treinos:")} ${flags.map((f) => flagText(f, t)).join("; ")}.`
-      : t("Nos últimos 3 treinos esteve dentro do seu normal.");
+      : t(judged ? "Nos últimos 3 treinos esteve dentro do seu normal." : "Ainda não dá para dizer: sem habitual para comparar.");
     return (
       <Panel title={t("{name} está dentro do seu normal?", { name: a.name })} answer={answer}>
         {legend}
@@ -150,7 +151,7 @@ export function ForaNormal({
             {!rows.length ? (
               <tr>
                 <td colSpan={measures.length + 1} className="px-2 py-2 text-mute">
-                  {t("Ninguém fora do seu normal nos últimos 3 treinos.")}
+                  {t(judged ? "Ninguém fora do seu normal nos últimos 3 treinos." : "Ainda não dá para dizer: sem habitual para comparar.")}
                 </td>
               </tr>
             ) : null}
