@@ -533,6 +533,8 @@ export const en = {
   "Blocos do treino": "Session blocks",
   "{count} tempos teus": "{count} of your times",
   "Os meus tempos": "My times",
+  "Quando o treinador registar os teus tempos num treino, aparecem aqui, com a média da tua série principal.":
+    "When your coach logs your times in a workout, they show up here, with the average of your main set.",
   "{count} parciais": "{count} splits",
   "melhor {time}": "best {time}",
   "só os teus parciais": "only your splits",

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import { swimClock } from "@/components/analise/coach-text";
+import { HistoryStatus } from "@/components/ui/history-status";
 import { displayTitle, formatDatePt } from "@/lib/labels";
 import { useAppState } from "@/lib/store";
 import { annotateTrainingReps, isPlausibleRep, type TrainingRep } from "@/lib/training-context";
@@ -19,7 +20,7 @@ function mainSet(rows: TrainingRep[]): { label: string; meanS: number } | null {
 
 export default function SwimmerHistoryPage() {
   const t = useT();
-  const { athletes, swimmerId, workouts, timeLogs } = useAppState();
+  const { athletes, swimmerId, workouts, timeLogs, historyLoaded } = useAppState();
   const me = athletes.find((athlete) => athlete.id === swimmerId) ?? athletes[0];
   const mine = timeLogs.filter((log) => log.athleteId === me?.id);
   const rowsByWorkout = useMemo(() => {
@@ -29,27 +30,40 @@ export default function SwimmerHistoryPage() {
     return out;
   }, [me, workouts, timeLogs]);
 
+  const hasTimes = workouts.some((workout) => mine.some((log) => log.workoutId === workout.id));
+
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-semibold tracking-tight">{t("Os meus tempos")}</h1>
-      <ul className="space-y-2">
-        {workouts.map((workout) => {
-          const logs = mine.filter((log) => log.workoutId === workout.id);
-          if (!logs.length) return null;
-          const main = mainSet(rowsByWorkout.get(workout.id) ?? []);
-          return (
-            <li key={workout.id}>
-              <Link href={`/swimmer/workout/${workout.id}`} className="block rounded-2xl border border-line bg-panel p-4">
-                <p className="text-lg font-semibold">{displayTitle(workout.title)}</p>
-                <p className="text-xs text-mute">
-                  {formatDatePt(workout.date)} · {t("{count} tempos", { count: logs.length })}
-                  {main ? ` · ${t("série principal {set}, média {time}", { set: main.label, time: swimClock(main.meanS) })}` : ""}
-                </p>
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
+      {!hasTimes && !historyLoaded ? (
+        <p className="text-sm text-mute" role="status"><HistoryStatus empty="" /></p>
+      ) : !hasTimes ? (
+        <section className="rounded-2xl border border-dashed border-line-strong bg-panel px-6 py-12 text-center">
+          <p className="font-display text-2xl font-bold">{t("Ainda sem tempos de treino")}</p>
+          <p className="mx-auto mt-2 max-w-sm text-sm text-mute">
+            {t("Quando o treinador registar os teus tempos num treino, aparecem aqui, com a média da tua série principal.")}
+          </p>
+        </section>
+      ) : (
+        <ul className="space-y-2">
+          {workouts.map((workout) => {
+            const logs = mine.filter((log) => log.workoutId === workout.id);
+            if (!logs.length) return null;
+            const main = mainSet(rowsByWorkout.get(workout.id) ?? []);
+            return (
+              <li key={workout.id}>
+                <Link href={`/swimmer/workout/${workout.id}`} className="block rounded-2xl border border-line bg-panel p-4">
+                  <p className="text-lg font-semibold">{displayTitle(workout.title)}</p>
+                  <p className="text-xs text-mute">
+                    {formatDatePt(workout.date)} · {t("{count} tempos", { count: logs.length })}
+                    {main ? ` · ${t("série principal {set}, média {time}", { set: main.label, time: swimClock(main.meanS) })}` : ""}
+                  </p>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }

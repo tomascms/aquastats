@@ -7,7 +7,7 @@ import { weekdayIndexMonday, WEEKDAYS, weekStartMonday } from "@/lib/dates";
 import { formatDistance } from "@/lib/distances";
 import { SHIFT_LABEL } from "@/lib/labels";
 import type { RepState } from "@/lib/explained-times";
-import type { Flag } from "@/lib/normal-band";
+import type { Flag, MetricKey } from "@/lib/normal-band";
 import { formatSendOff } from "@/lib/send-off";
 import { INTENSITY_LABEL } from "@/lib/set";
 import { COST_LEVELS, costLevel, costPoints } from "@/lib/training-cost";
@@ -95,6 +95,9 @@ function flagValue(flag: Flag, t: T): string {
 
 /** The flags the screen may show: the cost ones only while the cost is visible (spec 6.5.5). */
 export const visibleFlags = (flags: Flag[] | undefined, costVisible: boolean) => (flags ?? []).filter((flag) => costVisible || flag.metric !== "cost");
+
+/** Whether any measure this viewer sees has enough values for a normal; without one, say so instead of "within normal". */
+export const hasNormal = (judged: MetricKey[] | undefined, costVisible: boolean) => (judged ?? []).some((metric) => costVisible || metric !== "cost");
 
 /** A name or a date inside a sentence that opens something; plain text when there is nothing to open. */
 export function Lnk({ onClick, children }: { onClick?: () => void; children: ReactNode }) {

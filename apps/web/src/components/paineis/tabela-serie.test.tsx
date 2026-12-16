@@ -177,7 +177,7 @@ describe("Vista da equipa T2", () => {
     const s = set([cell(1, { pct: 2, state: "slower", vsPrevisto: "normal" }), cell(2, { pct: 0, state: "normal", vsPrevisto: "slower" })]);
     s.state = "slower";
     s.statePrevisto = "slower";
-    return { athletes: [ana], workouts: [w1], sessions: new Map([["a1|w1", session([s])]]), trends: new Map(), flags: new Map(), costBand: new Map(), loading: false };
+    return { athletes: [ana], workouts: [w1], sessions: new Map([["a1|w1", session([s])]]), trends: new Map(), flags: new Map(), judged: new Map(), costBand: new Map(), loading: false };
   };
 
   it("botão \"vs habitual | vs previsto\", abre em \"vs habitual\"", () => {

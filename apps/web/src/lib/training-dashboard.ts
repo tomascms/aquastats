@@ -4,7 +4,7 @@ import type { RepState } from "./explained-times";
 import { levelAt } from "./habitual";
 import { writtenTime } from "./swim-time";
 import { swumShare } from "./load";
-import { outsideNormal, type Flag, type MetricPoint } from "./normal-band";
+import { judgedMetrics, outsideNormal, type Flag, type MetricKey, type MetricPoint } from "./normal-band";
 import { flattenInner } from "./set";
 import { setTrends, setTypeKey, type SetTrend } from "./set-evolution";
 import { annotateTrainingReps, isPlausibleRep, type TrainingRep } from "./training-context";
@@ -80,6 +80,8 @@ export type Dashboard = {
   sessions: Map<string, Session>;
   trends: Map<string, SetTrend[]>;
   flags: Map<string, Flag[]>;
+  /** Metrics with enough values for a normal (none without a workout in the period): empty means "can't tell", not "within normal". */
+  judged: Map<string, MetricKey[]>;
   costBand: Map<string, { lo: number; hi: number } | null>;
   loading: boolean;
 };
@@ -214,6 +216,7 @@ export function buildDashboard(input: DashboardInput): Dashboard {
   const sessions = new Map<string, Session>();
   const trends = new Map<string, SetTrend[]>();
   const flags = new Map<string, Flag[]>();
+  const judged = new Map<string, MetricKey[]>();
   const costBand = new Map<string, { lo: number; hi: number } | null>();
 
   for (const athlete of athletes) {
@@ -280,17 +283,16 @@ export function buildDashboard(input: DashboardInput): Dashboard {
     const perWorkout = (value: (session: Session) => number | null): MetricPoint[] =>
       present.map((session) => ({ date: session.workout.date, workoutId: session.workout.id, value: value(session) }));
     // Values before the period only make the usual: an old low night is not "now".
-    flags.set(
-      id,
-      outsideNormal({
-        sleep: perDay((entry) => entry.sleepHours),
-        recovery: perDay((entry) => entry.recovery),
-        cost: perWorkout((session) => session.cost?.ml ?? null),
-        slowReps: perWorkout((session) => session.slowPct),
-      }).filter((flag) => flag.date >= from),
-    );
+    const series = {
+      sleep: perDay((entry) => entry.sleepHours),
+      recovery: perDay((entry) => entry.recovery),
+      cost: perWorkout((session) => session.cost?.ml ?? null),
+      slowReps: perWorkout((session) => session.slowPct),
+    };
+    flags.set(id, outsideNormal(series).filter((flag) => flag.date >= from));
+    judged.set(id, present.some((session) => session.workout.date >= from) ? judgedMetrics(series, from) : []);
   }
-  return { athletes, workouts, sessions, trends, flags, costBand, loading };
+  return { athletes, workouts, sessions, trends, flags, judged, costBand, loading };
 }
 
 /** The workouts before and after this one for the same group (shared group, or both without one). */

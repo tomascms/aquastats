@@ -158,6 +158,16 @@ describe("painéis: histórico, faixa do custo e navegação", () => {
     assert.equal(buildDashboard(input({ workouts: [workout("old", addDays(FROM, -42)), ...workouts], historyLoaded: false })).loading, true);
   });
 
+  it("só há normal com valores que cheguem e com treinos no período", () => {
+    const w = workout("w", TO);
+    const nights = [0, 1, 2, 3, 4].map((i) => ({ date: addDays(TO, -i), sleepHours: 8, gym: null }));
+    const judged = (wellness: WellnessEntry[], trained: boolean) =>
+      buildDashboard(input({ athletes: [athlete("a", wellness)], workouts: [w], attendance: [mark(w, trained ? "present" : "absent")] })).judged.get("a");
+    assert.deepEqual(judged([], true), []);
+    assert.deepEqual(judged(nights, false), []);
+    assert.deepEqual(judged(nights, true), ["sleep"]);
+  });
+
   it("um valor de antes do período não aparece como fora do normal agora (sono de maio em novembro)", () => {
     const nights = (start: string, last: number): WellnessEntry[] => [
       ...Array.from({ length: 8 }, (_, k) => ({ date: addDays(start, k), sleepHours: 8, gym: null })),
