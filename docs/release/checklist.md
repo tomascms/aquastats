@@ -91,7 +91,7 @@ Este ficheiro é o registo único do progresso (sobrevive a compactações de co
       branch pronta em < 10 s, dados verificados 48 s após o pedido (runbooks.md)
 - [ ] Arranque a frio: otimizar arranque (gratuito)
 - [x] Teste de carga local (`apps/api/scripts/load_test.py`): `PUT /times` p95 375 → 121 ms com leituras pesadas
-      (desempenho.md); staging sem Cloud Run nem dados → não medido em staging
+      (desempenho.md); medido também na Vercel a 17/12/2026, com 30 atletas e 60 telemóveis, sem erros
 - [ ] 013/014 no staging Neon
 - [x] Histórico pedido 2 s depois da primeira pintura; janela inicial de 42 dias pedida no `<head>`; matriz LCP
       5,6 → 3,8 s, TBT 662 → 40 ms (dados corrigidos; desempenho.md)
