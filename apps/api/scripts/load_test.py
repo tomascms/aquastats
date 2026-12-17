@@ -1,4 +1,4 @@
-"""Load test (local or staging, never production): 20 coaches timing for 60 s against the synthetic demo team.
+"""Load test (local API only, never production): 20 coaches timing for 60 s against the synthetic demo team.
 
     python scripts/load_test.py [API base, default http://127.0.0.1:8000/api/v1] [snapshot window days, default 42]
 
@@ -14,6 +14,7 @@ import uuid
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import urlparse
 
 import httpx
 
@@ -21,8 +22,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import seed_synthetic as seed  # noqa: E402
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8000/api/v1"
-if "aquastats.net" in BASE or "run.app" in BASE:
-    sys.exit("Refused: load tests never run against production.")
+if urlparse(BASE).hostname not in {"127.0.0.1", "localhost", "::1"}:
+    sys.exit("Refused: this load test runs only against a local API, never production.")
 DAYS = int(sys.argv[2]) if len(sys.argv) > 2 else 42
 SINCE = (date.today() - timedelta(days=DAYS)).isoformat()
 USERS, SECONDS = 20, 60

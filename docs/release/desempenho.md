@@ -5,9 +5,7 @@ tempos até à data da medição) e correm **localmente**: API em `uvicorn` (1 p
 migrações 001–014 e RLS ativa (roles `aquastats_api`/`aquastats_auth`), site no Worker local (`wrangler dev`).
 O gerador de carga corre na mesma máquina que a API e a base, o que soma ruído (±30 ms no p95 entre corridas).
 
-**Staging:** não foi possível medir em staging. Não existe serviço Cloud Run de staging, e a branch Neon
-`staging-hardening` não tem dados. A credencial da role de staging continua por aplicar (item 5). Os números
-abaixo são locais.
+**Na Vercel:** medido a 17/12/2026, numa cópia temporária (secção seguinte). Os restantes números são locais.
 
 ## Correção da linha de base (09/10/2026)
 
@@ -16,6 +14,34 @@ de 120 dias" medida antes (604 ms, 1,28 MB) transportava, na prática, cerca de 
 (`apps/web/scripts/export-synthetic.ts`) passou a cortar tudo o que é posterior ao dia de hoje. Os números
 anteriores a esta data, em `fase-a-diagnostico.md` e no ADR 0003, foram medidos com o conjunto antigo. A linha de
 base abaixo foi **medida de novo** com o código anterior e os dados corrigidos.
+
+## Uma equipa inteira ao mesmo tempo, na Vercel (17/12/2026)
+
+Cópia temporária da API (deploy de teste na Vercel, região `fra1`, as mesmas definições de arranque da produção) e
+uma branch descartável do Neon, só com **dados sintéticos**: 44 atletas, 3 210 treinos e 155 764 tempos. A produção
+não foi tocada. Todos os pedidos saíram do mesmo endereço, como uma equipa no mesmo Wi-Fi.
+
+O cenário repete o que o site faz: sessão e 42 dias de dados ao mesmo tempo, histórico 2 s depois. Primeiro todos
+entram em 5 s, depois todos abrem a app em 3 s, e por fim decorre um treino com o treinador a gravar tempos.
+
+| Pedido (p50 / p95) | 30 atletas | 60 telemóveis |
+|---|---:|---:|
+| Entrar com palavra-passe | 1 401 / 1 763 ms | 1 858 / 2 835 ms |
+| Abrir a app: 42 dias de dados | 402 / 1 105 ms | 424 / 1 210 ms |
+| Abrir a app: histórico | 895 / 4 050 ms | 3 168 / 4 079 ms |
+| Gravar um tempo durante o treino | 166 / 263 ms | 171 / 257 ms |
+| Abrir a app durante o treino: 42 dias | 352 / 454 ms | 356 / 540 ms |
+
+Não houve nenhum erro: 572 pedidos com 30 atletas e 634 com 60 telemóveis, todos com resposta 200. Com 60, cada
+conta foi usada em dois telemóveis. O treino simulado durou 90 s e 45 s.
+
+No instante em que todos abrem a app, gravar um tempo demorou até 288 ms com 30 atletas e, num só pedido, 2,4 s com
+60 (p95 de 280 e 476 ms, 13 e 11 gravações).
+
+O histórico do treinador (136 112 tempos) chegou completo: 5,4 MB comprimidos e 71,7 MB depois de abertos. É o
+pedido mais pesado e cresce com cada época.
+
+Fica por medir: o Worker da Cloudflare (o teste falou diretamente com a API) e telemóveis reais numa rede móvel.
 
 ## Gravações de tempos sob leituras pesadas
 
@@ -71,7 +97,6 @@ primeira pintura. As alterações foram:
 
 ## Limites conhecidos
 
-- São medições locais, numa só máquina. Em produção, a base (Neon) e a API (Cloud Run) estão em máquinas
-  separadas, e a rede real entre o Worker, a API e o Neon soma latência que aqui não existe. A confirmação com
-  tráfego real é feita na vigilância da Fase G (passo 8): logs `aquastats.request`, `PUT /times`.
+- Fora da secção da Vercel, são medições locais, numa só máquina, sem a latência real entre o Worker, a API e o
+  Neon. A confirmação com tráfego real faz-se nos logs `aquastats.request`, `PUT /times`.
 - O passo seguinte, se for preciso, é a sincronização incremental com cache no dispositivo (ADR 0003).
