@@ -408,6 +408,29 @@ def test_rows_left_behind_are_found_in_sql_by_former_user(world, admin_engine, t
     assert found == {mine}
 
 
+def test_joining_by_code_saves_the_role_terms_and_consent(world, api_engine, client_for, team):
+    """Audit 2026-12 (A-02): join loaded the user on the API connection, which may not UPDATE users (migration 018).
+    The answer said 200 while the role, terms and health consent were lost after it was sent: the new athlete stayed
+    "pending" and got 403 everywhere. A Google-style account: no password, no terms, no birth date yet."""
+    uid = uuid.uuid4()
+    with psycopg.connect(world.admin_url) as conn:
+        conn.execute("insert into users (id, email, role, is_active, is_verified) values (%s, %s, 'pending', true, true)",
+                     (uid, f"google.{uid.hex[:8]}@p.test"))
+        conn.execute("insert into profiles (user_id, full_name) values (%s, 'Atleta Google')", (uid,))
+        code = conn.execute("select join_code from teams where id = %s", (team.team,)).fetchone()[0]
+    client = client_for(api_engine, uid, "pending", team)
+    body = {"acceptTerms": True, "birthDate": "1995-05-05", "healthConsent": True}
+    joined = client.post(f"/api/v1/auth/join/{code}", json=body)
+    assert joined.status_code == 200, joined.text
+    with psycopg.connect(world.admin_url) as conn:
+        role, terms, consent = conn.execute(
+            "select role, terms_version, health_consent_version from users where id = %s", (uid,)).fetchone()
+        status = conn.execute("select status from team_members where user_id = %s", (uid,)).fetchone()[0]
+    assert (role, status) == ("swimmer", "swimmer")
+    assert terms and consent
+    assert client.get("/api/v1/snapshot").status_code == 200
+
+
 def test_a_join_that_will_fail_never_reaches_the_guardian_email(world, api_engine, client_for, monkeypatch):
     """Fix round 1: the 4xx rolls the guardian request back, but an email already sent can't be; refuse first."""
     from app.routes import auth_routes
