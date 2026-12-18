@@ -20,6 +20,7 @@ from uuid import UUID
 from fastapi import HTTPException
 from fastapi.encoders import jsonable_encoder
 from sqlalchemy import DateTime, Text, cast, delete, func, select, update
+from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
@@ -323,7 +324,14 @@ def accept_terms(user: User) -> None:
 
 
 def _row(obj, *skip: str) -> dict:
-    return {column.key: getattr(obj, column.key) for column in obj.__table__.columns if column.key not in skip}
+    """Column name → value. Reads through the mapped attribute: a column can live under another attribute name
+    (AuditLog's "metadata" is `metadata_`, because `metadata` is SQLAlchemy's own)."""
+    out = {}
+    for attr in sa_inspect(obj).mapper.column_attrs:
+        name = attr.columns[0].name
+        if name not in skip and attr.key not in skip:
+            out[name] = getattr(obj, attr.key)
+    return out
 
 
 REDE_EXPORT = ("rep_date", "feature_version", "base_version", "features", "health", "time_mid", "precision_cs",
