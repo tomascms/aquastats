@@ -120,6 +120,21 @@ def test_export_has_my_data_and_no_secrets(api_engine, client_for, team):
     assert data["times"] and data["heartRate"]
 
 
+@pytest.mark.parametrize("who", ["coach", "swimmer"])
+def test_export_works_with_activity_log_metadata(world, api_engine, client_for, team, who):
+    """Audit 2026-12 (A-01): AuditLog keeps its "metadata" column in `metadata_`; the export read the wrong attribute
+    and answered 500 to anyone with an activity log, which is nearly every real account."""
+    user = team.coach if who == "coach" else team.swimmers[0]
+    with psycopg.connect(world.admin_url) as conn:
+        conn.execute("insert into audit_logs (user_id, action, resource_type, metadata) values (%s, 'test.export', 'user', %s)",
+                     (user, Jsonb({"origem": "teste"})))
+    response = client_for(api_engine, user, who, team).get("/api/v1/auth/export")
+    assert response.status_code == 200, response.text
+    logged = [row for row in response.json()["activityLog"] if row["action"] == "test.export"]
+    assert logged and logged[0]["metadata"] == {"origem": "teste"}
+    assert "metadata_" not in logged[0]
+
+
 def test_export_includes_my_rede_rows_with_nan_as_null(world, api_engine, client_for, team):
     with psycopg.connect(world.admin_url) as conn:  # a missing feature, as the devices store it
         conn.execute("update ml_rede_rows set features[1] = 'NaN' where athlete_id = %s", (team.athletes[0],))
