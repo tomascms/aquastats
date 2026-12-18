@@ -104,3 +104,21 @@ def test_regional_layout_with_schedule_table():
     assert facts["Sessões"] == "13/11 15h30 · 14/11 9h00 · 14/11 16h00"
     assert facts["Taxa de inscrição"] == "6€ por cada prova"
     assert facts["Limite de provas"] == "6 por nadador"
+
+
+def test_a_venue_in_capitals_never_hangs_the_reader():
+    """Audit 2026-12 (A-08): "Piscina" followed by a run of capitals and no comma/period made the venue regex try 2^n
+    cuts of the capitals (20 letters 0.2 s, 30 letters hours) while holding the GIL. Real regulations write venues
+    in capitals; a hostile PDF only needs more letters. Now linear, and the venue is still read."""
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    # In a child process with a deadline: a regression must fail fast, not hang the suite (the regex holds the GIL).
+    code = ("from app.domain.meet_rules import extract_rules; "
+            "extract_rules('Local: Piscina ' + 'A' * 60 + '!\\nPiscina MUNICIPAL DA PÓVOA DE VARZIM DO NORTE E CENTRO - Rua Nova')")
+    src = str(Path(__file__).resolve().parents[1] / "src")
+    subprocess.run([sys.executable, "-c", code], check=True, timeout=10, env={"PYTHONPATH": src, "PYTHONIOENCODING": "utf-8", "APP_ENV": "test",
+                                                                         "SYSTEMROOT": __import__("os").environ.get("SYSTEMROOT", "")})
+    facts = {f["label"]: f["value"] for f in extract_rules("1.2. Disputa-se na Piscina MUNICIPAL DE MONTEMOR, no dia 6 de junho de 2026.")}
+    assert facts["Local"] == "Piscina MUNICIPAL DE MONTEMOR"
