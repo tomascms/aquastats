@@ -344,6 +344,10 @@ def test_retention_cleans_technical_data_after_30_days(world, anonymous, monkeyp
         conn.execute("insert into password_reset_tokens (user_id, token_hash, expires_at) values (%s, %s, %s)", (uid, uuid.uuid4().hex, old))
         conn.execute("insert into email_verification_tokens (user_id, token_hash, expires_at) values (%s, %s, %s)", (uid, uuid.uuid4().hex, old))
         conn.execute("insert into idempotency_keys (key, operation, user_id, request_hash, status, expires_at) values (%s, 'test', %s, 'h', 'completed', %s)", (uuid.uuid4().hex, uid, old))
+        # Answers kept for retries hold other people's data: gone once expired, not 30 days later (audit 2026-12, F3).
+        just = datetime.now(timezone.utc) - timedelta(hours=1)
+        conn.execute("insert into idempotency_keys (key, operation, user_id, request_hash, status, expires_at) values (%s, 'test', %s, 'h', 'completed', %s)", (uuid.uuid4().hex, uid, just))
+        conn.execute("insert into refresh_tokens (user_id, token_hash, family_id, expires_at) values (%s, %s, %s, %s)", (uid, uuid.uuid4().hex, uuid.uuid4(), just))
         conn.execute("insert into audit_logs (organization_id, user_id, action, resource_type, ip_address, created_at) values (%s, %s, 'test.old', 'team', '203.0.113.9', %s)", (team.org, uid, old))
         conn.execute("insert into audit_logs (organization_id, user_id, action, resource_type, ip_address) values (%s, %s, 'test.new', 'team', '203.0.113.10')", (team.org, uid))
     assert _retention(anonymous, dry=True)["technical"]["refreshTokens"] >= 1
@@ -356,7 +360,10 @@ def test_retention_cleans_technical_data_after_30_days(world, anonymous, monkeyp
             assert conn.execute(f"select count(*) from {table} where user_id = %s and expires_at < now() - interval '30 days'", (uid,)).fetchone()[0] == 0
             assert conn.execute(f"select count(*) from {table} where user_id = %s", (uid,)).fetchone()[0] >= 1  # live ones stay
         ips = dict(conn.execute("select action, host(ip_address) from audit_logs where user_id = %s and action like 'test.%%'", (uid,)).fetchall())
+        expired_keys = conn.execute("select count(*) from idempotency_keys where user_id = %s and expires_at < now()", (uid,)).fetchone()[0]
+        recent_tokens = conn.execute("select count(*) from refresh_tokens where user_id = %s and expires_at between now() - interval '1 day' and now()", (uid,)).fetchone()[0]
     assert ips["test.old"] is None and ips["test.new"] == "203.0.113.10"
+    assert expired_keys == 0 and recent_tokens == 1  # tokens keep their 30 days
 
 
 def test_api_role_cannot_delete_audit_logs(world, api_engine):

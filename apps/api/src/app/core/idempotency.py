@@ -8,6 +8,7 @@ from typing import Any, Callable
 from uuid import UUID
 
 from fastapi import HTTPException, Request
+from sqlalchemy import Text, cast, delete, or_
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -16,6 +17,20 @@ from sqlalchemy.orm import Session
 from ..domain.models import IdempotencyKey
 
 _STALE_SECONDS = 30
+
+
+def forget_answers(session: Session, *ids: UUID | str | None) -> int:
+    """Deletes the answers kept for retries that name any of `ids`: an athlete or account being erased, or an athlete
+    whose health data was withdrawn. Those answers (a coach's edit, a saved time) carry the athlete's name, birth date
+    and wellness, and outlived the erasure until the daily cleanup. Under row-level security only the caller's own
+    answers are reachable; the rest go at expiry (privacy._technical_cleanup). A retry that arrives after this runs
+    again instead of being replayed: the phone retries within seconds, so only a request caught in that moment could."""
+    names = [str(value) for value in ids if value]
+    if not names:
+        return 0
+    body = cast(IdempotencyKey.response_body, Text)
+    statement = delete(IdempotencyKey).where(or_(*(body.contains(name, autoescape=True) for name in names)))
+    return session.execute(statement.execution_options(synchronize_session=False)).rowcount
 
 
 def request_hash(body: Any) -> str:

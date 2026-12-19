@@ -56,7 +56,6 @@ class Settings(BaseSettings):
     neon_api_key: str = ""
     neon_project_id: str = ""
     neon_backup_parent: str = ""
-    outbox_batch_size: int = 20
     # Inbox that receives coach-account requests (env COACH_REQUEST_EMAIL); empty = no mail sent to anyone.
     coach_request_email: str = ""
     polar_client_id: str = ""

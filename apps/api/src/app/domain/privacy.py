@@ -27,6 +27,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from ..core.config import get_settings
 from ..core.google_oauth import read_oauth_state, sign_oauth_state
 from ..core.http_security import compare, new_token
+from ..core.idempotency import forget_answers
 from ..core.mail import (
     send_athlete_inactivity_notice,
     send_guardian_confirmation,
@@ -71,7 +72,7 @@ GRANT_LINK_TTL = timedelta(days=7)
 REQUEST_COOLDOWN = timedelta(minutes=5)
 INACTIVE_AFTER = timedelta(days=3 * 365 + 1)
 NOTICE_BEFORE = timedelta(days=30)
-TECHNICAL_KEPT = timedelta(days=30)  # expired tokens and idempotency keys, IP addresses in the audit log
+TECHNICAL_KEPT = timedelta(days=30)  # expired tokens, IP addresses in the audit log
 
 HEALTH_BLOCKED = (
     "Falta a autorização do responsável parental. Até lá, a Aquastats não guarda sono, recuperação "
@@ -292,7 +293,8 @@ def purge_health_data(session: Session, user_id: UUID) -> None:
     corrections computed from them (the other features stay)."""
     from .rede import GYM  # rede imports this module
 
-    for athlete in session.scalars(select(Athlete).where(Athlete.user_id == user_id)).all():
+    athletes = session.scalars(select(Athlete).where(Athlete.user_id == user_id)).all()
+    for athlete in athletes:
         if "wellness" in (athlete.extra or {}):
             athlete.extra = {k: v for k, v in athlete.extra.items() if k != "wellness"}
             flag_modified(athlete, "extra")
@@ -312,6 +314,10 @@ def purge_health_data(session: Session, user_id: UUID) -> None:
     if profile and "wellness" in (profile.extra or {}):
         profile.extra = {k: v for k, v in profile.extra.items() if k != "wellness"}
         flag_modified(profile, "extra")
+    # The answers kept for retries carried it too: their own (a profile without a team names no athlete) and their
+    # coaches' (an edit of the athlete, a heart-rate upload).
+    session.execute(delete(IdempotencyKey).where(IdempotencyKey.user_id == user_id))
+    forget_answers(session, *(athlete.id for athlete in athletes))
     session.flush()
 
 
@@ -531,7 +537,7 @@ def _athlete_retention(session: Session, stamp: datetime, limit: int, dry_run: b
 
 
 def _technical_cleanup(session: Session, stamp: datetime) -> dict:
-    """Expired tokens and idempotency keys, and IP addresses in the audit log, kept 30 days."""
+    """Expired tokens and IP addresses in the audit log, kept 30 days; answers kept for retries, once expired."""
     before = stamp - TECHNICAL_KEPT
     removed = {
         name: session.execute(delete(model).where(model.expires_at < before)).rowcount
@@ -539,9 +545,10 @@ def _technical_cleanup(session: Session, stamp: datetime) -> dict:
             ("refreshTokens", RefreshToken),
             ("resetTokens", PasswordResetToken),
             ("emailTokens", EmailVerificationToken),
-            ("idempotencyKeys", IdempotencyKey),
         )
     }
+    # They hold other people's data (an athlete's name, birth date, wellness) and serve only retries within 24 h.
+    removed["idempotencyKeys"] = session.execute(delete(IdempotencyKey).where(IdempotencyKey.expires_at < stamp)).rowcount
     removed["auditIpsCleared"] = session.execute(
         update(AuditLog).where(AuditLog.created_at < before, AuditLog.ip_address.is_not(None)).values(ip_address=None)
     ).rowcount
