@@ -269,7 +269,11 @@ def _numbered_wording(flat: str, add, seen: set[str], facts_ref: list[dict]) -> 
             seen.add(label)
 
     if "Local" not in seen:
-        venue = re.search(r"\b((?:Piscina|Complexo|Centro de Nata[cç][aã]o|Est[aá]dio)\s+(?:[A-ZÀ-Ý][\w'’-]*|de|do|da|dos|das|\s)+?)(?=,|\.|\s+(?:no|na|em|com)\s|\s\d)", flat)
+        # `*+` (possessive): a capitalised word is one token, never split at its capitals. Without it a run of capitals
+        # ("Piscina MUNICIPAL DE …") had 2^n ways to be cut and a failing lookahead tried them all: 20 letters 0,2 s,
+        # 30 letters hours, while holding the GIL (audit 2026-12, A-08). Same matches: the lookahead can't hold
+        # inside a word.
+        venue = re.search(r"\b((?:Piscina|Complexo|Centro de Nata[cç][aã]o|Est[aá]dio)\s+(?:[A-ZÀ-Ý][\w'’-]*+|de|do|da|dos|das|\s)+?)(?=,|\.|\s+(?:no|na|em|com)\s|\s\d)", flat)
         city = re.search(r"Piscina[^.,]{0,60},\s+(?:no|na|em)\s+([A-ZÀ-Ý][\w-]+(?:\s[A-ZÀ-Ý][\w-]+)?)", flat)
         if venue:
             once("Local", _clean(venue.group(1)) + (f", {city.group(1)}" if city else ""))
