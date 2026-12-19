@@ -101,17 +101,36 @@ def _active(row: Competition) -> bool:
     return start - timedelta(days=2) <= today <= date.fromisoformat(str(end)[:10]) + timedelta(days=1)
 
 
-def _fetch(client: httpx.Client, url: str) -> bytes:
+class _OutOfTime(Exception):
+    """The run's time budget ran out in the middle of a download."""
+
+
+def _fetch(client: httpx.Client, url: str, deadline: float) -> bytes:
+    """One file, within the run's deadline. The client's timeout is per operation: a site that trickles a byte every
+    few seconds never trips it and held the function until the platform killed it (300 s instead of 25 s). The
+    deadline bounds the whole download, and each wait for bytes is cut to what is left of it."""
     assert_safe_url(url, any_public_host=True)
-    with client.stream("GET", url) as response:
+    left = deadline - time.monotonic()
+    if left <= 0:
+        raise _OutOfTime()
+    with client.stream("GET", url, timeout=httpx.Timeout(min(10.0, left), connect=min(5.0, left))) as response:
         response.raise_for_status()
         chunks, size = [], 0
         for chunk in response.iter_bytes():
             size += len(chunk)
             if size > MAX_FILE_BYTES:
                 raise ValueError("file too large")
+            if time.monotonic() > deadline:
+                raise _OutOfTime()
             chunks.append(chunk)
     return b"".join(chunks)
+
+
+def _slow(row: Competition, live: dict) -> dict:
+    # A meet is imported whole or not at all: a slow site is retried on a later visit.
+    live["status"] = live.get("status", "waiting")
+    _store(row, live)
+    return {"imported": 0, "status": "slow"}
 
 
 def sync(session: Session, payload: dict, row: Competition, request, force: bool = False) -> dict:
@@ -142,21 +161,23 @@ def sync(session: Session, payload: dict, row: Competition, request, force: bool
     with httpx.Client(
         transport=PinnedTransport(), timeout=10.0, follow_redirects=False, headers={"User-Agent": "Aquastats live results follower"}
     ) as client:
-        index = _fetch(client, live["url"]).decode("utf-8", "ignore")
+        deadline = time.monotonic() + RUN_BUDGET_S  # the index and every file share it
+        try:
+            index = _fetch(client, live["url"], deadline).decode("utf-8", "ignore")
+        except _OutOfTime:
+            return _slow(row, live)
         names = live_files(index)
         # Every file is read, and all of them are imported together: one event alone may have none of our
         # swimmers, so the club and our swimmers are found across the whole meet, not file by file.
         meets: list = []
         changed = False
-        deadline = time.monotonic() + RUN_BUDGET_S
         for name in names[:MAX_FILES_PER_RUN]:
             if time.monotonic() > deadline:
-                # A meet is imported whole or not at all: a slow site is retried on a later visit.
-                live["status"] = live.get("status", "waiting")
-                _store(row, live)
-                return {"imported": 0, "status": "slow"}
+                return _slow(row, live)
             try:
-                data = _fetch(client, urljoin(live["url"], quote(name, safe="/%")))
+                data = _fetch(client, urljoin(live["url"], quote(name, safe="/%")), deadline)
+            except _OutOfTime:
+                return _slow(row, live)
             except (httpx.HTTPError, ValueError):
                 continue
             digest = hashlib.sha256(data).hexdigest()[:16]

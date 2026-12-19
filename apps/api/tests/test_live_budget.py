@@ -1,5 +1,7 @@
 from types import SimpleNamespace
 
+import pytest
+
 from app.domain import live_results
 from app.domain.live_results import live_files
 from app.domain.models import Competition
@@ -9,7 +11,7 @@ def test_slow_site_imports_nothing_and_is_retried_later(monkeypatch):
     index = b'<a href="ResultList_1.pdf">1</a><a href="ResultList_2.pdf">2</a>'
     fetched = []
     monkeypatch.setattr(live_results, "RUN_BUDGET_S", -1.0)  # budget already spent after the index
-    monkeypatch.setattr(live_results, "_fetch", lambda _client, url: fetched.append(url) or index)
+    monkeypatch.setattr(live_results, "_fetch", lambda _client, url, _deadline: fetched.append(url) or index)
     monkeypatch.setattr(live_results, "process_lenex", lambda *a, **k: (_ for _ in ()).throw(AssertionError("partial import")))
     row = Competition(extra={"live": {"url": "https://live.swimrankings.net/1/"}})
     out = live_results.sync(SimpleNamespace(flush=lambda: None, scalar=lambda _q: 1, scalars=lambda _q: []), {}, row, None, force=True)
@@ -42,3 +44,64 @@ def test_unknown_layout_naming_our_swimmer_goes_to_the_ai_reader(monkeypatch):
     monkeypatch.setattr(meet_files_ai, "read_meet", lambda pages, athletes, header, course, kind=None: asked.append(course) or "AI meet")
     assert live_results._read_file("ResultList_9.pdf", b"%PDF", [object()], "scm") == "AI meet"
     assert asked == ["scm"]
+
+
+def test_a_site_trickling_bytes_cannot_hold_the_run_past_its_deadline(monkeypatch):
+    """Audit 2026-12 (A-04): httpx's timeout is per operation, so a site sending one byte every few seconds never
+    tripped it and one download held the function until the platform's 300 s limit (instead of the 25 s budget),
+    on a busy meet day or on purpose. The run's deadline now bounds the whole download."""
+    import http.server
+    import threading
+    import time
+
+    import httpx
+
+    class Trickle(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Length", "100000")
+            self.end_headers()
+            try:
+                for _ in range(1000):
+                    self.wfile.write(b"x")
+                    self.wfile.flush()
+                    time.sleep(0.2)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                pass
+
+        def log_message(self, *_args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Trickle)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setattr(live_results, "assert_safe_url", lambda *_a, **_k: None)  # a local stand-in for the slow site
+    try:
+        start = time.monotonic()
+        with httpx.Client() as client, pytest.raises(live_results._OutOfTime):
+            live_results._fetch(client, f"http://127.0.0.1:{server.server_port}/ResultList_1.pdf", start + 1.0)
+        assert time.monotonic() - start < 3.0
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+
+@pytest.mark.parametrize("stalls_at", [1, 2])  # the index, then the first meet file
+def test_running_out_of_time_in_any_download_imports_nothing(monkeypatch, stalls_at):
+    index = b'<a href="ResultList_1.pdf">1</a><a href="ResultList_2.pdf">2</a>'
+    calls = []
+
+    def fetch(_client, url, _deadline):
+        calls.append(url)
+        if len(calls) == stalls_at:
+            raise live_results._OutOfTime()
+        return index
+
+    monkeypatch.setattr(live_results, "_fetch", fetch)
+    monkeypatch.setattr(live_results, "process_lenex", lambda *a, **k: (_ for _ in ()).throw(AssertionError("partial import")))
+    row = Competition(extra={"live": {"url": "https://live.swimrankings.net/1/", "status": "following"}})
+    out = live_results.sync(SimpleNamespace(flush=lambda: None, scalar=lambda _q: 1, scalars=lambda _q: []), {}, row, None, force=True)
+    assert out == {"imported": 0, "status": "slow"}
+    assert len(calls) == stalls_at  # stopped at the download that ran out of time
+    assert row.extra["live"]["status"] == "following"  # the meet keeps being followed; the next visit retries
