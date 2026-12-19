@@ -17,6 +17,7 @@ from datetime import datetime, timedelta
 from uuid import UUID
 
 import httpx
+from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -57,9 +58,14 @@ def _seal(token: str) -> str:
     return base64.urlsafe_b64encode(nonce + AESGCM(_key()).encrypt(nonce, token.encode(), None)).decode()
 
 
-def _open(sealed: str) -> str:
-    raw = base64.urlsafe_b64decode(sealed.encode())
-    return AESGCM(_key()).decrypt(raw[:12], raw[12:], None).decode()
+def _open(sealed: str) -> str | None:
+    """The token, or None when it can't be opened: empty, damaged, or sealed under a SESSION_SECRET that has since been
+    rotated (the key derives from it). Such a link is as good as revoked: it is dropped and the athlete links again."""
+    try:
+        raw = base64.urlsafe_b64decode(sealed.encode())
+        return AESGCM(_key()).decrypt(raw[:12], raw[12:], None).decode()
+    except (ValueError, InvalidTag):
+        return None
 
 
 def _nonce_hash(nonce: str) -> str:
@@ -172,6 +178,9 @@ def sync_link(session: Session, link: PolarLink, force: bool = False) -> int:
     link.last_sync_at = _now()
     session.flush()
     token = _open(link.token)
+    if token is None:
+        session.delete(link)  # unreadable (secret rotated, or damaged): as revoked; it raised and failed every sync
+        return 0
     known = set(
         session.scalars(select(HrSession.external_id).where(HrSession.athlete_id == link.athlete_id, HrSession.source == "polar")).all()
     )
@@ -234,9 +243,11 @@ def disconnect(session: Session, payload: dict) -> dict:
     link = session.get(PolarLink, athlete_id) if athlete_id else None
     if not link or link.deleted_at:
         return {"linked": False}
+    token = _open(link.token)
     try:
-        with _client() as client:
-            client.delete(f"{API}/users/{link.polar_user_id}", headers={"Authorization": f"Bearer {_open(link.token)}"})
+        if token:  # telling Polar is a courtesy; an unreadable token must never keep the link (it answered 500)
+            with _client() as client:
+                client.delete(f"{API}/users/{link.polar_user_id}", headers={"Authorization": f"Bearer {token}"})
     except httpx.HTTPError:
         pass
     session.delete(link)
