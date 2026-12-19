@@ -86,14 +86,14 @@ def _set_request(user: User, value: dict | None) -> None:
 
 
 @router.get("/api/v1/auth/coach-request")
-def my_coach_request(request: Request, session: Session = Depends(get_auth_session)):
+def my_coach_request(request: Request, session: Session = Depends(get_auth_session, scope="function")):
     user = _current_user(request, session)
     info = (user.settings or {}).get("coach_request") or {}
     return {"requested": bool(info), "requestedAt": info.get("requested_at"), "teamName": info.get("team_name")}
 
 
 @router.post("/api/v1/auth/coach-request")
-def request_coach_account(body: dict, request: Request, session: Session = Depends(get_auth_session)):
+def request_coach_account(body: dict, request: Request, session: Session = Depends(get_auth_session, scope="function")):
     user = _current_user(request, session)
     if user.role != "pending":
         raise HTTPException(status_code=409, detail="Esta conta já escolheu o tipo.")
@@ -150,7 +150,7 @@ def request_coach_account(body: dict, request: Request, session: Session = Depen
 
 
 @router.get("/api/v1/coach-approval")
-def approval_details(t: str, session: Session = Depends(get_auth_session)):
+def approval_details(t: str, session: Session = Depends(get_auth_session, scope="function")):
     user, info = _read_token(session, t)
     return {
         "name": info.get("name"),
@@ -164,7 +164,7 @@ def approval_details(t: str, session: Session = Depends(get_auth_session)):
 
 
 @router.post("/api/v1/coach-approval")
-def decide(body: dict, request: Request, session: Session = Depends(get_auth_session)):
+def decide(body: dict, request: Request, session: Session = Depends(get_auth_session, scope="function")):
     user, info = _read_token(session, str(body.get("t") or ""))
     action = str(body.get("action") or "")
     if action not in {"approve", "reject"}:

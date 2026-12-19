@@ -206,7 +206,7 @@ def google_start(request: Request, invite: str = ""):
 @router.get("/google/callback")
 def google_callback(
     request: Request,
-    session: Session = Depends(get_auth_session),
+    session: Session = Depends(get_auth_session, scope="function"),
     code: str = "",
     state: str = "",
     error: str = "",
@@ -260,7 +260,7 @@ def google_callback(
 
 
 @router.post("/google")
-def google_login(body: dict, request: Request, response: Response, session: Session = Depends(get_auth_session)):
+def google_login(body: dict, request: Request, response: Response, session: Session = Depends(get_auth_session, scope="function")):
     settings = get_settings()
     client_id = settings.google_client_id.strip()
     if not client_id:
@@ -342,7 +342,7 @@ def _warn_existing_account(user: User) -> None:
 
 
 @router.post("/register")
-def register(body: dict, request: Request, response: Response, session: Session = Depends(get_auth_session)):
+def register(body: dict, request: Request, response: Response, session: Session = Depends(get_auth_session, scope="function")):
     email = normalize_email(clean_text(str(body.get("email") or ""), 254))
     password = str(body.get("password") or "")
     name = clean_text(str(body.get("name") or ""), 80) or (email.split("@")[0] if email else "")
@@ -385,7 +385,7 @@ def register(body: dict, request: Request, response: Response, session: Session 
 
 
 @router.post("/login")
-def login(body: dict, request: Request, response: Response, session: Session = Depends(get_auth_session)):
+def login(body: dict, request: Request, response: Response, session: Session = Depends(get_auth_session, scope="function")):
     email = normalize_email(clean_text(str(body.get("email") or ""), 254))
     password = str(body.get("password") or "")
     user = find_user_by_email(session, email)
@@ -416,7 +416,7 @@ def login(body: dict, request: Request, response: Response, session: Session = D
 
 
 @router.post("/forgot")
-def forgot_password(body: dict, session: Session = Depends(get_auth_session)):
+def forgot_password(body: dict, session: Session = Depends(get_auth_session, scope="function")):
     if is_honeypot(body):
         return {"ok": True}
     email = normalize_email(clean_text(str(body.get("email") or ""), 254))
@@ -455,7 +455,7 @@ def forgot_password(body: dict, session: Session = Depends(get_auth_session)):
 
 
 @router.post("/reset")
-def reset_password(body: dict, response: Response, session: Session = Depends(get_auth_session)):
+def reset_password(body: dict, response: Response, session: Session = Depends(get_auth_session, scope="function")):
     if is_honeypot(body):
         return {"ok": True, "next": "/"}
     token = clean_text(str(body.get("token") or ""), 200)
@@ -485,7 +485,7 @@ def reset_password(body: dict, response: Response, session: Session = Depends(ge
 
 
 @router.post("/confirm")
-def confirm_email(body: dict, session: Session = Depends(get_auth_session)):
+def confirm_email(body: dict, session: Session = Depends(get_auth_session, scope="function")):
     token = clean_text(str(body.get("token") or ""), 200)
     if not token:
         raise HTTPException(status_code=400, detail="Link inválido.")
@@ -502,7 +502,7 @@ def confirm_email(body: dict, session: Session = Depends(get_auth_session)):
 
 
 @router.post("/choose-role")
-def choose_role(body: dict, request: Request, response: Response, session: Session = Depends(get_auth_session)):
+def choose_role(body: dict, request: Request, response: Response, session: Session = Depends(get_auth_session, scope="function")):
     payload = current_user_payload(request)
     user = session.get(User, payload["sub"])
     if not user or not user.is_active or not token_is_current(payload, user):
@@ -538,14 +538,14 @@ def _swimmer_basics(session: Session, user: User, body: dict) -> str | None:
 
 
 @router.get("/join/{code}")
-def preview_join(code: str, response: Response, session: Session = Depends(get_auth_session)):
+def preview_join(code: str, response: Response, session: Session = Depends(get_auth_session, scope="function")):
     team = team_by_join_code(session, code)
     remember_invite(response, team.join_code)
     return {"valid": True, "code": team.join_code}
 
 
 @router.get("/join/{code}/details")
-def join_details(code: str, user: User = Depends(require_account), session: Session = Depends(get_auth_session)):
+def join_details(code: str, user: User = Depends(require_account), session: Session = Depends(get_auth_session, scope="function")):
     team = team_by_join_code(session, code)
     return {"code": team.join_code, "teamName": team.name}
 
@@ -557,7 +557,7 @@ def accept_join(
     response: Response,
     body: dict = Body(default_factory=dict),
     user: User = Depends(require_account),
-    session: Session = Depends(get_auth_session),
+    session: Session = Depends(get_auth_session, scope="function"),
 ):
     check_can_join(session, user, code)  # every refusal before _swimmer_basics, which may email the guardian
     guardian_link = _swimmer_basics(session, user, body) if user.role in {"pending", "swimmer"} else None
@@ -572,7 +572,7 @@ def accept_join(
 
 
 @router.post("/leave-team")
-def leave_team_route(request: Request, response: Response, user: User = Depends(require_account), session: Session = Depends(get_auth_session)):
+def leave_team_route(request: Request, response: Response, user: User = Depends(require_account), session: Session = Depends(get_auth_session, scope="function")):
     purge = request.query_params.get("purge") == "1"
     leave_team(session, user, request, purge=purge)
     session.flush()
@@ -581,7 +581,7 @@ def leave_team_route(request: Request, response: Response, user: User = Depends(
 
 
 @router.post("/resend-confirmation")
-def resend_confirmation(body: dict, session: Session = Depends(get_auth_session)):
+def resend_confirmation(body: dict, session: Session = Depends(get_auth_session, scope="function")):
     email = normalize_email(clean_text(str(body.get("email") or ""), 254))
     payload = {"ok": True}
     if not email or not valid_email(email):
@@ -608,7 +608,7 @@ def resend_confirmation(body: dict, session: Session = Depends(get_auth_session)
 
 
 @router.post("/change-password")
-def change_password(body: dict, request: Request, response: Response, session: Session = Depends(get_auth_session)):
+def change_password(body: dict, request: Request, response: Response, session: Session = Depends(get_auth_session, scope="function")):
     form = parse_body(ChangePasswordBody, body)
     payload = current_user_payload(request)
     user = session.get(User, payload["sub"])
@@ -637,7 +637,7 @@ def change_password(body: dict, request: Request, response: Response, session: S
 
 
 @router.post("/delete-account")
-def delete_account(body: dict, request: Request, response: Response, session: Session = Depends(get_auth_session)):
+def delete_account(body: dict, request: Request, response: Response, session: Session = Depends(get_auth_session, scope="function")):
     form = parse_body(DeleteAccountBody, body)
     payload = current_user_payload(request)
     user = session.get(User, payload["sub"])
@@ -661,7 +661,7 @@ def delete_account(body: dict, request: Request, response: Response, session: Se
 
 
 @router.post("/logout")
-def logout(request: Request, response: Response, session: Session = Depends(get_auth_session)):
+def logout(request: Request, response: Response, session: Session = Depends(get_auth_session, scope="function")):
     presented = request.cookies.get(REFRESH_COOKIE)
     if presented:
         session.execute(
@@ -682,7 +682,7 @@ def logout(request: Request, response: Response, session: Session = Depends(get_
 
 
 @router.post("/refresh")
-def refresh(request: Request, response: Response, session: Session = Depends(get_auth_session)):
+def refresh(request: Request, response: Response, session: Session = Depends(get_auth_session, scope="function")):
     presented = request.cookies.get(REFRESH_COOKIE)
     if not presented:
         raise HTTPException(status_code=401, detail="Sem sessão.")
@@ -694,7 +694,7 @@ def refresh(request: Request, response: Response, session: Session = Depends(get
 
 
 @router.get("/me")
-def me(request: Request, session: Session = Depends(get_auth_session)):
+def me(request: Request, session: Session = Depends(get_auth_session, scope="function")):
     payload = current_user_payload(request)
     user = session.get(User, payload["sub"])
     if not user or not token_is_current(payload, user):
@@ -733,7 +733,7 @@ def me(request: Request, session: Session = Depends(get_auth_session)):
 
 
 @router.post("/guardian-consent")
-def ask_guardian(body: dict, request: Request, session: Session = Depends(get_auth_session)):
+def ask_guardian(body: dict, request: Request, session: Session = Depends(get_auth_session, scope="function")):
     """The athlete asks (again) for a guardian's consent, e.g. a new email or a link that expired."""
     payload = current_user_payload(request)
     user = session.get(User, payload["sub"])
@@ -751,18 +751,18 @@ def ask_guardian(body: dict, request: Request, session: Session = Depends(get_au
 
 # The guardian's token travels in the body, never in the path (paths end up in logs).
 @router.post("/guardian/view")
-def guardian_view(body: dict, session: Session = Depends(get_auth_session)):
+def guardian_view(body: dict, session: Session = Depends(get_auth_session, scope="function")):
     return privacy.guardian_view(session, clean_text(str(body.get("token") or ""), 600))
 
 
 @router.post("/guardian/decide")
-def guardian_decide(body: dict, session: Session = Depends(get_auth_session)):
+def guardian_decide(body: dict, session: Session = Depends(get_auth_session, scope="function")):
     token = clean_text(str(body.get("token") or ""), 600)
     return privacy.guardian_decide(session, token, str(body.get("decision") or ""))
 
 
 @router.put("/health-consent")
-def health_consent(body: dict, request: Request, session: Session = Depends(get_auth_session)):
+def health_consent(body: dict, request: Request, session: Session = Depends(get_auth_session, scope="function")):
     """From 13: the athlete authorises (or withdraws) their own health data. Withdrawing deletes it."""
     payload = current_user_payload(request)
     user = session.get(User, payload["sub"])
@@ -784,7 +784,7 @@ def health_consent(body: dict, request: Request, session: Session = Depends(get_
 
 
 @router.get("/export")
-def export_my_data(request: Request, session: Session = Depends(get_auth_session)):
+def export_my_data(request: Request, session: Session = Depends(get_auth_session, scope="function")):
     payload = current_user_payload(request)
     user = session.get(User, payload["sub"])
     if not user or not user.is_active or user.deleted_at or not token_is_current(payload, user):
@@ -797,7 +797,7 @@ def export_my_data(request: Request, session: Session = Depends(get_auth_session
 
 
 @router.post("/internal/retention", include_in_schema=False)
-def retention_job(request: Request, dry: bool = False, session: Session = Depends(get_auth_session)):
+def retention_job(request: Request, dry: bool = False, session: Session = Depends(get_auth_session, scope="function")):
     """Daily, from Cloud Scheduler (docs/runbooks.md): warns, then deletes accounts inactive for 3 years. ?dry=1 only lists."""
     if not privacy.cron_allowed(request.headers.get("x-cron-key")):
         raise HTTPException(status_code=404)
@@ -805,7 +805,7 @@ def retention_job(request: Request, dry: bool = False, session: Session = Depend
 
 
 @router.post("/internal/rede-train", include_in_schema=False)
-def rede_train_job(request: Request, session: Session = Depends(get_auth_session)):
+def rede_train_job(request: Request, session: Session = Depends(get_auth_session, scope="function")):
     """Nightly, from the aquastats-ai cron (03:30 UTC): trains the network model on every club taking part."""
     if not privacy.cron_allowed(request.headers.get("x-cron-key")):
         raise HTTPException(status_code=404)

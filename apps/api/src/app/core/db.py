@@ -98,6 +98,10 @@ def _session_lifecycle(session):
         session.close()
 
 
+# Routes take these two as Depends(get_session, scope="function"): the commit then runs before the answer is sent.
+# With FastAPI's default scope it ran after the answer had left, so a commit that failed (a dropped connection, a
+# row-level security refusal on a write flushed at commit, a constraint) still answered 200 and the coach's phone
+# marked the time as saved. tests/test_session_scope.py keeps every route on the function scope.
 def get_session():
     if SessionLocal is None:
         raise HTTPException(

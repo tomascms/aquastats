@@ -12,7 +12,7 @@ from .sessions import current_user_payload, token_is_current
 from ..domain.models import Athlete, Team, TeamMember, User
 
 
-def require_user(request: Request, session: Session = Depends(get_session)) -> User:
+def require_user(request: Request, session: Session = Depends(get_session, scope="function")) -> User:
     payload = current_user_payload(request)
     try:
         user_id = UUID(str(payload["sub"]))
@@ -28,12 +28,12 @@ def require_user(request: Request, session: Session = Depends(get_session)) -> U
     return user
 
 
-def require_account(request: Request, session: Session = Depends(get_auth_session)) -> User:
+def require_account(request: Request, session: Session = Depends(get_auth_session, scope="function")) -> User:
     """require_user on the auth connection, for account routes that change the user's own row (join, leave).
 
     Since migration 018 the API role cannot UPDATE users: a User loaded by require_user lives in the API session,
     whose commit then fails after the answer was sent, and the change (role, terms, consent) is silently lost. The
-    route's own `Depends(get_auth_session)` is this same session (FastAPI caches it per request)."""
+    route's own `Depends(get_auth_session, scope="function")` is this same session (FastAPI caches it per request)."""
     payload = current_user_payload(request)
     try:
         user_id = UUID(str(payload["sub"]))
@@ -59,7 +59,7 @@ def _load_member(session: Session, user: User, role: str) -> tuple[TeamMember, T
     return member, team
 
 
-def require_coach(request: Request, session: Session = Depends(get_session)) -> dict:
+def require_coach(request: Request, session: Session = Depends(get_session, scope="function")) -> dict:
     user = require_user(request, session)
     if user.role == "pending":
         raise HTTPException(status_code=403, detail="Escolhe se és treinador ou atleta.")
@@ -77,7 +77,7 @@ def require_coach(request: Request, session: Session = Depends(get_session)) -> 
     }
 
 
-def require_member(request: Request, session: Session = Depends(get_session)) -> dict:
+def require_member(request: Request, session: Session = Depends(get_session, scope="function")) -> dict:
     user = require_user(request, session)
     if user.role == "pending":
         raise HTTPException(status_code=403, detail="Escolhe se és treinador ou atleta.")

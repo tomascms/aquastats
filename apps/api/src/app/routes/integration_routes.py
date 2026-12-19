@@ -21,7 +21,7 @@ def _back(result: str) -> RedirectResponse:
 
 
 @router.get("/status")
-def integrations_status(payload: dict = Depends(require_member), session: Session = Depends(get_session)):
+def integrations_status(payload: dict = Depends(require_member), session: Session = Depends(get_session, scope="function")):
     return {"polar": polar.status(session, payload)}
 
 
@@ -30,7 +30,7 @@ NONCE_PATH = "/api/v1/integrations/polar"
 
 
 @router.get("/polar/start")
-def polar_start(payload: dict = Depends(require_member), session: Session = Depends(get_session)):
+def polar_start(payload: dict = Depends(require_member), session: Session = Depends(get_session, scope="function")):
     athlete = session.get(Athlete, payload["athlete_uuid"]) if payload.get("athlete_uuid") else None
     if athlete and consent_state(session, athlete.user_id, athlete.date_of_birth) not in {"not_required", "granted"}:
         return _back("consent")
@@ -50,7 +50,7 @@ def polar_start(payload: dict = Depends(require_member), session: Session = Depe
 
 
 @router.get("/polar/callback")
-def polar_callback(request: Request, session: Session = Depends(get_auth_session)):
+def polar_callback(request: Request, session: Session = Depends(get_auth_session, scope="function")):
     """Polar's redirect carries no session cookie of ours: the signed state names the athlete (auth role)."""
     code, state = request.query_params.get("code"), request.query_params.get("state")
     if request.query_params.get("error") or not code or not state:
@@ -66,10 +66,10 @@ def polar_callback(request: Request, session: Session = Depends(get_auth_session
 
 
 @router.post("/polar/sync")
-def polar_sync(request: Request, payload: dict = Depends(require_member), session: Session = Depends(get_session)):
+def polar_sync(request: Request, payload: dict = Depends(require_member), session: Session = Depends(get_session, scope="function")):
     return polar.sync_for(session, payload, force=request.query_params.get("force") == "1")
 
 
 @router.delete("/polar")
-def polar_disconnect(payload: dict = Depends(require_member), session: Session = Depends(get_session)):
+def polar_disconnect(payload: dict = Depends(require_member), session: Session = Depends(get_session, scope="function")):
     return polar.disconnect(session, payload)

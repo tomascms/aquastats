@@ -446,6 +446,23 @@ def test_joining_by_code_saves_the_role_terms_and_consent(world, api_engine, cli
     assert client.get("/api/v1/snapshot").status_code == 200
 
 
+
+def test_a_swimmer_without_a_team_keeps_their_own_profile_edits(world, api_engine, client_for, team):
+    """Audit 2026-12 (A-10): the edit carried an audit row with no organisation, which row-level security refuses (the
+    trail is a team's). It failed at commit, after the answer had said 200: every profile, wellness or best-times edit
+    of a swimmer without a team was lost since RLS was turned on. Now saved, and the answer is the truth."""
+    uid = uuid.uuid4()
+    with psycopg.connect(world.admin_url) as conn:
+        conn.execute("insert into users (id, email, role, is_active, is_verified) values (%s, %s, 'swimmer', true, true)",
+                     (uid, f"solo.{uid.hex[:8]}@p.test"))
+        conn.execute("insert into profiles (user_id, full_name, date_of_birth) values (%s, 'Atleta Solo', '1995-05-05')", (uid,))
+    client = client_for(api_engine, uid, "swimmer", team)  # the token names a team; membership comes from the DB: none
+    saved = client.patch("/api/v1/swimmer/profile", json={"name": "Atleta Sozinha", "primaryStroke": "back"})
+    assert saved.status_code == 200, saved.text
+    with psycopg.connect(world.admin_url) as conn:
+        name, stroke = conn.execute("select full_name, primary_stroke from profiles where user_id = %s", (uid,)).fetchone()
+    assert (name, stroke) == ("Atleta Sozinha", "back")
+
 def test_a_join_that_will_fail_never_reaches_the_guardian_email(world, api_engine, client_for, monkeypatch):
     """Fix round 1: the 4xx rolls the guardian request back, but an email already sent can't be; refuse first."""
     from app.routes import auth_routes

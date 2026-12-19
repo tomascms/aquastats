@@ -1250,12 +1250,6 @@ def update_swimmer_profile(session: Session, user_id: UUID, body: dict, request)
     profile.extra = extra
     flag_modified(profile, "extra")
     profile.updated_at = _now()
-    _audit(
-        session,
-        {"user_id": user_id, "role": "swimmer"},
-        "swimmer.profile.update",
-        "profile",
-        user_id,
-        request,
-    )
+    # No audit row: the trail belongs to a team (audit_logs RLS only takes rows of the caller's organisation) and this
+    # swimmer has none. The row it used to add was refused at commit, after a 200: every edit here was lost (A-10).
     return profile_out(profile)

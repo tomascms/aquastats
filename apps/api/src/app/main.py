@@ -13,6 +13,8 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm.exc import StaleDataError
 
 from .core.config import get_settings
 from .core.db import auth_engine, engine
@@ -92,6 +94,27 @@ async def http_errors(request: Request, exc: StarletteHTTPException):
     if exc.status_code == 404:
         detail = "Não encontrado."
     return JSONResponse({"detail": detail, "requestId": getattr(request.state, "request_id", None)}, status_code=exc.status_code)
+
+
+_CONFLICT = "Este pedido cruzou-se com outro ao mesmo tempo. Atualiza e tenta de novo."
+# 23505: two requests raced for the same unique row; 23503: the winner removed the row this one points at.
+_RACE_CODES = {"23505", "23503"}
+
+
+@app.exception_handler(IntegrityError)
+async def integrity_errors(request: Request, exc: IntegrityError):
+    code = getattr(exc.orig, "sqlstate", None)
+    if code not in _RACE_CODES:
+        return await hidden_errors(request, exc)
+    logging.getLogger("aquastats.api").warning("conflict %s %s sqlstate=%s", request.method, request.url.path, code)
+    return JSONResponse({"detail": _CONFLICT, "requestId": getattr(request.state, "request_id", None)}, status_code=409)
+
+
+@app.exception_handler(StaleDataError)
+async def stale_rows(request: Request, exc: StaleDataError):
+    # An update or delete found its row already gone: another request deleted it first.
+    logging.getLogger("aquastats.api").warning("conflict %s %s stale row", request.method, request.url.path)
+    return JSONResponse({"detail": _CONFLICT, "requestId": getattr(request.state, "request_id", None)}, status_code=409)
 
 
 @app.exception_handler(Exception)
