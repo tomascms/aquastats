@@ -8,6 +8,7 @@ from typing import Any, Callable
 from uuid import UUID
 
 from fastapi import HTTPException, Request
+from sqlalchemy import inspect as sa_inspect
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -78,7 +79,13 @@ def run_idempotent(
     try:
         status, payload = producer()
     except Exception:
-        session.delete(row)
+        # Free the key for a retry. A failed flush (a request that lost a race) has already rolled the transaction
+        # back and taken the row with it: deleting it then raised a second error that hid the first (a 500).
+        if sa_inspect(row).persistent:
+            try:
+                session.delete(row)
+            except Exception:  # noqa: BLE001 — never let the clean-up replace the real error
+                pass
         raise
     row.status = "completed"
     row.response_status = status
