@@ -125,7 +125,9 @@ Custo 0 €: Vercel Hobby (acima dos limites o projeto é pausado, não cobrado)
 parado (0,25–2 CU). Limites que a arquitetura contorna:
 
 - Corpo de pedido de 4,5 MB na Vercel: o `aquastats-web` estaciona corpos de upload acima de 4 MB no Blob privado e
-  envia à API só o endereço (`x-aquastats-body-blob`); a API lê-o com `BLOB_READ_WRITE_TOKEN` e o Worker apaga-o no fim.
+  envia à API só o endereço (`x-aquastats-body-blob`). A API lê-o com `BLOB_READ_WRITE_TOKEN` e apaga-o logo a seguir,
+  antes de o processar; o Worker volta a apagá-lo no fim (segunda tentativa). Se os dois falharem, fica em `uploads/`:
+  ver "Uma vez por mês" em Monitorização.
 - Rate limit: na edge, com os bindings `RL_*` do `apps/web/wrangler.jsonc` (os mesmos escalões da API, por minuto e
   por localização da Cloudflare); o da API continua como segunda barreira por instância.
 - Arranque a frio: o `aquastats-ai` faz `GET /api/v1/health` de 5 em 5 min (não acorda a Neon).
@@ -359,6 +361,12 @@ O SLO está em "Objetivos".
 1. `/entrar` abre; `/api/v1/health` com 200.
 2. Logs da API dos últimos 15 min sem `status>=500`, sem falhas de arranque e sem `aquastats.client_error` novos.
 3. Workers Logs do `aquastats-web` sem exceções novas.
+
+### Uma vez por mês (2 min)
+
+Vercel → *Storage* → Blob → pasta `uploads/`: só deve ter uploads a decorrer, de segundos. Um ficheiro com mais de
+1 hora escapou aos dois apagamentos (log da API `parked upload not deleted`): apagá-lo. São PDFs de resultados com
+nomes de menores ou ficheiros de frequência cardíaca.
 
 ### Sintomas
 

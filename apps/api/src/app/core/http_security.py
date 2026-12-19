@@ -150,6 +150,23 @@ async def _download_blob(url: str, token: str) -> bytes | None:
     return bytes(body)
 
 
+async def _drop_blob(url: str, token: str, transport=None) -> bool:
+    """Deletes the parked upload once its body is read, as apps/web/src/lib/upload-blob.ts does. The Worker deletes it
+    too, but only when the answer comes back: a phone that leaves while the AI reads the file (up to 2 minutes) gets
+    the Worker cancelled first, and the file (minors' names in a results PDF, heart rate in a FIT) stayed in the store."""
+    import httpx
+
+    parts = token.split("_")  # vercel_blob_rw_<storeId>_<secret>
+    store = re.sub(r"^store_", "", parts[3] if len(parts) > 3 else "")
+    headers = {"authorization": f"Bearer {token}", "x-api-version": "13", "x-vercel-blob-store-id": store}
+    try:
+        async with httpx.AsyncClient(timeout=10.0, follow_redirects=False, transport=transport) as client:
+            response = await client.post("https://vercel.com/api/blob/delete", json={"urls": [url]}, headers=headers)
+    except httpx.HTTPError:
+        return False
+    return 200 <= response.status_code < 300
+
+
 class BlobBodyMiddleware:
     """Swaps an empty upload request for the body the Worker parked in Vercel Blob (header x-aquastats-body-blob).
 
@@ -182,6 +199,8 @@ class BlobBodyMiddleware:
         body = await _download_blob(url, token)
         if body is None:
             return await JSONResponse({"detail": "Não foi possível ler o ficheiro. Tenta outra vez."}, status_code=502)(scope, receive, send)
+        if not await _drop_blob(url, token):  # the Worker's own delete, after the answer, is the second chance
+            logging.getLogger("aquastats.api").warning("parked upload not deleted: %s", urlparse(url).path)
         kept = [(name, value) for name, value in headers if name not in (_BLOB_HEADER, b"content-length")]
         scope = {**scope, "headers": [*kept, (b"content-length", str(len(body)).encode())]}
         delivered = False
