@@ -47,7 +47,7 @@ from ..core.sessions import (
     sign_access,
     token_is_current,
 )
-from ..core.tenant import require_user
+from ..core.tenant import require_account
 from ..domain.identity import (
     INVITE_COOKIE,
     absorb_user,
@@ -545,7 +545,7 @@ def preview_join(code: str, response: Response, session: Session = Depends(get_a
 
 
 @router.get("/join/{code}/details")
-def join_details(code: str, user: User = Depends(require_user), session: Session = Depends(get_auth_session)):
+def join_details(code: str, user: User = Depends(require_account), session: Session = Depends(get_auth_session)):
     team = team_by_join_code(session, code)
     return {"code": team.join_code, "teamName": team.name}
 
@@ -556,7 +556,7 @@ def accept_join(
     request: Request,
     response: Response,
     body: dict = Body(default_factory=dict),
-    user: User = Depends(require_user),
+    user: User = Depends(require_account),
     session: Session = Depends(get_auth_session),
 ):
     check_can_join(session, user, code)  # every refusal before _swimmer_basics, which may email the guardian
@@ -572,7 +572,7 @@ def accept_join(
 
 
 @router.post("/leave-team")
-def leave_team_route(request: Request, response: Response, user: User = Depends(require_user), session: Session = Depends(get_auth_session)):
+def leave_team_route(request: Request, response: Response, user: User = Depends(require_account), session: Session = Depends(get_auth_session)):
     purge = request.query_params.get("purge") == "1"
     leave_team(session, user, request, purge=purge)
     session.flush()

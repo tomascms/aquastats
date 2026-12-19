@@ -6,7 +6,7 @@ from fastapi import Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .db import get_session
+from .db import get_auth_session, get_session
 from .rls import set_tenant_context, set_user_context
 from .sessions import current_user_payload, token_is_current
 from ..domain.models import Athlete, Team, TeamMember, User
@@ -20,6 +20,25 @@ def require_user(request: Request, session: Session = Depends(get_session)) -> U
         raise HTTPException(status_code=401, detail="Sessão inválida.")
     # The signed session names the user; the database then shows only their own account and memberships.
     set_user_context(session, user_id)
+    user = session.get(User, user_id)
+    if not user or not user.is_active or user.deleted_at or not token_is_current(payload, user):
+        raise HTTPException(status_code=401, detail="Sessão inválida.")
+    if user.password_hash and not user.is_verified:
+        raise HTTPException(status_code=403, detail="Confirma o email antes de continuar.")
+    return user
+
+
+def require_account(request: Request, session: Session = Depends(get_auth_session)) -> User:
+    """require_user on the auth connection, for account routes that change the user's own row (join, leave).
+
+    Since migration 018 the API role cannot UPDATE users: a User loaded by require_user lives in the API session,
+    whose commit then fails after the answer was sent, and the change (role, terms, consent) is silently lost. The
+    route's own `Depends(get_auth_session)` is this same session (FastAPI caches it per request)."""
+    payload = current_user_payload(request)
+    try:
+        user_id = UUID(str(payload["sub"]))
+    except (KeyError, ValueError):
+        raise HTTPException(status_code=401, detail="Sessão inválida.")
     user = session.get(User, user_id)
     if not user or not user.is_active or user.deleted_at or not token_is_current(payload, user):
         raise HTTPException(status_code=401, detail="Sessão inválida.")
