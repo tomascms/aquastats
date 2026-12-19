@@ -1,5 +1,6 @@
 """#17: DNS rebinding. The live-results client connects to the address that was checked, never to a new answer."""
 import socket
+import time
 import unittest
 from unittest import mock
 
@@ -34,7 +35,7 @@ class RebindingTest(unittest.TestCase):
 
     def fetch(self, url="https://results.example.org/live/index.htm"):
         with httpx.Client(transport=ssrf.PinnedTransport(), follow_redirects=False) as client:
-            return live_results._fetch(client, url)
+            return live_results._fetch(client, url, time.monotonic() + 10)
 
     def test_second_answer_pointing_inside_is_refused_before_connecting(self):
         with resolver(PUBLIC, PRIVATE), self.assertRaises(ValueError):
