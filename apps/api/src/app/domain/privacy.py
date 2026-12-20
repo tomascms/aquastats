@@ -19,7 +19,7 @@ from uuid import UUID
 
 from fastapi import HTTPException
 from fastapi.encoders import jsonable_encoder
-from sqlalchemy import DateTime, Text, cast, delete, func, select, update
+from sqlalchemy import DateTime, Text, cast, delete, func, or_, select, update
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
@@ -72,7 +72,7 @@ GRANT_LINK_TTL = timedelta(days=7)
 REQUEST_COOLDOWN = timedelta(minutes=5)
 INACTIVE_AFTER = timedelta(days=3 * 365 + 1)
 NOTICE_BEFORE = timedelta(days=30)
-TECHNICAL_KEPT = timedelta(days=30)  # expired tokens, IP addresses in the audit log
+TECHNICAL_KEPT = timedelta(days=30)  # expired tokens, IP addresses and browsers in the audit log
 
 HEALTH_BLOCKED = (
     "Falta a autorização do responsável parental. Até lá, a Aquastats não guarda sono, recuperação "
@@ -537,7 +537,8 @@ def _athlete_retention(session: Session, stamp: datetime, limit: int, dry_run: b
 
 
 def _technical_cleanup(session: Session, stamp: datetime) -> dict:
-    """Expired tokens and IP addresses in the audit log, kept 30 days; answers kept for retries, once expired."""
+    """Expired tokens, and the IP address and browser in the audit log, kept 30 days; answers kept for retries, once
+    expired."""
     before = stamp - TECHNICAL_KEPT
     removed = {
         name: session.execute(delete(model).where(model.expires_at < before)).rowcount
@@ -549,8 +550,11 @@ def _technical_cleanup(session: Session, stamp: datetime) -> dict:
     }
     # They hold other people's data (an athlete's name, birth date, wellness) and serve only retries within 24 h.
     removed["idempotencyKeys"] = session.execute(delete(IdempotencyKey).where(IdempotencyKey.expires_at < stamp)).rowcount
+    # The browser goes with the address (audit 2026-12, A-17): it was kept for as long as the account.
     removed["auditIpsCleared"] = session.execute(
-        update(AuditLog).where(AuditLog.created_at < before, AuditLog.ip_address.is_not(None)).values(ip_address=None)
+        update(AuditLog)
+        .where(AuditLog.created_at < before, or_(AuditLog.ip_address.is_not(None), AuditLog.user_agent.is_not(None)))
+        .values(ip_address=None, user_agent=None)
     ).rowcount
     return removed
 
