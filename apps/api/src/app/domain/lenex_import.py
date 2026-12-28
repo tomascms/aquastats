@@ -19,6 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
+from ..core.db import held_while_waiting
 from .commands import _audit, _now, _owned_athlete
 from .lenex import LenexAthlete, LenexClub, LenexError, LenexMeet, name_score, normalize_name, parse_lenex
 from .models import Athlete, Competition, MeetEntry, MeetResult, Team
@@ -56,7 +57,8 @@ def process_file(session: Session, payload: dict, body: dict, request) -> dict:
                 except LenexError:
                     header = None
                 course = meet.course if meet else (detect_course(" ".join(" ".join(pages[:3]).split())) or "lcm")
-                ai_meet = read_meet(pages, athletes, header, course)
+                with held_while_waiting(session):
+                    ai_meet = read_meet(pages, athletes, header, course)
                 if ai_meet is not None:
                     meet = ai_meet
         if meet is None:

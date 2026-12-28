@@ -41,7 +41,7 @@ def test_unknown_layout_naming_our_swimmer_goes_to_the_ai_reader(monkeypatch):
     monkeypatch.setattr(splash_pdf, "parse_splash_pdf", lambda _d: (_ for _ in ()).throw(live_results.LenexError("x")))
     monkeypatch.setattr(live_results, "parse_splash_pdf", splash_pdf.parse_splash_pdf)
     monkeypatch.setattr(splash_pdf, "extract_pages", lambda _d: ["Resultados\n4. Tomas SOUSA Vitoria 34.48"])
-    monkeypatch.setattr(meet_files_ai, "read_meet", lambda pages, athletes, header, course, kind=None: asked.append(course) or "AI meet")
+    monkeypatch.setattr(meet_files_ai, "read_meet", lambda pages, athletes, header, course, kind=None, deadline=None: asked.append(course) or "AI meet")
     assert live_results._read_file("ResultList_9.pdf", b"%PDF", [object()], "scm") == "AI meet"
     assert asked == ["scm"]
 
@@ -105,3 +105,31 @@ def test_running_out_of_time_in_any_download_imports_nothing(monkeypatch, stalls
     assert out == {"imported": 0, "status": "slow"}
     assert len(calls) == stalls_at  # stopped at the download that ran out of time
     assert row.extra["live"]["status"] == "following"  # the meet keeps being followed; the next visit retries
+
+
+def test_the_ai_reader_never_waits_past_the_runs_deadline(monkeypatch):
+    """Audit 2026-12 (F4/F5): the live run's budget bounded the downloads but not the AI reading after them (60 s per
+    call, files one after another), inside the run's transaction."""
+    import time
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    import httpx
+
+    from app.domain import meet_files_ai
+    from app.domain.models import Athlete
+
+    timeouts: list[float] = []
+
+    def answer(url, json, headers, timeout):
+        timeouts.append(timeout)
+        return httpx.Response(200, json={"data": {"rows": []}}, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(meet_files_ai, "get_settings", lambda: SimpleNamespace(ai_worker_url="https://ai.test", ai_worker_key="k"))
+    monkeypatch.setattr(meet_files_ai.httpx, "post", answer)
+    ours = [Athlete(id=uuid4(), name="Ana Silva", date_of_birth=None, extra={})]
+    page = "Resultados\nProva 1 - 100 m Livres\n1. SILVA, Ana 2008 CN 1:05.32"
+    meet_files_ai.read_meet([page], ours, None, "lcm", deadline=time.monotonic() - 1)
+    assert timeouts == []
+    meet_files_ai.read_meet([page], ours, None, "lcm", deadline=time.monotonic() + 5)
+    assert len(timeouts) == 1 and timeouts[0] <= 5
