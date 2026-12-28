@@ -8,6 +8,7 @@ import { toast } from "./toast";
 import {
   buildTimeDraft,
   cancelDelayedTimeSave,
+  clearTimeSaveQueues,
   flushAllTimeSaves as flushAllScheduledTimeSaves,
   isTimeComplete,
   scheduleTimeSave as enqueueTimeSave,
@@ -49,6 +50,7 @@ import type {
   SeedRecord,
   SplitTime,
   Stroke,
+  TimeDelete,
   TimeLog,
   TimeParts,
   Workout,
@@ -95,7 +97,10 @@ export type MeetFileSummary = {
 };
 
 const LOCAL_KEYS =["swimanalytics-ui-v9", "swimanalytics-ui-v8"];
-const PENDING_TIMES_KEY = "aquastats-pending-times-v1";
+// Before: one list on the phone for whoever signed in next (another team's coach got them, A-12).
+const LEGACY_PENDING_KEY = "aquastats-pending-times-v1";
+// Unsent times and clears, per team: only that team's coaches pick them up on a shared phone.
+const PENDING_PREFIX = "aquastats-pending-v2:";
 
 type Me = {
   id: string;
@@ -137,6 +142,7 @@ function emptyState(): AppState {
     athletes: [],
     workouts: [],
     timeLogs: [],
+    timeDeletes: [],
     competitions: [],
     meetEntries: [],
     meetResults: [],
@@ -153,6 +159,8 @@ const serverState: AppState = emptyState();
 let bootstrapped = false;
 let bootError: string | null = null;
 let pendingRetryTimer: number | null = null;
+/** The team whose unsent times this session reads and writes on the device: a coach's, once the session is known. */
+let pendingTeam: string | null = null;
 const listeners = new Set<() => void>();
 
 function requiresAuthBootstrap() {
@@ -183,33 +191,79 @@ function subscribe(listener: () => void) {
 
 function setState(patch: Partial<AppState> | ((current: AppState) => AppState)) {
   state = typeof patch === "function" ? patch(state) : { ...state, ...patch };
-  persistPendingTimes(state.timeLogs);
+  persistPendingTimes(state);
   emit();
 }
 
-function persistPendingTimes(logs: TimeLog[]) {
-  if (typeof window === "undefined") return;
-  const pending = logs.filter((log) => log.pending && (log.skipped || hasClockTime(log.mm, log.ss, log.cc) || (log.splits?.length ?? 0) > 0));
-  if (pending.length) localStorage.setItem(PENDING_TIMES_KEY, JSON.stringify(pending));
-  else localStorage.removeItem(PENDING_TIMES_KEY);
+function isUnsentTime(log: TimeLog) {
+  return log.pending && (log.skipped || hasClockTime(log.mm, log.ss, log.cc) || (log.splits?.length ?? 0) > 0);
 }
 
-function restorePendingTimes() {
-  if (typeof window === "undefined") return;
+function persistPendingTimes(current: AppState) {
+  // Before the session is known (or after signing out) nothing is written: another team's list stays as it is.
+  if (typeof window === "undefined" || !pendingTeam) return;
+  const times = current.timeLogs.filter(isUnsentTime);
+  const key = PENDING_PREFIX + pendingTeam;
   try {
-    const raw = localStorage.getItem(PENDING_TIMES_KEY);
-    if (!raw) return;
-    const pending = JSON.parse(raw) as TimeLog[];
-    if (!Array.isArray(pending)) return;
-    setState((current) => {
-      const pendingKeys = new Set(pending.map((log) => timeLogKey(log)));
-      return {
-        ...current,
-        timeLogs: [...current.timeLogs.filter((log) => !pendingKeys.has(timeLogKey(log))), ...pending],
-      };
-    });
+    if (times.length || current.timeDeletes.length) localStorage.setItem(key, JSON.stringify({ times, deletes: current.timeDeletes }));
+    else localStorage.removeItem(key);
   } catch {
-    localStorage.removeItem(PENDING_TIMES_KEY);
+    // Storage full or blocked: the times stay in memory and keep retrying.
+  }
+}
+
+function readStoredList<T>(key: string, field: "times" | "deletes"): T[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(key) || "null") as unknown;
+    // The old list was a bare array of times.
+    const list = Array.isArray(parsed) ? (field === "times" ? parsed : []) : (parsed as Record<string, unknown> | null)?.[field];
+    return Array.isArray(list) ? (list as T[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The team's unsent times and clears kept on this phone, into memory before the snapshot is merged around them
+ * (merging first would write the team's list back without them).
+ */
+function loadPendingTimes() {
+  if (typeof window === "undefined" || !pendingTeam) return;
+  const key = PENDING_PREFIX + pendingTeam;
+  const times = readStoredList<TimeLog>(key, "times");
+  const deletes = readStoredList<TimeDelete>(key, "deletes");
+  if (!times.length && !deletes.length) return;
+  setState((current) => {
+    const stored = new Set([...times.map((log) => timeLogKey(log)), ...deletes.map((item) => item.key)]);
+    return {
+      ...current,
+      timeLogs: [...current.timeLogs.filter((log) => !stored.has(timeLogKey(log))), ...times.map((log) => ({ ...log, pending: true }))],
+      timeDeletes: [...current.timeDeletes.filter((item) => !stored.has(item.key)), ...deletes],
+    };
+  });
+}
+
+/** The old shared list (one per phone): only times of this team's workouts are taken; the rest waits for its team. */
+function adoptLegacyPendingTimes() {
+  if (typeof window === "undefined" || !pendingTeam) return;
+  const legacy = readStoredList<TimeLog>(LEGACY_PENDING_KEY, "times");
+  if (!legacy.length) return;
+  const ours = new Set(state.workouts.map((workout) => workout.id));
+  const adopted = legacy.filter((log) => ours.has(log.workoutId));
+  if (adopted.length) {
+    const keys = new Set(adopted.map((log) => timeLogKey(log)));
+    // Stored under the team first, then taken off the old list.
+    setState((current) => ({
+      ...current,
+      timeLogs: [...current.timeLogs.filter((log) => !keys.has(timeLogKey(log))), ...adopted.map((log) => ({ ...log, pending: true }))],
+    }));
+  }
+  const others = legacy.filter((log) => !ours.has(log.workoutId));
+  try {
+    if (others.length) localStorage.setItem(LEGACY_PENDING_KEY, JSON.stringify(others));
+    else localStorage.removeItem(LEGACY_PENDING_KEY);
+  } catch {
+    // Left as it was.
   }
 }
 
@@ -243,6 +297,8 @@ function applySnapshot(snapshot: Snapshot, role: AppState["role"], swimmerId = "
   const shownAttendance = new Set((snapshot.attendance ?? []).map((session) => session.id));
   const olderAttendance = since ? state.attendance.filter((session) => session.date < since && !shownAttendance.has(session.id)) : [];
   const pendingKeys = new Set(pendingLogs.map((log) => timeLogKey(log)));
+  // A clear not yet confirmed: the server copy would put the time back on screen.
+  for (const item of state.timeDeletes) pendingKeys.add(item.key);
   setState({
     role,
     swimmerId: snapshot.swimmerId || swimmerId,
@@ -276,9 +332,8 @@ function applySnapshot(snapshot: Snapshot, role: AppState["role"], swimmerId = "
   });
 }
 
-async function hydrate() {
+export async function hydrate() {
   wipeLegacyStorage();
-  restorePendingTimes();
   try {
     // Snapshot and session at once (the snapshot usually started in the page's <head>); without a team: 403, ignored.
     const since = recentSince();
@@ -286,9 +341,19 @@ async function hydrate() {
       (snapshot) => snapshot ?? api<Snapshot>(`/api/v1/snapshot?since=${since}`).catch(() => null),
     );
     const me = await api<Me>("/api/v1/auth/me");
+    // Unsent times belong to the team they were typed for: only a coach of that team picks them up here.
+    const team = me.role === "coach" && me.teamId ? me.teamId : null;
+    if (team !== pendingTeam) {
+      // Another team (or none): what is in memory stays stored under its own team, out of this session.
+      state = { ...state, timeLogs: state.timeLogs.filter((log) => !log.pending), timeDeletes: [] };
+      clearTimeSaveQueues();
+      pendingTeam = team;
+    }
+    loadPendingTimes();
     if (me.role === "coach" || (me.role === "swimmer" && me.teamId)) {
       const snapshot = (await early) ?? (await api<Snapshot>(`/api/v1/snapshot?since=${since}`));
       applySnapshot(snapshot, me.role, me.athleteId || "", since);
+      adoptLegacyPendingTimes();
       // After the first paint: on a phone network the history (megabytes) would compete with the page itself.
       setTimeout(() => void loadOlderHistory(since), HISTORY_DELAY_MS);
     } else if (me.role === "swimmer") {
@@ -327,12 +392,14 @@ async function hydrate() {
       });
     }
     bootError = null;
-    if (state.timeLogs.some((log) => log.pending)) void retryPendingTimeLogs();
+    if (state.timeLogs.some((log) => log.pending) || state.timeDeletes.length) void retryPendingTimeLogs();
     if (me.teamId && (me.role === "coach" || me.role === "swimmer")) void syncWatches();
     if (me.teamId && me.role === "coach") void syncLiveMeets();
   } catch (error) {
     const status = (error as { status?: number }).status;
     if (status === 401) {
+      // Signed out elsewhere or expired: the unsent times stay stored until this team's coach signs in again.
+      pendingTeam = null;
       state = emptyState();
       bootError = null;
     } else {
@@ -384,7 +451,7 @@ export async function loadOlderHistory(
     const older = await fetchOlder(before);
     setState((current) => {
       const knownWorkouts = new Set(current.workouts.map((workout) => workout.id));
-      const knownLogs = new Set(current.timeLogs.map((log) => timeLogKey(log)));
+      const knownLogs = new Set([...current.timeLogs.map((log) => timeLogKey(log)), ...current.timeDeletes.map((item) => item.key)]);
       const knownMeets = new Set(current.competitions.map((meet) => meet.id));
       const knownEntries = new Set(current.meetEntries.map((entry) => entry.id));
       const knownResults = new Set(current.meetResults.map((result) => result.id));
@@ -464,9 +531,12 @@ export function useAuthBoot() {
 function applyTimeDraft(draft: TimeSavePayload, nextStroke: string) {
   const key = draft.logKey;
   if (draft.deleting) {
+    // Kept (on the phone too) until the API confirms it: a reload or the next snapshot would bring the time back.
+    const pendingDelete: TimeDelete = { key, payload: draft.payload, idempotencyKey: draft.idempotencyKey };
     setState((current) => ({
       ...current,
       timeLogs: current.timeLogs.filter((log) => timeLogKey(log) !== key),
+      timeDeletes: [...current.timeDeletes.filter((item) => item.key !== key), pendingDelete],
     }));
     return;
   }
@@ -486,6 +556,7 @@ function applyTimeDraft(draft: TimeSavePayload, nextStroke: string) {
     pending: true,
     skipped: Boolean(payload.skipped),
     recordedAt: String(payload.recordedAt),
+    editedAt: String(payload.clientUpdatedAt),
   };
   setState((current) => {
     const existing = current.timeLogs.some((log) => timeLogKey(log) === key);
@@ -494,6 +565,8 @@ function applyTimeDraft(draft: TimeSavePayload, nextStroke: string) {
       timeLogs: existing
         ? current.timeLogs.map((log) => (timeLogKey(log) === key ? cellDraft : log))
         : [...current.timeLogs, cellDraft],
+      // Typed again after a clear: the newer time replaces the clear.
+      timeDeletes: current.timeDeletes.filter((item) => item.key !== key),
     };
   });
 }
@@ -512,8 +585,21 @@ async function persistTimeDraft(draft: TimeSavePayload, nextStroke: string) {
       body: JSON.stringify(draft.payload),
       idempotencyKey: draft.idempotencyKey,
     });
-    if ("deleted" in stored && stored.deleted) {
-      setState((current) => ({ ...current, timeLogs: withDeleteConfirmed(current.timeLogs, key) }));
+    if (draft.deleting) {
+      setState((current) => {
+        // This clear is answered (a newer edit of the cell may have replaced it already).
+        const timeDeletes = current.timeDeletes.filter((item) => item.idempotencyKey !== draft.idempotencyKey);
+        if ("deleted" in stored && stored.deleted) return { ...current, timeDeletes, timeLogs: withDeleteConfirmed(current.timeLogs, key) };
+        // Stale: another phone saved a newer time after the clear. It stays, unless this phone typed one since.
+        if (current.timeLogs.some((log) => timeLogKey(log) === key && log.pending)) return { ...current, timeDeletes };
+        const newer: TimeLog = {
+          ...withoutStale(stored as TimeLog & { stale?: boolean }),
+          pending: false,
+          skipped: Boolean((stored as TimeLog).skipped),
+          stroke: ((stored as TimeLog).stroke || nextStroke) as TimeLog["stroke"],
+        };
+        return { ...current, timeDeletes, timeLogs: [...current.timeLogs.filter((log) => timeLogKey(log) !== key), newer] };
+      });
       return;
     }
     setState((current) => ({
@@ -549,16 +635,20 @@ async function persistTimeDraft(draft: TimeSavePayload, nextStroke: string) {
 }
 
 async function retryPendingTimeLogs() {
-  const pending = state.timeLogs.filter((log) => log.pending && (log.skipped || hasClockTime(log.mm, log.ss, log.cc) || (log.splits?.length ?? 0) > 0));
-  await Promise.allSettled(
-    pending.map(async (log) => {
+  const pending = state.timeLogs.filter(isUnsentTime);
+  await Promise.allSettled([
+    ...pending.map(async (log) => {
       const cell: CellRef = { athleteId: log.athleteId, blockId: log.blockId, repNumber: log.repNumber };
       const parts = partsFromNumbers(log.mm, log.ss, log.cc, log.precisionCs);
-      const draft = buildTimeDraft(log.workoutId, cell, parts, null, log.stroke, log, Boolean(log.skipped));
+      // The moment it was typed, not now: a late retry must not overwrite a newer time from another phone.
+      const draft = buildTimeDraft(log.workoutId, cell, parts, null, log.stroke, log, Boolean(log.skipped), log.editedAt);
       if (!draft) return;
       await persistTimeDraft(draft, log.stroke || "free");
     }),
-  );
+    ...state.timeDeletes.map((item) =>
+      persistTimeDraft({ payload: item.payload, logKey: item.key, deleting: true, idempotencyKey: item.idempotencyKey }, "free"),
+    ),
+  ]);
 }
 
 export const actions = {
@@ -994,6 +1084,7 @@ export const actions = {
       setState((current) => ({
         ...current,
         timeLogs: [...current.timeLogs.filter((log) => timeLogKey(log) !== timeLogKey(snapshot)), snapshot],
+        timeDeletes: current.timeDeletes.filter((item) => item.key !== timeLogKey(snapshot)),
       }));
       return Promise.resolve();
     }
@@ -1171,16 +1262,45 @@ export const actions = {
     });
     return saved;
   },
-  async logout() {
-    await api("/api/v1/auth/logout", { method: "POST" });
+  /** Sends the unsent times and clears now (also before deleting the account). */
+  sendPendingTimes(): Promise<void> {
+    return retryPendingTimeLogs();
+  },
+  /**
+   * Whatever can still go out goes first, as this account. What cannot stays on the phone for this team's coaches,
+   * never in the next account's screens. `forget`: the account was deleted, its unsent times go too.
+   */
+  async logout(options: { forget?: boolean } = {}) {
+    if (!options.forget) {
+      await flushAllScheduledTimeSaves().catch(() => undefined);
+      await retryPendingTimeLogs();
+    }
+    try {
+      await api("/api/v1/auth/logout", { method: "POST" });
+    } catch (error) {
+      // Offline: still signed in, nothing changes. A deleted account is signed out by the API already.
+      if (!options.forget) throw error;
+    }
+    if (pendingRetryTimer && typeof window !== "undefined") window.clearTimeout(pendingRetryTimer);
+    pendingRetryTimer = null;
+    clearTimeSaveQueues();
+    if (options.forget && pendingTeam && typeof window !== "undefined") {
+      try {
+        localStorage.removeItem(PENDING_PREFIX + pendingTeam);
+      } catch {
+        // Nothing stored.
+      }
+    }
+    pendingTeam = null;
     state = emptyState();
     bootstrapped = true;
     emit();
   },
 };
 
-export function pendingCount(logs: TimeLog[]): number {
-  return logs.filter((log) => log.pending).length;
+/** Unsent times plus unconfirmed clears. */
+export function pendingCount(logs: TimeLog[], deletes: TimeDelete[] = []): number {
+  return logs.filter((log) => log.pending).length + deletes.length;
 }
 
 export function emptyParts(): TimeParts {

@@ -161,6 +161,16 @@ export type TimeLog = {
   pending: boolean;
   skipped?: boolean;
   recordedAt: string;
+  /** Unsent edits only: when the coach typed it on this device. A retry sends this, not the moment of the retry,
+   * so a late retry never overwrites a newer time saved from another phone. */
+  editedAt?: string;
+};
+
+/** A time cleared on this device that the API has not confirmed yet (kept across reloads, retried like a time). */
+export type TimeDelete = {
+  key: string;
+  payload: Record<string, unknown>;
+  idempotencyKey: string;
 };
 
 export type CellRef = {
@@ -387,6 +397,8 @@ export type AppState = {
   athletes: Athlete[];
   workouts: Workout[];
   timeLogs: TimeLog[];
+  /** Times cleared here that the API has not confirmed: the server copy stays hidden until it does. */
+  timeDeletes: TimeDelete[];
   competitions: Competition[];
   meetEntries: MeetEntry[];
   meetResults: MeetResult[];

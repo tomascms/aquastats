@@ -10,8 +10,8 @@ import { IconWifi, IconWifiOff } from "@/components/ui/icons";
  */
 export function OfflinePill({ compact = false }: { compact?: boolean }) {
   const t = useT();
-  const { online, timeLogs } = useAppState();
-  const pending = pendingCount(timeLogs);
+  const { online, timeLogs, timeDeletes } = useAppState();
+  const pending = pendingCount(timeLogs, timeDeletes);
   const quiet = compact && online && pending === 0;
   const label = online
     ? pending > 0
