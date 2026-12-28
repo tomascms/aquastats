@@ -3,13 +3,15 @@
 Used when the SPLASH parser can't read the file or doesn't find any of our swimmers. Only the lines
 that mention one of our swimmers (first given name and last surname) go to the model, each with the
 event, date and heat it sits under, so a 50-page programme is a few dozen lines. Every time the model
-returns must be printed in its own line; athletes are then matched as usual (name + year of birth).
+returns must be printed in its own line, and so must the name it read (as one run of words): a sibling or a
+word from the club name never gets someone else's time. Athletes are then matched as usual (name + year).
 """
 
 from __future__ import annotations
 
 import logging
 import re
+import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 
 import httpx
@@ -33,6 +35,14 @@ EVENT_LINE = re.compile(
 HEAT_LINE = re.compile(r"^(?:S[ée]rie|Serie|Heat|Manche|Lauf|Batteria|Final\s+[AB])\b", re.IGNORECASE)
 RECORD_LINE = re.compile(r"^(?:Recorde?s?|Records?|RN|RC|RR|T\.?L\.?P|Meeting Record|Tempo limite)\b", re.IGNORECASE)
 DATE_LINE = re.compile(r"\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b")
+# Stroke words an event header may print, per stroke (PT, EN, ES, FR, DE, IT), folded as in _words.
+STROKE_WORDS = {
+    "free": {"livres", "livre", "free", "freestyle", "libre", "libres", "freistil", "libero", "crawl"},
+    "back": {"costas", "back", "backstroke", "espalda", "dos", "rucken", "ruecken", "dorso"},
+    "breast": {"brucos", "breast", "breaststroke", "braza", "brasse", "brust", "rana"},
+    "fly": {"mariposa", "butterfly", "fly", "papillon", "schmetterling", "delfin", "farfalla"},
+    "im": {"estilos", "medley", "im", "individual", "nages", "lagen", "misti"},
+}
 
 PROMPT = """You read swimming start lists, programmes and results (any software, country or language).
 Each input line is: [index] EVENT: <event header> | DATE: <date/session line> | HEAT: <heat line> | LINE: <the swimmer's line>.
@@ -99,6 +109,43 @@ def _fold(text: str) -> str:
     return normalize_name(text).replace(" ", "")
 
 
+def _words(text: str) -> list[str]:
+    """Lowercase ASCII words and numbers, in order ("SILVA, Inês 2008" → silva, ines, 2008)."""
+    text = unicodedata.normalize("NFKD", text or "").encode("ascii", "ignore").decode().lower()
+    return re.findall(r"[a-z]+|\d+", text)
+
+
+def _names_in(line: str, keys: list[tuple[str, str]]) -> set[tuple[str, str]]:
+    """Which of our swimmers the line names: first and last name in the same run of words between numbers
+    ("1. SILVA COSTA, Ana 2008 CN São Pedro 1:05.32": the name is one run, the club another)."""
+    runs: list[set[str]] = [set()]
+    for word in _words(line):
+        if word.isdigit():
+            runs.append(set())
+        else:
+            runs[-1].add(word)
+    return {(first, last) for first, last in keys if any(first in run and last in run for run in runs)}
+
+
+def _printed_name(full_name: str, line: str) -> bool:
+    """The name the model read is printed in the line as one run of words (in any order: "SILVA, Ana" = "Ana Silva")."""
+    name = sorted(word for word in _words(full_name) if not word.isdigit())
+    words = _words(line)
+    size = len(name)
+    return size >= 2 and any(sorted(words[i : i + size]) == name for i in range(len(words) - size + 1))
+
+
+def _event_printed(distance: int, stroke: str, tagged: str) -> bool:
+    """When the event header prints a distance or a stroke, the model's must be one of those printed."""
+    header = tagged.split(" | DATE:", 1)[0]
+    distances = {int(value) for value in re.findall(r"(?<!\d)(\d{2,4})\s*m(?![a-z])", header, re.IGNORECASE)}
+    if distances and distance not in distances:
+        return False
+    words = set(_words(header))
+    printed = {name for name, names in STROKE_WORDS.items() if words & names}
+    return not printed or stroke in printed
+
+
 def _name_keys(athletes: list[Athlete]) -> list[tuple[str, str]]:
     """(first given name, last surname) per swimmer: both must be in a line for it to be sent."""
     keys = []
@@ -110,7 +157,10 @@ def _name_keys(athletes: list[Athlete]) -> list[tuple[str, str]]:
 
 
 def candidate_lines(pages: list[str], athletes: list[Athlete]) -> list[tuple[str, str]]:
-    """(context-tagged line, raw line) for every line that names one of our swimmers."""
+    """(context-tagged line, raw line) for every line that names exactly one of our swimmers.
+
+    A line naming two of them (a relay, or a line made to confuse the reader) is left out: whose time it is
+    cannot be told from the line."""
     wanted = _name_keys(athletes)
     event = date = heat = ""
     out: list[tuple[str, str]] = []
@@ -130,8 +180,7 @@ def candidate_lines(pages: list[str], athletes: list[Athlete]) -> list[tuple[str
             if DATE_LINE.search(line) and len(line) < 80 and not re.search(r",\s*[A-ZÀ-Þ]", line):
                 date = line[:80]
                 continue
-            words = set(normalize_name(line).split())
-            if any(first in words and last in words for first, last in wanted) and re.search(TIME + "|NT", line):
+            if len(_names_in(line, wanted)) == 1 and re.search(TIME + "|NT", line):
                 tagged = f"[{len(out)}] EVENT: {event} | DATE: {date} | HEAT: {heat} | LINE: {line}"
                 out.append((tagged, line))
                 if len(out) >= MAX_LINES:
@@ -221,10 +270,14 @@ def _to_meet(
         if not isinstance(index, int) or not 0 <= index < len(lines):
             continue
         tagged, source = lines[index]
-        first, last = _split_name(str(row.get("fullName") or ""))
+        full_name = str(row.get("fullName") or "")
+        first, last = _split_name(full_name)
         stroke, distance = row.get("stroke"), row.get("distance")
-        # The swimmer's name must be in their own line and the event must be a known individual event.
-        if not first or not last or _fold(last)[:4] not in _fold(source) or stroke not in STROKES or not isinstance(distance, int):
+        # The name the model read must be printed in the swimmer's own line, and the event must be a known
+        # individual event that agrees with the header printed above the line.
+        if not first or not last or not _printed_name(full_name, source):
+            continue
+        if stroke not in STROKES or not isinstance(distance, int) or not _event_printed(distance, stroke, tagged):
             continue
         year = row.get("birthYear") if isinstance(row.get("birthYear"), int) and 1930 < row["birthYear"] < 2030 else None
         club_name = str(row.get("club") or "").strip() or "—"
@@ -257,7 +310,7 @@ def _to_meet(
         entry = None if kind == "results" else _seconds(printed_entry or printed_time)
         if swum:
             if not any((r.stroke, r.distance_m, r.round) == (stroke, distance, round_) for r in person.results):
-                place = row.get("place") if isinstance(row.get("place"), int) else None
+                place = row.get("place") if isinstance(row.get("place"), int) and str(row["place"]) in _words(source) else None
                 person.results.append(
                     LenexResult(
                         stroke=stroke, distance_m=distance, time_s=swum, reaction_s=None, splits=[], date=date,
