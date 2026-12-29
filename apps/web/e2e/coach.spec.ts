@@ -153,3 +153,56 @@ test("coach: apagar mostra Desfazer 5 s e Desfazer repõe o tempo sem duplicar a
   await pickLongSet(page);
   await expect(page.getByText("01'22\"33").first()).toBeVisible();
 });
+
+test("coach: um tempo apagado sem rede fica apagado depois de fechar o separador, e chega à API", async ({ page, context }) => {
+  await signIn(page, COACH);
+  // A fresh copy of the latest session: its cells have no splits yet, so clearing a time deletes it.
+  type Session = { id: string; date: string; shift: string; course?: string; groups?: string[]; athleteIds: string[]; blocks: unknown[] };
+  const source = (await latestTimedSession(page)) as unknown as Session;
+  const headers = { Origin: new URL(page.url()).origin, "Idempotency-Key": crypto.randomUUID() };
+  const { shift, course, groups, blocks } = source;
+  const data = { title: "E2E sem rede", date: new Date().toLocaleDateString("sv-SE"), shift, course, groups, blocks };
+  const created = await page.request.post("/api/v1/workouts", { headers, data });
+  expect(created.status()).toBe(201);
+  const { id } = (await created.json()) as { id: string };
+  // Swimmers are picked per session, after it exists.
+  const picked = await page.request.patch(`/api/v1/workouts/${id}`, {
+    headers: { ...headers, "Idempotency-Key": crypto.randomUUID() },
+    data: { athleteIds: source.athleteIds.slice(0, 3) },
+  });
+  expect(picked.status()).toBe(200);
+  type Log = { workoutId: string; mm: number; ss: number; cc: number };
+  const marked = async (from: Page) =>
+    ((await (await from.request.get("/api/v1/snapshot")).json()) as { timeLogs: Log[] }).timeLogs.filter(
+      (log) => log.workoutId === id && log.mm === 2 && log.ss === 31 && log.cc === 7,
+    ).length;
+  let current = page;
+  try {
+    await page.goto(`/coach/workouts/${id}`);
+    await page.getByRole("link", { name: "Registar tempos" }).click();
+    await pickLongSet(page);
+    const keys = page.getByRole("group", { name: "Teclas numéricas" });
+    for (const digit of "023107") await keys.getByRole("button", { name: `Dígito ${digit}`, exact: true }).click();
+    await page.getByRole("button", { name: "Guardar" }).click();
+    await expect(page.getByText("Guardado")).toBeVisible();
+    expect(await marked(page)).toBe(1);
+
+    // At the pool without network: the coach clears it and the undo window passes.
+    await context.setOffline(true);
+    await page.getByText("Estilo · parciais · apagar").click();
+    await page.getByRole("button", { name: "Apagar tempo" }).click();
+    await expect(page.getByText("Tempo apagado")).toBeVisible();
+    await page.waitForTimeout(6000);
+    await expect(page.getByText("1 pendente").first()).toBeVisible();
+    // The tab is closed before the network is back.
+    await page.close();
+
+    current = await context.newPage();
+    await context.setOffline(false);
+    await current.goto(`/coach/workouts/${id}`);
+    // Opening the app sends it: nobody presses "Guardar".
+    await expect.poll(() => marked(current)).toBe(0);
+  } finally {
+    await current.request.delete(`/api/v1/workouts/${id}`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() } });
+  }
+});

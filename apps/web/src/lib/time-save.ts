@@ -80,6 +80,8 @@ export function buildTimeDraft(
   stroke: Stroke | "",
   existing: TimeLog | undefined,
   skipped = false,
+  // A retry of an unsent edit: the moment it was typed (see TimeLog.editedAt).
+  editedAt?: string,
 ): TimeSavePayload | null {
   // Before the commit pads the hundredths: "31" stays whole seconds, "31,4" tenths.
   const typedPrecision = precisionOfParts(parts);
@@ -118,7 +120,7 @@ export function buildTimeDraft(
   const recordedAt = existing?.recordedAt ?? new Date().toISOString();
   const stableId = existing?.id ?? crypto.randomUUID();
   // When the coach made this edit: the API keeps the latest edit, so a late retry cannot overwrite a newer time.
-  const clientUpdatedAt = new Date().toISOString();
+  const clientUpdatedAt = editedAt ?? new Date().toISOString();
   // The key must change with the value: the API rejects a reused key carrying a different body (409),
   // which silently dropped every edit of an already-saved time.
   const fingerprint = contentHash(
@@ -249,4 +251,17 @@ export async function flushAllTimeSaves(): Promise<void> {
 
 export function listScheduledTimeKeys() {
   return [...scheduled.keys()];
+}
+
+/**
+ * Signing out: saves still in memory must not go out later as the next account (a timer, or its "Guardar").
+ * What did not reach the API is already kept as unsent times on the device, for this team's coaches.
+ */
+export function clearTimeSaveQueues() {
+  for (const timer of debounceTimers.values()) clearTimeout(timer);
+  debounceTimers.clear();
+  for (const item of waiting.values()) item.resolve();
+  waiting.clear();
+  scheduled.clear();
+  inflight.clear();
 }

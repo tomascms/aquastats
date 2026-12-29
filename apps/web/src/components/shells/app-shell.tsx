@@ -9,6 +9,7 @@ import { OfflinePill } from "@/components/ui/offline-pill";
 import type { MessageKey } from "@/i18n";
 import { useT } from "@/i18n/provider";
 import { actions } from "@/lib/store";
+import { toast } from "@/lib/toast";
 
 export type NavItem = {
   href: string;
@@ -39,7 +40,13 @@ export function AppShell({
   const t = useT();
 
   async function logout() {
-    await actions.logout();
+    try {
+      await actions.logout();
+    } catch {
+      // Without a connection the session cannot end; times not yet sent stay on this phone either way.
+      toast.error(t("Não foi possível terminar a sessão."), t("Sem rede? Os tempos por enviar continuam guardados neste aparelho."));
+      return;
+    }
     router.replace("/entrar");
   }
 
