@@ -157,6 +157,8 @@ export const en = {
   "A sincronizar tempos pendentes…": "Syncing pending times…",
   "Sem rede.": "Offline.",
   "Abrir calendário": "Open calendar",
+  "Não foi possível terminar a sessão.": "Couldn't sign out.",
+  "Sem rede? Os tempos por enviar continuam guardados neste aparelho.": "Offline? Times not yet sent stay saved on this device.",
   "Os tempos ficam guardados localmente até voltar a ligar.": "Times are kept on this device until you're back online.",
   "Repetir": "Retry",
 

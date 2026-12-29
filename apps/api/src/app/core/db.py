@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from urllib.parse import urlparse
 
 from fastapi import HTTPException
 from sqlalchemy import create_engine, event
-from sqlalchemy.orm import DeclarativeBase, sessionmaker
+from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from .config import get_settings
 from .rls import set_system_context
@@ -43,6 +46,8 @@ def _engine(raw_url: str | None = None, *, pool_size: int = 3, max_overflow: int
     url = _normalize_url(raw_url.strip())
     eng = create_engine(
         url,
+        # Errors and logs name the statement, never its values (emails, password hashes, wellness): audit 2026-12, A-19.
+        hide_parameters=True,
         pool_pre_ping=True,
         pool_size=pool_size,
         max_overflow=max_overflow,
@@ -70,6 +75,35 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False) if e
 # only one the database lets skip row-level security. Without AUTH_DATABASE_URL (local runs) it is the same DB.
 auth_engine = _engine(get_settings().auth_database_url, pool_size=2, max_overflow=4) if get_settings().auth_database_url.strip() else engine
 AuthSessionLocal = sessionmaker(bind=auth_engine, autoflush=False, autocommit=False) if auth_engine else None
+
+
+# Postgres cuts a transaction left idle for 60 s (idle_in_transaction_session_timeout, set on connect above).
+KEEPALIVE_S = 20.0
+
+
+@contextmanager
+def held_while_waiting(session: Session, every: float | None = None) -> Iterator[None]:
+    """For a request that waits on something slow inside its transaction (the AI readers: up to minutes on a big
+    PDF or a busy day): a SELECT 1 on its connection now and then, so Postgres does not cut the connection under it
+    and the import fail after the reading. The session itself is not touched from the other thread."""
+    raw = session.connection().connection.dbapi_connection  # the request's connection, its transaction open
+    stop = threading.Event()
+
+    def tick() -> None:
+        while not stop.wait(every or KEEPALIVE_S):
+            try:
+                with raw.cursor() as cursor:
+                    cursor.execute("SELECT 1")
+            except Exception:  # noqa: BLE001 — a broken connection surfaces on the request's next statement
+                return
+
+    ticker = threading.Thread(target=tick, name="db-keepalive", daemon=True)
+    ticker.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        ticker.join()
 
 
 def commit_on_error(session) -> None:

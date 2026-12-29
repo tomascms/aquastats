@@ -61,11 +61,23 @@ describe("prova: resultado, preparação e parciais", () => {
     assert.equal(readSplits([28.7, 32.6], record("pb", "2026-03-01", 60.5), 100)!.refKind, "plan");
   });
 
-  it("perfil de provas só com 6 ou mais da mesma distância", () => {
-    const li = (changePct: number) => ({ weekKm: 20, lastTwoKm: 20, baseKm: 30, changePct, taperWeeks: 1, sleepH: null, breakDays: null });
-    const races = [60, 60.3, 60.6, 61.5, 61.8, 62].map((timeS, i) => ({ record: record(`r${i}`, `2026-0${i + 1}-10`, timeS), leadIn: li(i < 3 ? -35 : 0) }));
-    assert.equal(raceProfileLines(races.slice(0, 5)).length, 0);
-    assert.equal(raceProfileLines(races)[0].key, "As melhores provas de {d} m costumam coincidir com 2 semanas de volume mais baixo antes.");
+  it("perfil de provas: só diz \"costumam\" quando o acaso raramente o faria (auditoria 2026-12, M7)", () => {
+    const li = (changePct: number, sleepH: number | null = null) => ({ weekKm: 20, lastTwoKm: 20, baseKm: 30, changePct, taperWeeks: 1, sleepH, breakDays: null });
+    const races = (n: number, lead: (rank: number) => ReturnType<typeof li>) =>
+      Array.from({ length: n }, (_, i) => ({ record: record(`r${i}`, addDays("2026-01-10", 7 * i), 60 + 0.3 * i), leadIn: lead(i) }));
+    const tapered = "As melhores provas de {d} m costumam coincidir com 2 semanas de volume mais baixo antes.";
+    assert.equal(raceProfileLines(races(5, (i) => li(i < 3 ? -35 : 0))).length, 0);
+    // 6 races, a perfect split: chance alone does it in 1 of every 10 orders, too often to say "usually".
+    assert.equal(raceProfileLines(races(6, (i) => li(i < 3 ? -35 : 0))).length, 0);
+    // 18 races, the best third tapered and nothing else: said.
+    assert.deepEqual(raceProfileLines(races(18, (i) => li(i < 6 ? -35 : 0))).map((line) => line.key), [tapered]);
+    // 18 races, a sleep gap of 0,6 h between best and worst third made of noise: big enough to see, not to say.
+    const noisySleep = [8, 7, 8.5, 7.5, 8, 9, 7, 8, 7.5, 8.5, 7, 8, 7.5, 7, 8, 7.5, 8, 7];
+    const gap = noisySleep.slice(0, 6).reduce((a, b) => a + b, 0) / 6 - noisySleep.slice(-6).reduce((a, b) => a + b, 0) / 6;
+    assert.ok(gap >= 0.5);
+    assert.equal(raceProfileLines(races(18, (i) => li(0, noisySleep[i]))).length, 0);
+    // The same races give the same lines on every render (the shuffles are seeded by the races).
+    assert.deepEqual(raceProfileLines(races(18, (i) => li(i < 6 ? -35 : 0))), raceProfileLines(races(18, (i) => li(i < 6 ? -35 : 0))));
   });
 
   it("forma no treino: as reps das 3 semanas antes contra o nível da rede; só as que a previsão do ecrã explica", () => {

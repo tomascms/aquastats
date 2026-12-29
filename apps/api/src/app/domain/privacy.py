@@ -347,9 +347,27 @@ def _rede_row(row) -> dict:
     return {key: clean(getattr(row, key)) for key in REDE_EXPORT}
 
 
+def _attendance(session: Session, ids: list) -> list[dict]:
+    """Their marks in their teams' attendance sheets (deleted sheets too: still stored), with the sheet's date."""
+    if not ids:
+        return []
+    wanted = {str(athlete_id) for athlete_id in ids}
+    teams = select(Athlete.team_id).where(Athlete.id.in_(ids))
+    sheets = session.scalars(
+        select(AttendanceSession).where(AttendanceSession.team_id.in_(teams)).order_by(AttendanceSession.session_date)
+    ).all()
+    return [
+        {"date": sheet.session_date, "workoutId": sheet.workout_id, "groupName": sheet.group_name, "deletedAt": sheet.deleted_at, **mark}
+        for sheet in sheets
+        for mark in (sheet.marks or [])
+        if isinstance(mark, dict) and str(mark.get("athleteId")) in wanted
+    ]
+
+
 def export_user_data(session: Session, user: User) -> dict:
     """Everything that is the user's own, as JSON, including what was left in teams they left (formerUserId).
-    Team plans (workouts, meets) are the club's, not here."""
+    Team plans (workouts, meets) are the club's, not here; the swimmer's part in them (times, entries, results,
+    attendance) is. tests/postgres/test_export_complete.py fails when a table holding their data is in neither."""
     athletes = session.scalars(
         select(Athlete).where((Athlete.user_id == user.id) | (Athlete.extra["formerUserId"].astext == str(user.id)))
     ).all()
@@ -380,6 +398,9 @@ def export_user_data(session: Session, user: User) -> dict:
         "polar": by_athlete(PolarLink, "token"),
         "predictions": by_athlete(PredictionLedger),
         "redeRows": [_rede_row(r) for r in session.scalars(select(MlRedeRow).where(MlRedeRow.athlete_id.in_(ids))).all()] if ids else [],
+        "attendance": _attendance(session, ids),
+        # Signed-in devices: when, from which address and browser (the token itself stays out).
+        "sessions": [_row(t, "token_hash", "family_id") for t in session.scalars(select(RefreshToken).where(RefreshToken.user_id == user.id).order_by(RefreshToken.created_at)).all()],
         "activityLog": [_row(a) for a in session.scalars(select(AuditLog).where(AuditLog.user_id == user.id).order_by(AuditLog.created_at)).all()],
     }
     return jsonable_encoder(data)

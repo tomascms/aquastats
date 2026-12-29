@@ -32,11 +32,13 @@ export function DeleteAccountSection({ hasPassword }: { hasPassword: boolean }) 
     setBusy(true);
     setError("");
     try {
+      // A coach's unsent times go first: they belong to the team, which may outlive this account.
+      await actions.sendPendingTimes();
       await api<{ ok: boolean }>("/api/v1/auth/delete-account", {
         method: "POST",
         body: JSON.stringify({ password: hasPassword ? password : undefined, confirm: "ELIMINAR" }),
       });
-      await actions.logout();
+      await actions.logout({ forget: true });
       router.replace("/");
     } catch (err) {
       setError(formatApiError(err as ApiError) || t("Não foi possível eliminar a conta."));
