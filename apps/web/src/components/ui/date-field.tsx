@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { IconCalendar } from "@/components/ui/icons";
+import { useT } from "@/i18n/provider";
 
 /** dd/mm/aaaa ⇄ yyyy-mm-dd, always in this order regardless of the value. */
 function toPt(iso: string): string {
@@ -48,6 +49,7 @@ export function DateField({
   const [text, setText] = useState(() => toPt(value));
   const nativeRef = useRef<HTMLInputElement>(null);
 
+  const t = useT();
   useEffect(() => {
     setText(toPt(value));
   }, [value]);
@@ -75,6 +77,7 @@ export function DateField({
       <button
         type="button"
         tabIndex={-1}
+        aria-label={t("Abrir calendário")}
         onClick={() => {
           const picker = nativeRef.current as (HTMLInputElement & { showPicker?: () => void }) | null;
           if (picker?.showPicker) picker.showPicker();
