@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 
@@ -205,8 +206,14 @@ def _printed(value: str | None, line: str) -> bool:
 
 
 def read_meet(
-    pages: list[str], athletes: list[Athlete], header: tuple[str, str, str, str] | None, course: str = "lcm", kind: str | None = None
+    pages: list[str],
+    athletes: list[Athlete],
+    header: tuple[str, str, str, str] | None,
+    course: str = "lcm",
+    kind: str | None = None,
+    deadline: float | None = None,
 ) -> LenexMeet | None:
+    """`deadline` (time.monotonic()): no call starts or waits past it (the live run's budget)."""
     settings = get_settings()
     if not (settings.ai_worker_url and settings.ai_worker_key):
         return None
@@ -218,13 +225,16 @@ def read_meet(
     batches = [lines[i : i + BATCH] for i in range(0, len(lines), BATCH)]
 
     def ask(offset: int, batch: list[tuple[str, str]]) -> list:
+        left = 60.0 if deadline is None else min(60.0, deadline - time.monotonic())
+        if left < 1:
+            return []
         text = "\n".join(tagged.replace(f"[{offset + n}]", f"[{n}]", 1) for n, (tagged, _) in enumerate(batch))
         try:
             response = httpx.post(
                 settings.ai_worker_url,
                 json={"text": text, "system": PROMPT, "schema": {"name": "meet_rows", "schema": _json_schema(SCHEMA)}},
                 headers={"x-aquastats-key": settings.ai_worker_key},
-                timeout=60.0,
+                timeout=left,
             )
             response.raise_for_status()
             rows = (response.json().get("data") or {}).get("rows") or []
