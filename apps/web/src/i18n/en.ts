@@ -156,6 +156,7 @@ export const en = {
   "Ligação restabelecida.": "Back online.",
   "A sincronizar tempos pendentes…": "Syncing pending times…",
   "Sem rede.": "Offline.",
+  "Um tempo não foi gravado.": "A time was not saved.",
   "Abrir calendário": "Open calendar",
   "Não foi possível terminar a sessão.": "Couldn't sign out.",
   "Sem rede? Os tempos por enviar continuam guardados neste aparelho.": "Offline? Times not yet sent stay saved on this device.",
