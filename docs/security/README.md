@@ -1,18 +1,24 @@
 # Segurança do Aquastats
 
-> **Auditoria própria, não substitui um pentest.** Estes documentos descrevem o que foi revisto e testado
-> pelo próprio projeto (código, configuração, testes automáticos). Não houve teste de intrusão independente.
-> Documentos internos: o repositório é privado (ADR 0001); rever antes de qualquer publicação.
+> **Auditoria própria, não substitui um pentest independente.** Estes documentos descrevem o que o próprio projeto
+> reviu e testou: código, configuração e testes automáticos.
 
 | Documento | Conteúdo |
-|-----------|----------|
-| [modelo-de-ameacas.md](modelo-de-ameacas.md) | Ativos, atores, entradas, ameaças priorizadas e o que as trava |
+|---|---|
+| [modelo-de-ameacas.md](modelo-de-ameacas.md) | Fluxo de dados, ativos, atores, pontos de entrada, ameaças e o que as trava |
 | [rls.md](rls.md) | Roles da base, matriz de isolamento por tabela e papel, exceções, como é testado |
-| [controlos.md](controlos.md) | Controlos em vigor (autenticação, sessões, cabeçalhos, limites, segredos, dependências) e limites conhecidos |
-| [`../release/fase-a-diagnostico.md`](../release/fase-a-diagnostico.md) | Linha de base medida (06/10/2026) |
-| [`../release/fase-g-plano.md`](../release/fase-g-plano.md) | O que ainda falta aplicar em produção |
+| [controlos.md](controlos.md) | Controlos em vigor e limites conhecidos |
+| [auditoria-2026-10-17.md](auditoria-2026-10-17.md) | Auditoria de outubro (histórico) |
 
-Estado em 06/10/2026: as correções estão nas branches `release/hardening` e `hotfix/security-deps` (PR #14).
-**Em produção ainda nada mudou** — a role com BYPASSRLS continua ativa até ao passo 5 da Fase G.
+**Estado em 29/12/2026:**
+- A produção corre na arquitetura descrita em [arquitetura.md](../arquitetura.md): Cloudflare Workers, Vercel e
+  Neon.
+- A auditoria de pré-lançamento de dezembro, antes do piloto de 04/01/2027, corrigiu o que encontrou em PRs com
+  testes de regressão.
+- Os detalhes de cada achado ficam fora do repositório público até a correção estar em produção.
+
+**Histórico:** [`../release/fase-a-diagnostico.md`](../release/fase-a-diagnostico.md) tem a linha de base de
+06/10/2026, e [`../release/fase-g-plano.md`](../release/fase-g-plano.md) o plano de outubro para a produção, já aplicado ou
+ultrapassado pela passagem da API para a Vercel.
 
 Relatar uma vulnerabilidade: ver [`SECURITY.md`](../../.github/SECURITY.md).

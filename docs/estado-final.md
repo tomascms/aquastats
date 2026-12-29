@@ -1,17 +1,20 @@
-# Estado final (21/10/2026, versão 1.1)
+# Estado atual (29/12/2026, versão 1.2.0)
 
 ## Em produção
 
-| Parte | Onde | Versão |
-|---|---|---|
-| API | Vercel `aquastats-api` (`fra1`), a migrar do Cloud Run (faturação GCP fechada a 11/11/2026) | por publicar |
-| Site | Worker Cloudflare `aquastats-web` (`aquastats.net`) | versão `9f446eb7` (tag `6e7ee493d40d`) |
-| Worker de IA | Worker Cloudflare `aquastats-ai` | versão `c1761fd3` (tag `6e7ee493d40d`) |
-| Base de dados | Neon `polished-fog-70080186`, branch `production` | migrações até à 018 (11/11/2026) |
-| Retenção e backup | Crons do Worker `aquastats-ai` (03:00 e 02:00 UTC) | segredo `CRON_SECRET` |
+| Parte | Onde |
+|---|---|
+| API | Vercel `aquastats-api` (`fra1`), função Python |
+| Site | Worker Cloudflare `aquastats-web` (`aquastats.net`) |
+| Worker de IA | Worker Cloudflare `aquastats-ai`: leitura de PDFs (Workers AI) e crons |
+| Base de dados | Neon `polished-fog-70080186`, branch `production`, migrações até à 021 (versão 1.2.0) |
+| Crons | No `aquastats-ai`, em UTC: API acordada (de 5 em 5 min), backup (02:00), retenção (03:00), treino do modelo (03:30) |
 
-A API corre com as roles `aquastats_api` e `aquastats_auth` (RLS ativa, sem BYPASSRLS). A role antiga `aquastats_app`
-já não existe e a password de `neondb_owner` foi rodada a 21/10. Custo: 0 € (Vercel Hobby, Cloudflare e Neon gratuitos).
+A versão publicada de cada parte é a do último *Deploy* no GitHub Actions; cada execução regista o commit.
+
+A API corre com as roles `aquastats_api` e `aquastats_auth`, com a RLS ativa e sem BYPASSRLS. A role antiga
+`aquastats_app` já não existe, e a password de `neondb_owner` foi rodada a 21/10. Custo: 0 € (Vercel Hobby e planos
+gratuitos da Cloudflare e da Neon).
 
 ## Como operar
 
@@ -36,6 +39,10 @@ Tudo em [`runbooks.md`](runbooks.md). Resumo:
   Dependabot volta a propor quando houver correção.
 - Orçamentos de $0 no GitHub (Actions, Codespaces, Packages, Git LFS, IA) com uso bloqueado: nunca há cobrança;
   se os 3 000 min grátis do Actions acabarem, o CI para até ao mês seguinte.
+
+## Passos do dono
+
+Os passos ainda por fazer estão marcados no [`runbooks.md`](runbooks.md) com "PASSO DO DONO".
 
 ## Trabalho futuro
 

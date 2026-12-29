@@ -798,7 +798,7 @@ def export_my_data(request: Request, session: Session = Depends(get_auth_session
 
 @router.post("/internal/retention", include_in_schema=False)
 def retention_job(request: Request, dry: bool = False, session: Session = Depends(get_auth_session, scope="function")):
-    """Daily, from Cloud Scheduler (docs/runbooks.md): warns, then deletes accounts inactive for 3 years. ?dry=1 only lists."""
+    """Daily, from the aquastats-ai cron (03:00 UTC, docs/runbooks.md): warns, then deletes accounts inactive for 3 years. ?dry=1 only lists."""
     if not privacy.cron_allowed(request.headers.get("x-cron-key")):
         raise HTTPException(status_code=404)
     return privacy.run_retention(session, dry_run=dry)
@@ -816,7 +816,7 @@ def rede_train_job(request: Request, session: Session = Depends(get_auth_session
 
 @router.post("/internal/backup-branch", include_in_schema=False)
 def backup_branch_job(request: Request):
-    """Daily, from Cloud Scheduler (docs/runbooks.md): Neon branch of production, kept 7 days."""
+    """Daily, from the aquastats-ai cron (02:00 UTC, docs/runbooks.md): Neon branch of production, kept 7 days."""
     if not privacy.cron_allowed(request.headers.get("x-cron-key")) or not backup.backup_configured():
         raise HTTPException(status_code=404)
     try:

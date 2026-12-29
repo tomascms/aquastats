@@ -1,4 +1,4 @@
-# Local development services only. Production uses Neon (Postgres) and Cloud Run.
+# Local development services only. Production uses Neon (Postgres), Vercel (API) and Cloudflare Workers (site).
 services:
   postgres:
     image: postgres:16-alpine
