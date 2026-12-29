@@ -13,14 +13,18 @@ const recent = () => {
   return `/api/v1/snapshot?since=${day.toLocaleDateString("sv-SE")}`;
 };
 
+async function scan(page: Page, label: string): Promise<string[]> {
+  // The Turnstile widget is another site's page.
+  const { violations } = await new AxeBuilder({ page }).withTags(TAGS).exclude("iframe").analyze();
+  return violations.map((v) => `${label} ${v.id} (${v.impact}): ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(", ")}`);
+}
+
 async function violations(page: Page, path: string): Promise<string[]> {
   await page.goto(path);
   await page.locator("main, form, h1").first().waitFor();
   await page.waitForTimeout(1000);
   await page.getByText(/A carregar/).first().waitFor({ state: "hidden", timeout: 15_000 }).catch(() => undefined);
-  // The Turnstile widget is another site's page.
-  const { violations } = await new AxeBuilder({ page }).withTags(TAGS).exclude("iframe").analyze();
-  return violations.map((v) => `${path} ${v.id} (${v.impact}): ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(", ")}`);
+  return scan(page, path);
 }
 
 test("ecrãs públicos sem violações WCAG A/AA", async ({ page }) => {
@@ -40,6 +44,7 @@ test("ecrãs do treinador sem violações WCAG A/AA", async ({ page }) => {
     athletes: { id: string }[];
     meetEntries: { id: string; competitionId: string }[];
     meetResults: { entryId: string }[];
+    timeLogs: { workoutId: string }[];
   };
   const snap = (await (await page.request.get(recent())).json()) as Snap;
   const workout = [...snap.workouts].sort((a, b) => b.date.localeCompare(a.date))[0];
@@ -66,6 +71,15 @@ test("ecrãs do treinador sem violações WCAG A/AA", async ({ page }) => {
     "/coach/workouts/new",
   ]) {
     found.push(...(await violations(page, path)));
+  }
+  // A selected cell that already holds a time: its small labels sit on the selection colour. Which cell the
+  // matrix selects first depends on the data, so it is chosen here.
+  const timed = new Set(snap.timeLogs.map((log) => log.workoutId));
+  const withTimes = [...snap.workouts].sort((a, b) => b.date.localeCompare(a.date)).find((item) => timed.has(item.id));
+  if (withTimes) {
+    await violations(page, `/coach/matrix/${withTimes.id}`);
+    await page.getByRole("button", { name: /\d{2}\W\d{2}\W\d{2}/ }).first().click(); // a time such as 01'57"70
+    found.push(...(await scan(page, `/coach/matrix/${withTimes.id} (célula com tempo selecionada)`)));
   }
   expect(found).toEqual([]);
 });
