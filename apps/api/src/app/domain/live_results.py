@@ -26,7 +26,7 @@ from .lenex import LenexAthlete, LenexClub, LenexError, LenexMeet, parse_lenex
 from .lenex_import import process_lenex
 from .models import Athlete, Competition
 from .serializers import as_uuid
-from .splash_pdf import parse_splash_pdf
+from .splash_pdf import parse_splash_pdf, same_swimmer
 
 LIVE_HOSTS = frozenset({"live.swimrankings.net"})
 MIN_INTERVAL = timedelta(minutes=4)
@@ -246,7 +246,10 @@ def _read_file(name: str, data: bytes, athletes: list, course: str | None, deadl
 
 
 def merge_meets(meets: list) -> LenexMeet:
-    """One meet from many per-event files: clubs and swimmers merged by key, swims appended."""
+    """One meet from many per-event files: clubs and swimmers merged by key, swims appended.
+
+    A long list abbreviates ("A." in the 200 m list, "Ana Rita" in the 50 m one): the same surname, year
+    and club with a first name that fits only one swimmer is that swimmer (as within one PDF, see `same_swimmer`)."""
     clubs: dict[str, LenexClub] = {}
     people: dict[str, LenexAthlete] = {}
     for meet in meets:
@@ -255,12 +258,17 @@ def merge_meets(meets: list) -> LenexMeet:
             for person in club.athletes:
                 known = people.get(person.key)
                 if known is None:
+                    fits = [other for other in merged.athletes if same_swimmer(other, person)]
+                    known = fits[0] if len(fits) == 1 else None
+                if known is None:
                     known = LenexAthlete(
                         key=person.key, first_name=person.first_name, last_name=person.last_name, birth_date=person.birth_date,
                         gender=person.gender, license=person.license, birth_year=person.birth_year,
                     )
-                    people[person.key] = known
                     merged.athletes.append(known)
+                elif len(person.first_name) > len(known.first_name):
+                    known.first_name = person.first_name  # prefer the unabbreviated name
+                people.setdefault(person.key, known)
                 known.license = known.license or person.license
                 known.entries.extend(person.entries)
                 known.results.extend(person.results)

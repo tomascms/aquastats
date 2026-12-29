@@ -171,3 +171,35 @@ def test_selection_needs_name_and_year():
     person = LenexAthlete(key="c", first_name="Miguel", last_name="Oliveira", birth_date="2008-03-01", gender="M", license=None)
     assert match_athlete(person, undated)[0] is undated[0]  # own club, unambiguous
     assert match_athlete(person, undated, strict=True)[0] is None  # a selection needs the year on both sides
+
+
+def test_one_namesake_does_not_choose_the_club():
+    # Audit 2026-12 (M10): our club was not in that results list; "M. Tomás" of another club, same year,
+    # matched our "Tomás Modelo Silva", and his swim was saved as ours.
+    from app.domain.lenex import LenexClub, LenexMeet
+    from app.domain.lenex_import import _pick_club
+
+    team = SimpleNamespace(name="Clube Natação Demo")
+    ours = [_ours("Tomás Modelo Silva", "2012-04-01"), _ours("Rita Exemplo", "2011-02-02"), _ours("Tiago Demo", "2012-09-09")]
+
+    def club(name, *people):
+        athletes = [
+            LenexAthlete(key=f"{name}{i}", first_name=first, last_name=last, birth_date=None, gender="M", license=None, birth_year=year)
+            for i, (first, last, year) in enumerate(people)
+        ]
+        return LenexClub(key=name, name=name, code=None, nation=None, athletes=athletes)
+
+    def meet(*clubs):
+        return LenexMeet(name="Torneio", city="Leiria", course="scm", start="2026-12-04", end="2026-12-06", clubs=list(clubs))
+
+    other = club("Associação Exemplo", ("M.", "Tomás", 2012), ("Rui", "Amostra", 2012))
+    assert _pick_club(meet(other), team, ours, None)[0] is None  # the coach chooses
+    # Ours under another name: two of our swimmers, or one with full name and year.
+    two = club("CN Exemplo", ("Rita", "Exemplo", 2011), ("Tiago", "Demo", 2012))
+    assert _pick_club(meet(other, two), team, ours, None)[0] is two
+    one = club("CN Exemplo", ("Rita", "Exemplo", 2011))
+    assert _pick_club(meet(one), team, ours, None)[0] is one
+    # A name like ours still counts on its own.
+    named = club("C. N. Demo", ("Ana", "Ficticia", 2010))
+    assert _pick_club(meet(other, named), team, ours, None)[0] is None
+    assert _pick_club(meet(named), team, ours, None)[0] is named

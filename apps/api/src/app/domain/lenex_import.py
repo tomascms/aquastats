@@ -175,9 +175,25 @@ def _pick_club(meet: LenexMeet, team: Team | None, athletes: list[Athlete], forc
         return None, []
     known, similarity = score(ranked[0])
     runner_up = score(ranked[1]) if len(ranked) > 1 else (0, 0.0)
-    if (known >= 1 and known > runner_up[0]) or similarity >= CLUB_NAME_THRESHOLD:
+    if similarity >= CLUB_NAME_THRESHOLD:
+        return ranked[0], ranked
+    # One swimmer in common is weak proof when the club's name is not ours: a namesake from another club,
+    # "M. Tomás" taken for "Tomás Modelo Silva", a list without years. Then it takes two swimmers, or
+    # one matched by licence or by full name and year; otherwise the coach chooses (live sync keeps waiting).
+    if known > runner_up[0] and (known >= 2 or _strong_match(ranked[0], athletes)):
         return ranked[0], ranked
     return None, ranked
+
+
+def _strong_match(club: LenexClub, athletes: list[Athlete]) -> bool:
+    """A swimmer matched on their own: by licence, or by full name (no initials) and year of birth."""
+    for person in club.athletes:
+        athlete, how = match_athlete(person, athletes, strict=is_selection(club))
+        if athlete is None:
+            continue
+        if how == "license" or (how == "name+year" and all(len(token) > 1 for token in normalize_name(person.name).split())):
+            return True
+    return False
 
 
 def _find_competition(session: Session, team_id: UUID, meet: LenexMeet) -> Competition | None:
