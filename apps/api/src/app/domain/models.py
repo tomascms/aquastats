@@ -311,40 +311,6 @@ class IdempotencyKey(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
-class OutboxEvent(Base):
-    __tablename__ = "outbox_events"
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid_pk)
-    organization_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
-    event_type: Mapped[str] = mapped_column(Text)
-    payload: Mapped[dict] = mapped_column(JSONB)
-    status: Mapped[str] = mapped_column(Text, default="pending")
-    attempts: Mapped[int] = mapped_column(SmallInteger, default=0)
-    max_attempts: Mapped[int] = mapped_column(SmallInteger, default=5)
-    next_retry_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    error_log: Mapped[list] = mapped_column(ARRAY(Text), default=list)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-
-
-class SagaInstance(Base):
-    __tablename__ = "saga_instances"
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid_pk)
-    saga_type: Mapped[str] = mapped_column(Text)
-    status: Mapped[str] = mapped_column(Text)
-    payload: Mapped[dict] = mapped_column(JSONB, default=dict)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-
-
-class SagaLog(Base):
-    __tablename__ = "saga_logs"
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid_pk)
-    saga_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("saga_instances.id"))
-    step: Mapped[str] = mapped_column(Text)
-    status: Mapped[str] = mapped_column(Text)
-    detail: Mapped[dict] = mapped_column(JSONB, default=dict)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-
-
 class AuditLog(Base):
     __tablename__ = "audit_logs"
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid_pk)

@@ -166,6 +166,10 @@ A migração 017 (RGPD) tem de ser aplicada **antes** do deploy da API que a usa
 Estado em 2026-12-09: produção e `staging-hardening` têm até à 021 (`schema_migrations`). A 020 e a 021 foram aplicadas
 nesse dia (ponto de restauro da produção: 11:02:48 UTC); a 021 deixou as 2 equipas de teste com `ml_rede = false`.
 
+A migração 022 é a exceção à ordem habitual: aplica-se **depois** do deploy da API. Só apaga linhas (`outbox_events`,
+`saga_instances` e `saga_logs`, que guardavam o email de cada registo e que nada lia). A API anterior ainda as escreve,
+por isso aplicada antes deixaria para trás o que fosse escrito entre as duas. Repetir não tem efeito.
+
 ### Migração 018 — aplicada (os passos ficam como referência)
 
 `apps/api/db/migrations/018_privacy_rls.sql` só foi testada em Postgres local. Com "autorizo" do dono:

@@ -11,6 +11,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from ..core.client import stored_ip
 from ..core.config import get_settings
+from ..core.idempotency import forget_answers
 from ..core.sessions import issue_refresh, set_auth_cookies, sign_access
 from .athlete_transfer import left_behind_by
 from .models import (
@@ -24,14 +25,11 @@ from .models import (
     MeetResult,
     OAuthAccount,
     Organization,
-    OutboxEvent,
     PasswordResetToken,
     PersonalRecord,
     Profile,
     RaceSession,
     RefreshToken,
-    SagaInstance,
-    SagaLog,
     SeasonPlan,
     Team,
     TeamMember,
@@ -388,6 +386,7 @@ def delete_user_account(session: Session, user: User, request: Request) -> None:
         _purge_athlete(session, athlete.team_id, athlete)
 
     _hand_over(session, user.id)
+    forget_answers(session, user.id)  # other people's answers kept for retries that name them
     for model in (TeamMember, RefreshToken, PasswordResetToken, EmailVerificationToken, IdempotencyKey, OAuthAccount, AuditLog):
         session.execute(delete(model).where(model.user_id == user.id))
     session.execute(delete(Profile).where(Profile.user_id == user.id))
@@ -470,16 +469,6 @@ def provision_role(
     if not approved:
         assert_role_signup_allowed(role)
     stamp = now()
-    saga = SagaInstance(
-        id=uuid4(),
-        saga_type="choose_role",
-        status="running",
-        payload={"user_id": str(user.id), "role": role},
-        created_at=stamp,
-        updated_at=stamp,
-    )
-    session.add(saga)
-    session.flush()
     profile = session.get(Profile, user.id)
     name = profile.full_name if profile else (user.email or "Utilizador")
 
@@ -487,35 +476,10 @@ def provision_role(
         club = (team_name or "").strip()[:80] or f"Equipa de {name}"
         org = Organization(id=uuid4(), name=club, created_at=stamp, updated_at=stamp)
         team = Team(id=uuid4(), organization_id=org.id, name=club, join_code=unique_join_code(session), created_at=stamp, updated_at=stamp)
-        session.add_all(
-            [
-                org,
-                team,
-                TeamMember(id=uuid4(), team_id=team.id, user_id=user.id, status="owner", created_at=stamp),
-                OutboxEvent(
-                    id=uuid4(),
-                    organization_id=org.id,
-                    event_type="coach.registered",
-                    payload={"user_id": str(user.id), "email": user.email},
-                    status="pending",
-                    next_retry_at=stamp,
-                    created_at=stamp,
-                ),
-            ]
-        )
+        session.add_all([org, team, TeamMember(id=uuid4(), team_id=team.id, user_id=user.id, status="owner", created_at=stamp)])
         org_id = org.id
     else:
         org_id = None
-        session.add(
-            OutboxEvent(
-                id=uuid4(),
-                event_type="swimmer.registered",
-                payload={"user_id": str(user.id), "email": user.email},
-                status="pending",
-                next_retry_at=stamp,
-                created_at=stamp,
-            )
-        )
 
     user.role = role
     user.updated_at = stamp
@@ -532,8 +496,6 @@ def provision_role(
             created_at=stamp,
         )
     )
-    saga.status = "completed"
-    session.add(SagaLog(id=uuid4(), saga_id=saga.id, step="provision", status="completed", detail={"role": role}, created_at=stamp))
     return user
 
 
