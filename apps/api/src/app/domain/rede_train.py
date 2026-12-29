@@ -41,6 +41,13 @@ PORQUE = 3
 WIDTH_S = {1: 0.0, 10: 0.1, 100: 1.0}  # precision_cs → width of the time's interval, in seconds
 MAX_MODEL_BYTES = 3_000_000  # the model goes out whole in one response; Vercel's limit is 4.5 MB
 KEEP_MODELS = 7
+# What the device reads from a node (apps/web/src/lib/ml/rede/trees.ts, LgbNode). The rest of LightGBM's dump is training
+# bookkeeping that changes no prediction yet describes the clubs' reps: how many reached each leaf and node (leaf_count,
+# internal_count), their hessian sums and the split gains. A leaf can hold one swimmer's reps alone (audit 2026-12, F6 M6:
+# 40 of 3000 leaves on the synthetic club), and the model goes to every club's coaches: its counts would tell them how
+# many reps that swimmer did under those conditions. Like feature_infos (ruling 20), they stay out of what is stored.
+NODE_KEYS = frozenset({"split_index", "split_feature", "threshold", "decision_type", "default_left", "missing_type",
+                       "internal_value", "left_child", "right_child", "leaf_value"})
 UPDATE_CHUNK = 20_000  # corrections per UPDATE (~3.5 MB of JSON)
 
 
@@ -81,6 +88,15 @@ def _fit(X, y, time_mid, precision_cs):
     dataset = lgb.Dataset(X, label=y, weight=weights(y, time_mid, precision_cs), feature_name=list(COLUMNS),
                           categorical_feature=[COLUMNS.index(c) for c in CATEGORICAL])
     return lgb.train({**LGB_PARAMS, "random_state": SEED}, dataset)
+
+
+def slim_node(node: dict) -> dict:
+    """The node with only what the device reads (NODE_KEYS), its children likewise."""
+    out = {key: value for key, value in node.items() if key in NODE_KEYS}
+    for side in ("left_child", "right_child"):
+        if side in out:
+            out[side] = slim_node(out[side])
+    return out
 
 
 def _factor(residuals: np.ndarray) -> float | None:
@@ -124,6 +140,8 @@ def train_rede(data: RedeData, today: int) -> RedeResult | None:
 
     dump = _fit(X[ok], y[ok], tm[ok], prec[ok]).dump_model()
     dump.pop("feature_infos", None)  # min/max (and category lists) of every feature over every club's reps
+    for tree in dump["tree_info"]:
+        tree["tree_structure"] = slim_node(tree["tree_structure"])
     return RedeResult(dump=dump, conformal={"global": 1.0 if overall is None else overall, "teams": teams},
                       corrections=corrections, n=int(ok.sum()))
 

@@ -5,7 +5,7 @@ import json
 
 import numpy as np
 
-from app.domain.rede_train import CATEGORICAL, COLUMNS, RedeData, train_rede, weights
+from app.domain.rede_train import CATEGORICAL, COLUMNS, NODE_KEYS, RedeData, _fit, slim_node, train_rede, weights
 
 DAY0 = 739_000  # date ordinals, as the endpoint passes them
 SLEEP = COLUMNS.index("sleepDelta")
@@ -99,3 +99,39 @@ def test_deterministic():
     assert "feature_infos" not in a.dump  # per-feature min/max over every club's reps (ruling 20)
     assert a.dump["feature_names"] == list(COLUMNS)
     json.dumps(a.dump, allow_nan=False)  # stored as jsonb and served as JSON
+
+
+
+def _keys(node: dict, seen: set) -> set:
+    seen.update(node)
+    for side in ("left_child", "right_child"):
+        if side in node:
+            _keys(node[side], seen)
+    return seen
+
+
+def test_the_stored_model_has_only_what_the_device_reads():
+    """Audit 2026-12 (F6 M6): a leaf can hold a single swimmer's reps, and the model goes to every club's coaches. The
+    counts per leaf and node (and hessian sums, split gains) told how many reps that swimmer did; the device reads none
+    of them. Stripping them changes no prediction: every field the device reads is kept, value for value."""
+    from pathlib import Path
+    import re
+
+    data = _data()
+    stored = train_rede(data, DAY0 + 90).dump
+    keys = set()
+    for tree in stored["tree_info"]:
+        _keys(tree["tree_structure"], keys)
+    assert keys <= NODE_KEYS
+    assert not keys & {"leaf_count", "internal_count", "leaf_weight", "internal_weight", "split_gain"}
+
+    # The same trees, field for field, as LightGBM's full dump restricted to what the device reads.
+    y = np.log(data.time_mid) - np.log(data.base_mean)
+    full = _fit(data.X, y, data.time_mid, data.precision_cs).dump_model()
+    assert [slim_node(t["tree_structure"]) for t in full["tree_info"]] == [t["tree_structure"] for t in stored["tree_info"]]
+
+    # NODE_KEYS follows the device: every field of trees.ts's LgbNode is kept.
+    source = (Path(__file__).resolve().parents[2] / "web" / "src" / "lib" / "ml" / "rede" / "trees.ts").read_text(encoding="utf-8")
+    node_type = re.search(r"export type LgbNode = \{(.*?)\};", source, re.S).group(1)
+    device = set(re.findall(r"^\s*(\w+)\?:", node_type, re.M))
+    assert device and device <= NODE_KEYS, device - NODE_KEYS
