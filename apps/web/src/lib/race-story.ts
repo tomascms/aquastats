@@ -226,14 +226,55 @@ export function vsBest(now: LeadIn, best: LeadIn): Diff[] {
 
 export type RaceLeadIn = { record: RaceRecord; leadIn: LeadIn };
 
+/** Permutations per test: p is known to ±0,005 around 0,05, and a full profile still costs a few milliseconds. */
+const DRAWS = 2000;
+/** False discovery rate over all of an athlete's candidate lines (Benjamini–Hochberg). */
+const FDR = 0.05;
+
+/** mulberry32: shuffles that are the same on every render and every device for the same races. */
+function seeded(seed: number): () => number {
+  let state = seed | 0;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const hash = (text: string) => [...text].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619), 2166136261);
+
 /**
- * Per distance with 6+ races: best third against worst third (time over that event's best), on taper,
- * sleep and breaks. Says only differences big enough to see: taper drop ≥ 10 points, sleep ≥ 0,5 h.
+ * How often lead-ins shuffled among the same races (no relation at all) give a statistic at least as large: the
+ * permutation p-value. `values` are in race order (best first); `stat` reads the best and the worst `k`.
+ */
+function permutationP<T>(values: T[], k: number, stat: (top: T[], bottom: T[]) => number | null, observed: number, seed: number): number {
+  const random = seeded(seed);
+  const pool = [...values];
+  let asLarge = 0;
+  for (let draw = 0; draw < DRAWS; draw += 1) {
+    for (let i = pool.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    if ((stat(pool.slice(0, k), pool.slice(-k)) ?? 0) >= observed - 1e-9) asLarge += 1;
+  }
+  return (asLarge + 1) / (DRAWS + 1);
+}
+
+/**
+ * Per distance with 6+ races: best third against worst third (time over that event's best), on taper, sleep and
+ * breaks. A line needs a difference big enough to see (taper ≥ 10 points, sleep ≥ 0,5 h, breaks in half the worst
+ * races more) and one that chance rarely makes: lead-ins shuffled among the same races must give it in under 5 % of
+ * shuffles, after Benjamini–Hochberg over all the athlete's candidate lines. Audit 2026-12 (F6 M7): with the size rule
+ * alone, 66 % of athlete × distance groups said "usually coincide" when preparation and races had nothing to do with each
+ * other (82 % of athletes). With 6 races not even a perfect split gets there: 6 races can't show what usually happens.
  */
 export function raceProfileLines(races: RaceLeadIn[]): Msg[] {
   const byDistance = new Map<number, RaceLeadIn[]>();
   for (const race of races) byDistance.set(race.record.distanceM, [...(byDistance.get(race.record.distanceM) ?? []), race]);
-  const out: { weight: number; msg: Msg }[] = [];
+  const candidates: { weight: number; p: number; msg: Msg }[] = [];
+  let tests = 0; // every distance × factor that could be compared; one too small to show counts as p = 1
   for (const [distanceM, list] of byDistance) {
     if (list.length < 6) continue;
     const bestOf = new Map<string, number>();
@@ -243,31 +284,51 @@ export function raceProfileLines(races: RaceLeadIn[]): Msg[] {
     }
     const ranked = [...list].sort((a, b) => a.record.timeS / bestOf.get(`${a.record.stroke}|${a.record.course}`)! - b.record.timeS / bestOf.get(`${b.record.stroke}|${b.record.course}`)!);
     const third = Math.max(2, Math.floor(ranked.length / 3));
-    const top = ranked.slice(0, third);
-    const bottom = ranked.slice(-third);
-    const avg = (group: RaceLeadIn[], value: (li: LeadIn) => number | null) => {
-      const values = group.map((race) => value(race.leadIn)).filter((v): v is number => v != null);
-      return values.length >= 2 ? mean(values) : null;
+    const seed = hash(`${ranked.map((race) => race.record.id).join(",")}|${distanceM}`);
+    const avg = (values: (number | null)[]) => {
+      const known = values.filter((v): v is number => v != null);
+      return known.length >= 2 ? mean(known) : null;
     };
-    const dTop = avg(top, (li) => li.changePct);
-    const dBottom = avg(bottom, (li) => li.changePct);
+    const gap = (top: (number | null)[], bottom: (number | null)[]) => {
+      const t = avg(top);
+      const b = avg(bottom);
+      return t != null && b != null ? Math.abs(t - b) : null;
+    };
+    const taper = ranked.map((race) => race.leadIn.changePct);
+    const dTop = avg(taper.slice(0, third));
+    const dBottom = avg(taper.slice(-third));
+    if (dTop != null && dBottom != null) tests += 1;
     if (dTop != null && dBottom != null && Math.abs(dTop - dBottom) >= 10)
-      out.push({
+      candidates.push({
         weight: Math.abs(dTop - dBottom) / 10,
+        p: permutationP(taper, third, gap, Math.abs(dTop - dBottom), seed ^ 1),
         msg: { key: dTop < dBottom ? "As melhores provas de {d} m costumam coincidir com 2 semanas de volume mais baixo antes." : "As melhores provas de {d} m costumam coincidir com volume igual ou mais alto nas 2 semanas antes.", vars: { d: distanceM } },
       });
-    const sTop = avg(top, (li) => li.sleepH);
-    const sBottom = avg(bottom, (li) => li.sleepH);
+    const sleep = ranked.map((race) => race.leadIn.sleepH);
+    const sTop = avg(sleep.slice(0, third));
+    const sBottom = avg(sleep.slice(-third));
+    if (sTop != null && sBottom != null) tests += 1;
     if (sTop != null && sBottom != null && Math.abs(sTop - sBottom) >= 0.5)
-      out.push({
+      candidates.push({
         weight: Math.abs(sTop - sBottom) / 0.5,
+        p: permutationP(sleep, third, gap, Math.abs(sTop - sBottom), seed ^ 2),
         msg: { key: sTop > sBottom ? "As melhores provas de {d} m costumam coincidir com mais horas de sono nos dias antes." : "As melhores provas de {d} m costumam coincidir com menos horas de sono nos dias antes.", vars: { d: distanceM } },
       });
-    const bTop = top.filter((race) => race.leadIn.breakDays).length / top.length;
-    const bBottom = bottom.filter((race) => race.leadIn.breakDays).length / bottom.length;
-    if (bBottom - bTop >= 0.5) out.push({ weight: 1, msg: { key: "As piores provas de {d} m costumam coincidir com uma paragem nas 3 semanas antes.", vars: { d: distanceM } } });
+    const breaks = ranked.map((race) => (race.leadIn.breakDays ? 1 : 0));
+    const moreBreaks = (top: number[], bottom: number[]) => mean(bottom) - mean(top);
+    const bDiff = moreBreaks(breaks.slice(0, third), breaks.slice(-third));
+    tests += 1;
+    if (bDiff >= 0.5)
+      candidates.push({ weight: 1, p: permutationP(breaks, third, moreBreaks, bDiff, seed ^ 3), msg: { key: "As piores provas de {d} m costumam coincidir com uma paragem nas 3 semanas antes.", vars: { d: distanceM } } });
   }
-  return out
+  // Benjamini–Hochberg over every test: the largest rank i with p(i) ≤ i/m · FDR, and every line up to it.
+  const byP = [...candidates].sort((a, b) => a.p - b.p);
+  let kept = 0;
+  byP.forEach((line, i) => {
+    if (line.p <= ((i + 1) / tests) * FDR) kept = i + 1;
+  });
+  return byP
+    .slice(0, kept)
     .sort((a, b) => b.weight - a.weight)
     .slice(0, 4)
     .map((line) => line.msg);

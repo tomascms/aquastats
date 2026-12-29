@@ -133,3 +133,39 @@ def test_the_ai_reader_never_waits_past_the_runs_deadline(monkeypatch):
     assert timeouts == []
     meet_files_ai.read_meet([page], ours, None, "lcm", deadline=time.monotonic() + 5)
     assert len(timeouts) == 1 and timeouts[0] <= 5
+
+
+def test_a_site_that_stops_sending_at_the_deadline_is_slow_not_broken(monkeypatch):
+    """Audit 2026-12 (A-04, rest): the last wait for bytes is cut to the time left, and its timeout came out as an
+    httpx error instead of the deadline: the index then answered 502 "could not open" instead of "slow", and the
+    trickle test above failed now and then (2 runs in 6 on Windows), whenever a byte came late."""
+    import http.server
+    import threading
+    import time
+
+    import httpx
+
+    class Stall(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Length", "100")
+            self.end_headers()
+            self.wfile.write(b"x")
+            self.wfile.flush()
+            time.sleep(3)  # then nothing until after the deadline
+
+        def log_message(self, *_args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Stall)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setattr(live_results, "assert_safe_url", lambda *_a, **_k: None)
+    try:
+        start = time.monotonic()
+        with httpx.Client() as client, pytest.raises(live_results._OutOfTime):
+            live_results._fetch(client, f"http://127.0.0.1:{server.server_port}/index.html", start + 1.0)
+        assert time.monotonic() - start < 2.5
+    finally:
+        server.shutdown()
+        server.server_close()

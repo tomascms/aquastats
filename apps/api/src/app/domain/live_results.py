@@ -114,16 +114,23 @@ def _fetch(client: httpx.Client, url: str, deadline: float) -> bytes:
     left = deadline - time.monotonic()
     if left <= 0:
         raise _OutOfTime()
-    with client.stream("GET", url, timeout=httpx.Timeout(min(10.0, left), connect=min(5.0, left))) as response:
-        response.raise_for_status()
-        chunks, size = [], 0
-        for chunk in response.iter_bytes():
-            size += len(chunk)
-            if size > MAX_FILE_BYTES:
-                raise ValueError("file too large")
-            if time.monotonic() > deadline:
-                raise _OutOfTime()
-            chunks.append(chunk)
+    try:
+        with client.stream("GET", url, timeout=httpx.Timeout(min(10.0, left), connect=min(5.0, left))) as response:
+            response.raise_for_status()
+            chunks, size = [], 0
+            for chunk in response.iter_bytes():
+                size += len(chunk)
+                if size > MAX_FILE_BYTES:
+                    raise ValueError("file too large")
+                if time.monotonic() > deadline:
+                    raise _OutOfTime()
+                chunks.append(chunk)
+    except httpx.TimeoutException:
+        # A wait for bytes is cut to what was left of the deadline: one that ends at the deadline is the deadline (a
+        # "slow" site, retried on a later visit), not a broken one. A 10 s stall with time to spare stays an error.
+        if time.monotonic() >= deadline - 0.05:
+            raise _OutOfTime() from None
+        raise
     return b"".join(chunks)
 
 

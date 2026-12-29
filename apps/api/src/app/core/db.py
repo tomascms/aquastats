@@ -46,6 +46,8 @@ def _engine(raw_url: str | None = None, *, pool_size: int = 3, max_overflow: int
     url = _normalize_url(raw_url.strip())
     eng = create_engine(
         url,
+        # Errors and logs name the statement, never its values (emails, password hashes, wellness): audit 2026-12, A-19.
+        hide_parameters=True,
         pool_pre_ping=True,
         pool_size=pool_size,
         max_overflow=max_overflow,

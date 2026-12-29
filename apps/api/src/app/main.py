@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hmac
 import logging
+import traceback
 
 import truststore
 
@@ -13,7 +14,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from sqlalchemy import text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm.exc import StaleDataError
 
 from .core.config import get_settings
@@ -101,11 +102,45 @@ _CONFLICT = "Este pedido cruzou-se com outro ao mesmo tempo. Atualiza e tenta de
 _RACE_CODES = {"23505", "23503"}
 
 
+def _database_error(request: Request, exc: DBAPIError) -> JSONResponse:
+    """Logged without values (audit 2026-12, A-19): SQLAlchemy's message carried the statement's parameters (an email,
+    a password hash, a wellness list) into the logs, a third party's. The type, SQLSTATE, table, column, constraint and
+    the code path are enough to find it. Handled here, not by the last-resort handler, which Starlette re-raises for
+    the server to log whole."""
+    orig = exc.orig
+    diag = getattr(orig, "diag", None)
+    code = getattr(orig, "sqlstate", None)
+    if code == "42501" and "row-level security" in (getattr(diag, "message_primary", None) or ""):
+        # A write refused by row-level security: its parent was deleted between the route's check and the write (a
+        # result saved while the meet is deleted). The same race as a foreign key's 23503, caught first by the policy.
+        # A missing GRANT is 42501 too, "permission denied": a deploy error, and stays a 500.
+        logging.getLogger("aquastats.api").warning("conflict %s %s sqlstate=42501 %s", request.method, request.url.path, diag.message_primary)
+        return JSONResponse({"detail": _CONFLICT, "requestId": getattr(request.state, "request_id", None)}, status_code=409)
+    logging.getLogger("aquastats.api").error(
+        "API database error %s %s: %s sqlstate=%s table=%s column=%s constraint=%s\n%s",
+        request.method,
+        request.url.path,
+        type(orig).__name__,
+        code,
+        getattr(diag, "table_name", None),
+        getattr(diag, "column_name", None),
+        getattr(diag, "constraint_name", None),
+        "".join(traceback.format_tb(exc.__traceback__)[-10:]),
+    )
+    detail = "Erro interno." if settings.is_production else f"{type(orig).__name__} (sqlstate {code})"
+    return JSONResponse({"detail": detail, "requestId": getattr(request.state, "request_id", None)}, status_code=500)
+
+
+@app.exception_handler(DBAPIError)
+async def database_errors(request: Request, exc: DBAPIError):
+    return _database_error(request, exc)
+
+
 @app.exception_handler(IntegrityError)
 async def integrity_errors(request: Request, exc: IntegrityError):
     code = getattr(exc.orig, "sqlstate", None)
     if code not in _RACE_CODES:
-        return await hidden_errors(request, exc)
+        return _database_error(request, exc)
     logging.getLogger("aquastats.api").warning("conflict %s %s sqlstate=%s", request.method, request.url.path, code)
     return JSONResponse({"detail": _CONFLICT, "requestId": getattr(request.state, "request_id", None)}, status_code=409)
 
