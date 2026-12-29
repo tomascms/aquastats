@@ -1,5 +1,6 @@
 "use client";
 
+import { shortLabel } from "@/lib/labels";
 import { ChartFrame, TipTarget } from "./chart-tip";
 
 type Cell = { text: string; fill: string; light: boolean; tip: string[] };
@@ -11,7 +12,6 @@ const ROW = 28;
 const LABEL_W = 34;
 /** Narrow columns: name every step-th one so the names never overlap; the tooltip still names each column. */
 export const labelStep = (cw: number) => Math.ceil(LABEL_W / cw);
-const short = (name: string) => (name.length > 14 ? `${name.slice(0, 13)}…` : name);
 
 /** Rows × columns of squares with a value (team cost grid). A null cell draws nothing. */
 export function HeatGrid({
@@ -85,8 +85,9 @@ export function HeatGrid({
         return (
           <g key={row.id}>
             <TipTarget tip={[row.label]} onSelect={onRow && (() => onRow(row.id))} hit={{ x: 0, y: y0, width: ML - 4, height: ROW }}>
-              <text x={0} y={y0 + ROW / 2 + 4} fontSize={12} fill="var(--mist)">
-                {short(row.label)}
+              {/* Long names are shortened on screen; the mark's name is the full one. */}
+              <text x={0} y={y0 + ROW / 2 + 4} fontSize={12} fill="var(--mist)" aria-hidden="true">
+                {shortLabel(row.label)}
               </text>
             </TipTarget>
             {cols.map((col, i) => {

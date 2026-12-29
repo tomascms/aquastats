@@ -8,6 +8,7 @@ import { useSyncExternalStore } from "react";
 import { useT } from "@/i18n/provider";
 import type { RepState } from "@/lib/explained-times";
 import { type Dashboard, type Session, sessionId } from "@/lib/training-dashboard";
+import { shortLabel } from "@/lib/labels";
 import type { Athlete } from "@/lib/types";
 import { Seg } from "./filtros";
 import { type Col, columns, joinNodes, Lnk, Panel, readSet, setName, signedPct, type Vs, workoutLabel } from "./texto";
@@ -240,13 +241,14 @@ function TeamGrid({
           const open = !weekly && onWorkout ? () => onWorkout(col.id) : undefined;
           return (
             <TipTarget key={col.id} tip={[col.long]} onSelect={open} hit={{ x: x - cw / 2, y: 0, width: cw, height: TOP - 2 }}>
+              {/* The shortened title on screen; the mark's name is the full one (col.long). */}
               {i % step === 0 && (
-                <text x={x} y={13} textAnchor="middle" fontSize={11} fill="var(--mute)">
+                <text x={x} y={13} textAnchor="middle" fontSize={11} fill="var(--mute)" aria-hidden="true">
                   {col.label}
                 </text>
               )}
               {col.sub && step === 1 && (
-                <text x={x} y={26} textAnchor="middle" fontSize={10} fill="var(--mute)">
+                <text x={x} y={26} textAnchor="middle" fontSize={10} fill="var(--mute)" aria-hidden="true">
                   {col.sub}
                 </text>
               )}
@@ -258,8 +260,8 @@ function TeamGrid({
           return (
             <g key={a.id}>
               <TipTarget tip={[a.name]} onSelect={onAthlete && (() => onAthlete(a.id))} hit={{ x: 0, y: y0, width: ML - 4, height: rowH }}>
-                <text x={0} y={y0 + 18} fontSize={12} fill="var(--mist)">
-                  {a.name.length > 14 ? `${a.name.slice(0, 13)}…` : a.name}
+                <text x={0} y={y0 + 18} fontSize={12} fill="var(--mist)" aria-hidden="true">
+                  {shortLabel(a.name)}
                 </text>
               </TipTarget>
               {cols.map((col, i) => {

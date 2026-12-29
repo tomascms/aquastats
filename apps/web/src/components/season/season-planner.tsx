@@ -265,11 +265,12 @@ function SeasonWeeks({ plan, workouts, competitions }: { plan: SeasonPlan; worko
                       key={iso}
                       href={`/coach?date=${iso}`}
                       className={`flex min-h-12 flex-col items-center justify-center rounded-lg text-center ${meet ? "bg-coral text-white" : dayWorkouts.length ? "bg-panel-2 text-mist" : "text-mute"} ${iso === today ? "ring-2 ring-pool" : ""}`}
-                      aria-label={`${WEEKDAYS[i]} ${formatDatePt(iso)}${km ? ` · ${km} km` : ""}${meet ? ` · ${t("Competição")}` : ""}`}
+                      // Starts with what the cell shows ("Seg 14 9,1"), so voice control can say it; then the full date.
+                      aria-label={`${WEEKDAYS[i]} ${Number(iso.slice(8, 10))}${km ? ` ${km} km` : ""} · ${formatDatePt(iso)}${meet ? ` · ${t("Competição")}` : ""}`}
                     >
                       <span className="text-[10px]">
                         {WEEKDAYS[i]} {Number(iso.slice(8, 10))}
-                      </span>
+                      </span>{" "}
                       <span className="text-xs font-semibold tabular">{km || "·"}</span>
                     </Link>
                   );
