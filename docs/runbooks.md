@@ -173,6 +173,11 @@ A migração 022 é a exceção à ordem habitual: aplica-se **depois** do deplo
 `saga_instances` e `saga_logs`, que guardavam o email de cada registo e que nada lia). A API anterior ainda as escreve,
 por isso aplicada antes deixaria para trás o que fosse escrito entre as duas. Repetir não tem efeito.
 
+A migração 024 apaga essas três tabelas. Aplica-se depois da 022, com a API da PR #99 ou mais recente no ar (em
+produção desde 29/12/2026). Uma API anterior ainda escreve nelas em cada registo e falharia. Voltar a uma API dessas
+obriga a recriar primeiro as três tabelas: `apps/api/db/schema.sql`, mais as permissões e políticas das migrações
+002 e 011. Repetir não tem efeito.
+
 ### Migração 018 — aplicada (os passos ficam como referência)
 
 `apps/api/db/migrations/018_privacy_rls.sql` só foi testada em Postgres local. Com "autorizo" do dono:

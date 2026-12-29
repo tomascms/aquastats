@@ -5,7 +5,7 @@ column of every table is read as JSON text, and the person's ids, email and name
 appear nowhere: a table added later, an id kept in a JSON list or an answer kept for retries fails it.
 
 The audit found, after a swimmer deleted their account: their email in `outbox_events` and their id in
-`saga_instances` (written at every sign-up, never read, never deleted), and their name, birth date and wellness in the
+`saga_instances` (written at every sign-up, never read, never deleted; migration 024 dropped both), and their name, birth date and wellness in the
 coach's answers kept for retries (`idempotency_keys`, kept until the daily cleanup 31 days later). Withdrawing health
 consent left the wellness there too.
 
@@ -181,3 +181,11 @@ def test_withdrawing_health_consent_leaves_no_wellness_anywhere(world, api_engin
 
     assert swimmer.put("/api/v1/auth/health-consent", json={"grant": False}).status_code == 200
     assert _traces(world, sleep) == {}
+
+
+def test_the_queues_nothing_read_are_gone(world):
+    """Migration 024: outbox_events, saga_instances and saga_logs no longer exist (nothing wrote or read them)."""
+    with psycopg.connect(world.admin_url) as conn:
+        left = [name for name in ("outbox_events", "saga_instances", "saga_logs")
+                if conn.execute("select to_regclass(%s)", (f"public.{name}",)).fetchone()[0] is not None]
+    assert left == []

@@ -28,11 +28,11 @@ Variáveis `SET LOCAL` (transação): não passam de um pedido para outro na poo
 | `athletes` | da equipa | **só a sua ficha** | nada |
 | `time_logs`, `meet_entries`, `meet_results`, `personal_records`, `race_sessions`, `goals`, `hr_sessions`, `polar_links`, `prediction_ledger` | da equipa | **só as suas** | nada |
 | `workouts`, `competitions`, `season_plans`, `attendance_sessions` | da equipa | da equipa (a app filtra o que mostra) | nada |
-| `audit_logs`, `outbox_events`, `team_invites` | da equipa | **nada** | nada |
+| `audit_logs`, `team_invites` | da equipa | **nada** | nada |
 | `users` | a própria + contas da equipa | a própria + treinadores | nada |
 | `profiles`, `refresh_tokens`, `password_reset_tokens`, `email_verification_tokens`, `oauth_accounts`, `idempotency_keys` | só as suas | só as suas | nada |
 | `parental_consents` (017) | as da equipa, só leitura | só a sua, só leitura | nada (escreve só `aquastats_auth`) |
-| `oauth_states`, `saga_instances`, `saga_logs` | nada (só `aquastats_auth`) | nada | nada |
+| `oauth_states` | nada (só `aquastats_auth`) | nada | nada |
 | `schema_migrations` | sem permissão | sem permissão | — |
 
 Escritas: `WITH CHECK` igual à leitura — não se escreve para outra equipa nem (atleta) para outro atleta.
