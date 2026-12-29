@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-import hmac
 import ipaddress
 
 from starlette.requests import Request
 
 from .config import get_settings
+from .digest import compare
 
 
 def _valid_ip(value: str | None) -> str | None:
@@ -22,7 +22,7 @@ def client_ip(request: Request) -> str:
     # The Cloudflare Worker passes the visitor's address in x-aquastats-client-ip; its own subrequest headers
     # carry the Worker's egress address. Believed only with a valid x-edge-auth, so a direct caller can't forge it.
     token = getattr(settings, "edge_auth_token", "")
-    if token and hmac.compare_digest(request.headers.get("x-edge-auth") or "", token):
+    if token and compare(request.headers.get("x-edge-auth") or "", token):
         ip = _valid_ip(request.headers.get("x-aquastats-client-ip"))
         if ip:
             return ip

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hmac
 import logging
 import traceback
 
@@ -18,6 +17,7 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm.exc import StaleDataError
 
 from .core.config import get_settings
+from .core.digest import compare
 from .core.db import auth_engine, engine
 from .core.migrations import run_migrations
 from .core.observability import init_observability
@@ -172,7 +172,7 @@ def ready(request: Request):
     current = get_settings()
     token = current.edge_auth_token.strip()
     sent = request.headers.get("x-edge-auth", "")
-    if not (hmac.compare_digest(sent, token) if token else not current.is_production):
+    if not (compare(sent, token) if token else not current.is_production):
         return JSONResponse({"detail": "Origem não autorizada."}, status_code=403)
     if engine is None:
         return JSONResponse({"ok": False, "detail": "DATABASE_URL em falta"}, status_code=503)

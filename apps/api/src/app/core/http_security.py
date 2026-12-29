@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import hashlib
-import hmac
 import logging
 import re
 import secrets
@@ -13,13 +12,14 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
 from .config import get_settings
+from .digest import compare
 from .rate_limit import check_rate_limit
 
 _REQUEST_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
 _request_log = logging.getLogger("aquastats.request")
 _JOIN_CODE = re.compile(r"/auth/join/[^/]+")  # a team's join code is a credential: never in the logs
 
-# Re-export for existing imports
+# Re-export for existing imports (compare: sessions, OAuth states, privacy links)
 from .client import client_ip  # noqa: F401
 
 
@@ -48,7 +48,7 @@ class RequestIdMiddleware(BaseHTTPMiddleware):
 class EdgeAuthMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         token = get_settings().edge_auth_token.strip()
-        if token and not hmac.compare_digest(request.headers.get("x-edge-auth", ""), token):
+        if token and not compare(request.headers.get("x-edge-auth", ""), token):
             return JSONResponse({"detail": "Origem não autorizada."}, status_code=403)
         return await call_next(request)
 
@@ -188,7 +188,7 @@ class BlobBodyMiddleware:
         parsed = urlparse(url)
         allowed = (
             bool(edge and token)
-            and hmac.compare_digest(dict(headers).get(b"x-edge-auth", b"").decode("latin-1"), edge)
+            and compare(dict(headers).get(b"x-edge-auth", b""), edge)
             and scope.get("path", "").startswith(_UPLOAD_PREFIXES)
             and parsed.scheme == "https"
             and parsed.port is None
@@ -306,5 +306,3 @@ def new_token(nbytes: int = 32) -> str:
     return secrets.token_urlsafe(nbytes)
 
 
-def compare(a: str, b: str) -> bool:
-    return hmac.compare_digest(a, b)
