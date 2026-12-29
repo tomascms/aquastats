@@ -189,11 +189,6 @@ def world() -> World:
     admin = _with_db(ADMIN_URL, DB_NAME)
     with psycopg.connect(admin, autocommit=False) as conn:
         a, b = _seed_team(conn, "A"), _seed_team(conn, "B")
-        for team in (a, b):  # nothing writes the outbox any more (migration 022); a row each keeps its policy tested
-            conn.execute("insert into outbox_events (organization_id, event_type, payload, next_retry_at) values (%s, 'test', '{}', now())", (team.org,))
-        saga = uuid.uuid4()
-        conn.execute("insert into saga_instances (id, saga_type, status) values (%s, 'provision', 'completed')", (saga,))
-        conn.execute("insert into saga_logs (saga_id, step, status) values (%s, 'provision', 'completed')", (saga,))
         conn.execute("insert into oauth_states (state, code_verifier, nonce, expires_at) values ('s', 'v', 'n', now() + interval '5 minutes')")
         conn.commit()
     return World(admin_url=admin, api_url=_with_db(ADMIN_URL, DB_NAME, user=API_ROLE),

@@ -30,7 +30,6 @@ TEAM_OF = {
     "meet_results": "(select c.team_id from meet_entries me join competitions c on c.id = me.competition_id where me.id = meet_results.entry_id)",
     "personal_records": "(select a.team_id from athletes a where a.id = personal_records.athlete_id)",
     "audit_logs": "(select t.id from teams t where t.organization_id = audit_logs.organization_id)",
-    "outbox_events": "(select t.id from teams t where t.organization_id = outbox_events.organization_id)",
 }
 # Athlete a row belongs to: a swimmer sees only their own.
 ATHLETE_OF = {
@@ -46,12 +45,12 @@ ATHLETE_OF = {
     "prediction_ledger": "athlete_id",
     "ml_rede_rows": "athlete_id",
 }
-COACH_ONLY = {"audit_logs", "outbox_events", "team_invites"}
+COACH_ONLY = {"audit_logs", "team_invites"}
 # Readable from any team, written only in system context: the network model (each club is served only its own
 # conformal factor by the API, domain/rede.py).
 ANY_TEAM = {"ml_rede_models"}
 USER_OWNED = {"profiles", "idempotency_keys", "refresh_tokens", "password_reset_tokens", "email_verification_tokens", "oauth_accounts"}
-SYSTEM_ONLY = {"oauth_states", "saga_instances", "saga_logs"}
+SYSTEM_ONLY = {"oauth_states"}
 NOT_FOR_THE_API = {"schema_migrations"}
 
 
