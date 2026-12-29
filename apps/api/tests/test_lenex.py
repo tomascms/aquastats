@@ -203,3 +203,20 @@ def test_one_namesake_does_not_choose_the_club():
     named = club("C. N. Demo", ("Ana", "Ficticia", 2010))
     assert _pick_club(meet(other, named), team, ours, None)[0] is None
     assert _pick_club(meet(named), team, ours, None)[0] is named
+
+
+def test_import_keeps_the_licence_already_on_file():
+    """A licence is only filled in when missing (audit, M10): overwriting it on a name-and-year match would make a wrong
+    match stick, because the next import matches by licence first and the other swimmer's results keep landing here."""
+    from uuid import uuid4
+
+    from app.domain.lenex_import import _enrich_athlete
+    from app.domain.models import Athlete
+
+    known = Athlete(id=uuid4(), name="Rita Modelo", date_of_birth=date(2010, 5, 5), extra={"license": "111"})
+    _enrich_athlete(known, _person("Rita", "Modelo", "2010-05-05", license="222"))
+    assert known.extra["license"] == "111"
+
+    blank = Athlete(id=uuid4(), name="Rita Modelo", date_of_birth=None, extra={})
+    _enrich_athlete(blank, _person("Rita", "Modelo", "2010-05-05", license="222"))
+    assert blank.extra["license"] == "222" and blank.date_of_birth == date(2010, 5, 5)
