@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AuthFrame } from "@/components/auth/auth-frame";
@@ -12,6 +12,7 @@ import { useT, useTDynamic } from "@/i18n/provider";
 import { homeFor } from "@/lib/auth";
 import { api, formatApiError, type ApiError } from "@/lib/api";
 import { normalizeInvite, writeInviteCookie } from "@/lib/invite";
+import { useKeepTyped } from "@/lib/keep-typed";
 import { safeNext } from "@/lib/safe-next";
 import { useAppState, useAuthBoot } from "@/lib/store";
 
@@ -36,6 +37,10 @@ export function LoginForm({ turnstileSiteKey = "" }: { turnstileSiteKey?: string
   const [captcha, setCaptcha] = useState("");
   const [captchaRound, setCaptchaRound] = useState(0);
   const [consent, setConsent] = useState(EMPTY_CONSENT);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+  useKeepTyped(emailRef, setEmail);
+  useKeepTyped(passwordRef, setPassword);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -153,6 +158,7 @@ export function LoginForm({ turnstileSiteKey = "" }: { turnstileSiteKey?: string
         <label className="block text-base font-medium text-mist" htmlFor="auth-email">
           {t("Email")}
           <input
+            ref={emailRef}
             id="auth-email"
             type="email"
             value={email}
@@ -168,6 +174,7 @@ export function LoginForm({ turnstileSiteKey = "" }: { turnstileSiteKey?: string
           <label htmlFor="auth-password">{t("Palavra-passe")}</label>
           <span className="relative mt-1.5 block">
             <input
+              ref={passwordRef}
               id="auth-password"
               type={showPassword ? "text" : "password"}
               value={password}

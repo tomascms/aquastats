@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { AuthFrame } from "@/components/auth/auth-frame";
 import { PasswordStrength } from "@/components/ui/password-strength";
 import { api, formatApiError, type ApiError } from "@/lib/api";
+import { useKeepTyped } from "@/lib/keep-typed";
 import { safeNext } from "@/lib/safe-next";
 import { useT } from "@/i18n/provider";
 
@@ -15,6 +16,8 @@ export default function ResetPage() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const passwordRef = useRef<HTMLInputElement>(null);
+  useKeepTyped(passwordRef, setPassword);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -39,6 +42,7 @@ export default function ResetPage() {
         <label className="block text-sm" htmlFor="reset-password">
           {t("Palavra-passe")}
           <input
+            ref={passwordRef}
             id="reset-password"
             type="password"
             value={password}
