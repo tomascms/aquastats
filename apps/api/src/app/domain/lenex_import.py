@@ -381,7 +381,9 @@ def _best_per_event(results: list) -> list:
 def _enrich_athlete(athlete: Athlete, person: LenexAthlete) -> None:
     extra = dict(athlete.extra or {})
     changed = False
-    if person.license and extra.get("license") != person.license:
+    # Only a missing licence is filled in. Overwriting one on a name-and-year match would make a wrong match stick:
+    # the next import matches by licence first (match_athlete), so the other swimmer's results would keep landing here.
+    if person.license and not extra.get("license"):
         extra["license"] = person.license
         changed = True
     if person.gender in {"M", "F"} and extra.get("gender") not in {"M", "F"}:
