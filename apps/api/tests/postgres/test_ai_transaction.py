@@ -15,7 +15,7 @@ from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import create_engine, text
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import InternalError, OperationalError
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
@@ -42,7 +42,9 @@ def strict_session(world):
 def test_without_a_keepalive_postgres_cuts_the_waiting_transaction(strict_session):
     strict_session.execute(text("SELECT 1"))
     time.sleep(WAIT_S)
-    with pytest.raises(OperationalError):
+    # Postgres 16 just closes the connection (OperationalError); 18 first says why, 25P03 idle-in-transaction
+    # session timeout, which psycopg raises as InternalError. Either way the transaction is gone.
+    with pytest.raises((OperationalError, InternalError)):
         strict_session.execute(text("SELECT 1"))
 
 
