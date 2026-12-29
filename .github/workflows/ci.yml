@@ -73,9 +73,12 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: pytest -q
       - name: Dependency audit (pip-audit)
+        # CVE-2026-92786 (lightgbm <= 4.7.0, no fixed release yet) is an out-of-bounds write while parsing a crafted
+        # text model. The API only loads models it has just trained from numbers (domain/rede_train.py) and never a
+        # model file from outside, so it is not reachable here. Drop the ignore when Dependabot offers a fixed lightgbm.
         run: |
           pip install pip-audit
-          pip-audit -r requirements.txt -r requirements-dev.txt
+          pip-audit -r requirements.txt -r requirements-dev.txt --ignore-vuln CVE-2026-92786
 
   web:
     name: Web (typegen, tsc, lint, tests, npm audit)
