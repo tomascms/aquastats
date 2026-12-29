@@ -291,7 +291,7 @@ Vercel com o endpoint dela e novo deploy) ou copiar só as linhas necessárias. 
 | 5xx nos logs `aquastats.request` (`status >= 500`) | Ver o `requestId` nos logs; se começou com um deploy, reverter |
 | Dados de outra equipa visíveis | Reverter já o deploy; rodar `SESSION_SECRET`; rever logs de acesso; avisar os afetados |
 | Erros de BD em todos os pedidos | Neon em baixo ou sem compute: consola Neon → estado do endpoint (`/health/ready` só responde com `x-edge-auth`, não é público) |
-| Cronometragem lenta | Logs: `PUT /times` ms; muitos snapshots em paralelo → mais instâncias (`--max-instances`) |
+| Cronometragem lenta | Logs: `PUT /times` ms; muitos snapshots em paralelo → painel Vercel (duração e instâncias da função) e CPU do compute na Neon |
 | Fuga de segredo | Rodar no fornecedor, atualizar o segredo, novo deploy, revogar o antigo; correr gitleaks |
 
 ### Violação de dados
@@ -349,7 +349,9 @@ O SLO está em "Objetivos".
   - Pedidos: `jsonPayload.logger="aquastats.request"`; erros do servidor com `jsonPayload.status>=500`.
   - Erros do browser: `jsonPayload.logger="aquastats.client_error"` (campos `route`, `error`, `stack`).
   - Arranques falhados: erros de *function invocation* no deploy novo.
-  - Leitor de IA: `"own reader failed"` / `"own meet reader failed"` (o `aquastats-ai` falhou; o Gemini substitui).
+  - Leitor de IA: `"own reader failed"` (regulamentos: o `aquastats-ai` falhou e o Gemini substitui) e
+    `"own meet reader failed"` (PDFs de resultados e listas: não há substituto; fica o que o leitor de texto do Splash
+    encontrou).
 - Workers: painel Cloudflare → Workers → `aquastats-web` / `aquastats-ai` → Observability (logs persistentes).
 - Saúde: `https://aquastats.net/api/v1/health` → `aquastats-api`. A prontidão da BD (`/health/ready`, acorda o Neon) só responde com
   `x-edge-auth`: o site recusa-a (404), não é verificável publicamente; um pedido por minuto gastaria ~183 CU-h/mês.

@@ -33,7 +33,7 @@ def verify_database_role(engine, settings: Settings | None = None, auth_engine=N
 
     The name check in validate_settings is not enough: a role can be altered by hand (as aquastats_app was).
     The check fails closed: if the database stays unreachable after the retries the instance does not start
-    (Cloud Run starts another), because an unverified role could be one that skips RLS.
+    (the platform starts another), because an unverified role could be one that skips RLS.
     """
     settings = settings or get_settings()
     if engine is None or not settings.is_production:
@@ -79,7 +79,7 @@ def validate_settings(settings: Settings | None = None) -> None:
         if not settings.app_url.startswith("https://"):
             errors.append("APP_URL deve ser https:// em produção.")
         if not settings.trust_proxy:
-            errors.append("TRUST_PROXY=true em produção (Cloud Run + Cloudflare).")
+            errors.append("TRUST_PROXY=true em produção (Vercel + Cloudflare).")
         if len(settings.edge_auth_token.strip()) < 32:
             errors.append("EDGE_AUTH_TOKEN (>=32 caracteres) é obrigatório em produção: sem ele a origem aceita qualquer pedido.")
         if not settings.database_enable_rls:

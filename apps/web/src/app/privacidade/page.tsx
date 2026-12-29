@@ -101,7 +101,7 @@ export default async function PrivacyPage() {
           <li>Neon (database, EU — Frankfurt).</li>
           <li>Cloudflare (website hosting, bot protection with Turnstile, reading PDF files with Workers AI).</li>
           <li>Vercel (API servers in the EU — Frankfurt, logs, temporary storage of uploads above 4 MB).</li>
-          <li>Google (Google sign-in, reading meet documents with Gemini).</li>
+          <li>Google (Google sign-in, reading meet regulations with Gemini).</li>
           <li>Resend (sending emails).</li>
           <li>Polar (only if the athlete connects their Polar account, to import heart rate).</li>
         </ul>

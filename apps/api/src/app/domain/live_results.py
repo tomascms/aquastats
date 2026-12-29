@@ -30,7 +30,7 @@ from .splash_pdf import parse_splash_pdf
 LIVE_HOSTS = frozenset({"live.swimrankings.net"})
 MIN_INTERVAL = timedelta(minutes=4)
 MAX_FILES_PER_RUN = 200
-# ponytail: runs inside the request that opened the app; a background job (Cloud Scheduler) when meets get big.
+# ponytail: runs inside the request that opened the app; a cron of the aquastats-ai Worker when meets get big.
 RUN_BUDGET_S = 25.0
 MAX_FILE_BYTES = 15 * 1024 * 1024
 LINK_RE = re.compile(r'href="([^"#?<>]+\.(?:pdf|lxf))"', re.IGNORECASE)

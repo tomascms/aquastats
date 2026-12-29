@@ -48,7 +48,7 @@ erDiagram
   athletes ||--o{ prediction_ledger : "previsões (cascata)"
 ```
 
-Esquema completo: `apps/api/db/schema.sql` + migrações `apps/api/db/migrations/` (001–014). Tempos únicos por
+Esquema completo: `apps/api/db/schema.sql` + migrações numeradas em `apps/api/db/migrations/`. Tempos únicos por
 (treino, bloco, atleta, repetição). O ledger é só de inserção; sai por cascata com o atleta, o treino ou a equipa.
 
 ## Isolamento

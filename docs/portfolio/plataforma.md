@@ -1,7 +1,7 @@
 # Aquastats — resumo para CV
 
-- Construí e opero uma plataforma de gestão de equipas de natação (Next.js 16 em Cloudflare Workers, FastAPI em
-  Cloud Run, PostgreSQL/Neon), feita para o telemóvel à beira da piscina, em PT e EN.
+- Construí e opero uma plataforma de gestão de equipas de natação (Next.js 16 em Cloudflare Workers, FastAPI na
+  Vercel, PostgreSQL/Neon), feita para o telemóvel à beira da piscina, em PT e EN.
 - Desenhei o isolamento entre equipas na base de dados (RLS por equipa e por papel, duas roles de menor
   privilégio) e verifiquei-o com 49 testes contra Postgres real (matriz por tabela e papel).
 - Tornei a cronometragem segura em concorrência (upsert ordenado pela hora da edição): de 5 falhas em 8 gravações
