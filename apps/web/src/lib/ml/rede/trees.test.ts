@@ -24,6 +24,34 @@ describe("árvores da rede no aparelho", () => {
     rows.forEach((x, i) => assert.ok(Math.abs(evaluate(model, x) - F.predictions[i]) < 1e-9, `linha ${i}`));
   });
 
+  it("um valor quase zero (|x| <= 1e-35 em float32) conta como 0, como no LightGBM (auditoria I-01)", () => {
+    const oneSplit = (threshold: number, missing: string, defaultLeft: boolean): RedeModel => ({
+      ...model,
+      columns: ["a"],
+      categorical: [],
+      dump: {
+        tree_info: [{
+          tree_structure: {
+            split_feature: 0, threshold, decision_type: "<=", default_left: defaultLeft, missing_type: missing,
+            internal_value: 0, left_child: { leaf_value: -1 }, right_child: { leaf_value: 1 },
+          },
+        }],
+      },
+    });
+    const row = (value: number) => Float32Array.of(value);
+    // The bin edge just below zero: the row's -1e-35 is 0 for LightGBM, so it goes right; -1e-34 still goes left.
+    const edge = oneSplit(-Math.fround(1e-35), "None", true);
+    assert.equal(evaluate(edge, row(-1e-35)), 1);
+    assert.equal(evaluate(edge, row(-1e-34)), -1);
+    assert.equal(evaluate(edge, row(0)), 1);
+    // missing_type Zero: 1e-35 is "zero", so the default side (right here), not 1e-35 <= 5.
+    const zero = oneSplit(5, "Zero", false);
+    assert.equal(evaluate(zero, row(1e-35)), 1);
+    assert.equal(evaluate(zero, row(1e-34)), -1);
+    // NaN is not touched: missing_type NaN still sends it to the default side.
+    assert.equal(evaluate(oneSplit(5, "NaN", false), row(NaN)), 1);
+  });
+
   it("soma de attribute + valor das raízes = evaluate", () => {
     rows.forEach((x, i) => {
       const a = attribute(model, x);

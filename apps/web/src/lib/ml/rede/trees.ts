@@ -24,13 +24,17 @@ export type RedeModel = {
   conformal: number;
 };
 
-const K_ZERO = 1e-35; // LightGBM's kZeroThreshold
+// LightGBM's kZeroThreshold is the float literal 1e-35f: 1.0000000180025095e-35 as a double. The rows are float32 here
+// too, so 1e-35 as a double would leave a row's own -1e-35 on the other side of the bin edge at -1e-35.
+const K_ZERO = Math.fround(1e-35);
 
 const isLeaf = (n: LgbNode) => n.split_feature === undefined;
 const valueOf = (n: LgbNode) => (isLeaf(n) ? n.leaf_value! : n.internal_value!);
 
 function goesLeft(n: LgbNode, x: Float32Array): boolean {
   let v = x[n.split_feature!];
+  // LightGBM drops |x| <= kZeroThreshold from the row before predicting (c_api RowFunctionFromDenseMatric): read as 0.
+  if (Math.abs(v) <= K_ZERO) v = 0;
   const missing = n.missing_type ?? "None";
   if (n.decision_type === "==") {
     if (Number.isNaN(v)) {
