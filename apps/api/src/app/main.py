@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 import traceback
 
@@ -8,6 +9,8 @@ import truststore
 truststore.inject_into_ssl()
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.openapi.utils import get_openapi
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
@@ -88,6 +91,12 @@ async def runtime_errors(request: Request, exc: RuntimeError):
     return JSONResponse({"detail": "Erro interno.", "requestId": getattr(request.state, "request_id", None)}, status_code=500)
 
 
+@app.exception_handler(RequestValidationError)
+async def validation_errors(request: Request, exc: RequestValidationError):
+    # The same answer as parse_body: FastAPI's default lists each error with the input it got, repeating the request.
+    return JSONResponse({"detail": "Dados inválidos.", "requestId": getattr(request.state, "request_id", None)}, status_code=422)
+
+
 @app.exception_handler(StarletteHTTPException)
 async def http_errors(request: Request, exc: StarletteHTTPException):
     # 503s are raised on purpose with a message for the user (e.g. mail provider down); other 5xx stay opaque.
@@ -159,6 +168,31 @@ async def hidden_errors(request: Request, exc: Exception):
     logging.exception("API error %s %s", request.method, request.url.path)
     detail = str(exc) if not settings.is_production else "Erro interno."
     return JSONResponse({"detail": detail, "requestId": getattr(request.state, "request_id", None)}, status_code=500)
+
+
+# Every error answers {"detail": text, "requestId"}. The contract says so, not FastAPI's default 422 with a list
+# (audit I-04: the contract fuzzing found the 422 of 10 operations outside the schema).
+ERROR_SCHEMA = {
+    "title": "Erro",
+    "type": "object",
+    "required": ["detail"],
+    "properties": {"detail": {"type": "string"}, "requestId": {"anyOf": [{"type": "string"}, {"type": "null"}]}},
+}
+
+
+def _openapi() -> dict:
+    if app.openapi_schema is None:
+        schema = get_openapi(title=app.title, version=app.version, routes=app.routes)
+        schema = json.loads(json.dumps(schema).replace('"#/components/schemas/HTTPValidationError"', '"#/components/schemas/Erro"'))
+        schemas = schema.setdefault("components", {}).setdefault("schemas", {})
+        schemas.pop("HTTPValidationError", None)
+        schemas.pop("ValidationError", None)
+        schemas["Erro"] = ERROR_SCHEMA
+        app.openapi_schema = schema
+    return app.openapi_schema
+
+
+app.openapi = _openapi  # type: ignore[method-assign]
 
 
 @app.get("/api/v1/health")
