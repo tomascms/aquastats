@@ -113,3 +113,19 @@ export function ageFromDob(dob?: string): number | null {
   if (m < 0 || (m === 0 && now.getDate() < birth.getDate())) age -= 1;
   return age;
 }
+
+/**
+ * A long name shortened for a chart axis to whole words ("Ana Margarida Silva" → "Ana Margarida…"): the words on screen
+ * are words of the full name, which the mark carries for screen readers and voice control (WCAG 2.5.3). A single
+ * word longer than the room is cut.
+ */
+export function shortLabel(text: string, max = 14): string {
+  if (text.length <= max) return text;
+  let out = "";
+  for (const word of text.split(" ")) {
+    const next = out ? `${out} ${word}` : word;
+    if (next.length > max - 1) break;
+    out = next;
+  }
+  return `${out || text.slice(0, max - 1)}…`;
+}

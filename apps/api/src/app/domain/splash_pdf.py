@@ -86,6 +86,19 @@ START_GIVEN_FIRST_RE = re.compile(
 SESSION_RE = re.compile(r"^\d+\s*-\s*.*?(?P<kind>Eliminat\w*|Finais|Final|Heats|Finals)", re.IGNORECASE)
 SPLIT_PAIR_RE = re.compile(rf"(?P<at>\d{{2,4}})m:\s*(?P<cum>{TIME})")
 LAP_HEADER_RE = re.compile(r"\b(\d{2,4})m\b")
+# Long club names run into the time ("Clube Demo da Marinha3:22.29 157 45.31 …"). Without a space, the
+# given-names layout took the first lap as the swim's time.
+GLUED_TIME_RE = re.compile(rf"(?<=[^\W\d_])(?={TIME}(?:\s|$))")
+# Long surnames run into the year of birth too ("Sofia Exemplo, DEMONSTRACAO15 Clube Demo …"): the line was lost.
+GLUED_YEAR_RE = re.compile(r"(?<=[A-ZÀ-ÖØ-Þ]{2})(?=\d{2}\s)")
+# Disqualified or absent: some printouts still show the time ("DSQ E., EXEMPLO 19 Clube Demo 1:19.30"). Not a result.
+DISQUALIFIED_RE = re.compile(r"(?:DSQ|DNS|DNF|DQ)(?![a-z])")
+# Some printouts give the age, not the year of birth ("Lugar Nome Idade Clube …", "Rank Age Time Pts"):
+# 14 there is 14 years old, never 2014. The organiser chooses the columns, so the header is the only clue.
+AGE_HEADER_RE = re.compile(r"Idade|\bAge\b|\bAG\b|\bAlter\b|\bEdad\b", re.IGNORECASE)
+# Nobody swims 50 m in under 18 s (the world record pace is about 20 s): a faster "time" is a lap or a
+# points column read in its place.
+FASTEST_S_PER_50M = 18.0
 
 
 def _seconds(value: str) -> float:
@@ -116,6 +129,7 @@ class _Person:
     gender: str | None = None
     results: list[LenexResult] = field(default_factory=list)
     entries: list[LenexEntry] = field(default_factory=list)
+    age: int | None = None  # printed instead of the year of birth (see AGE_HEADER_RE)
 
 
 @dataclass
@@ -205,6 +219,7 @@ def parse_splash_pdf(data: bytes) -> ParsedPdf:
     course = "scm" if re.search(pool_25, joined, re.IGNORECASE | re.MULTILINE) else "lcm"
 
     people: dict[str, _Person] = {}
+    groups: dict[str, list[str]] = {}
     event: dict | None = None
     event_date: str | None = None
     session_time: str | None = None
@@ -212,6 +227,7 @@ def parse_splash_pdf(data: bytes) -> ParsedPdf:
     session_round = "heat"
     round_ = "heat"
     lap_columns: list[int] = []
+    ages = False
     category: str | None = None
     last_result: tuple[_Person, LenexResult] | None = None
 
@@ -246,8 +262,9 @@ def parse_splash_pdf(data: bytes) -> ParsedPdf:
                 elif re.search(r"\bElimin|\bHeats?\b|\bSéries\b", line, re.IGNORECASE):
                     round_ = "heat"
                 continue
-            if line.startswith("Lugar") or line.startswith("Place") or line.startswith("Pista") or line.startswith("Lane"):
+            if line.startswith(("Lugar", "Place", "Pista", "Lane")) or re.match(r"Rank\b", line):
                 lap_columns = [int(value) for value in LAP_HEADER_RE.findall(line)]
+                ages = bool(AGE_HEADER_RE.search(line))
                 continue
             if kind == "results" and re.fullmatch(r"(?:Juvenis|Juniores|Seniores|Absolutos|Infantis|Cadetes|Masters|Open|Sub\s?\d+|Juvenis [AB]|Infantis [AB]|Juniors|Seniors|Youth|Men|Women|Open Men|Open Women|\d{2}\s*-\s*\d{2}(?:\s*years)?)", line, re.IGNORECASE):
                 category = line
@@ -267,21 +284,23 @@ def parse_splash_pdf(data: bytes) -> ParsedPdf:
                             last_result[1].splits.append(LenexSplit(at_m=at_m, time_s=_seconds(cum)))
                     last_result[1].splits.sort(key=lambda split: split.at_m)
                     continue
-                parsed = _result_line(line, {**event, "round": round_, "category": category}, lap_columns, event_date, reference_year)
+                parsed = _result_line(line, {**event, "round": round_, "category": category, "ages": ages}, lap_columns, event_date, reference_year)
                 if parsed:
                     person, result = parsed
-                    stored = _person(people, person)
+                    stored = _person(people, groups, person)
                     same = [r for r in stored.results if (r.stroke, r.distance_m, r.round) == (result.stroke, result.distance_m, result.round)]
                     if same:
                         last_result = None  # the same swim printed twice (e.g. per category): keep the first
                     else:
                         stored.results.append(result)
                         last_result = (stored, result)
+                else:
+                    last_result = None  # laps under a line we could not read are that swimmer's, not the one above's
             else:
-                parsed_entry = _start_line(line, {**event, "round": round_}, heat, event_date, session_time, reference_year)
+                parsed_entry = _start_line(line, {**event, "round": round_, "ages": ages}, heat, event_date, session_time, reference_year)
                 if parsed_entry:
                     person, entry = parsed_entry
-                    stored = _person(people, person)
+                    stored = _person(people, groups, person)
                     if not any((e.stroke, e.distance_m, e.round) == (entry.stroke, entry.distance_m, entry.round) for e in stored.entries):
                         stored.entries.append(entry)
 
@@ -310,12 +329,22 @@ def parse_splash_pdf(data: bytes) -> ParsedPdf:
     return ParsedPdf(kind=kind, meet=LenexMeet(name=name, city=city, course=course, start=start, end=end, clubs=list(clubs.values())))
 
 
-def _person(people: dict[str, _Person], person: _Person) -> _Person:
-    key = f"{_fold(person.last)}|{_fold(person.first)[:1]}|{person.year}|{_fold(person.club)}"
-    stored = people.get(key)
-    if stored is None:
+def _person(people: dict[str, _Person], groups: dict[str, list[str]], person: _Person) -> _Person:
+    """The same swimmer printed again (another event, a category list, "MODELO, F." in a long list) is one
+    person. Two swimmers who only share surname, initial, year and club are not: twins Ana and Alice stay two."""
+    born = person.year or (f"a{person.age}" if person.age is not None else "")
+    group = f"{_fold(person.last)}|{born}|{_fold(person.club)}"
+    first = _fold(person.first)
+    keys = groups.setdefault(group, [])
+    same = [key for key in keys if _same_first(_fold(people[key].first), first)]
+    if len(same) != 1:  # someone new, or an initial that fits two of them: never guess
+        key, n = f"{group}|{first}", 2
+        while key in people:
+            key, n = f"{group}|{first}#{n}", n + 1
         people[key] = person
+        keys.append(key)
         return person
+    stored = people[same[0]]
     if len(person.first) > len(stored.first):  # prefer the unabbreviated name
         stored.first = person.first
     stored.license = stored.license or person.license
@@ -323,11 +352,32 @@ def _person(people: dict[str, _Person], person: _Person) -> _Person:
     return stored
 
 
+def _same_first(a: str, b: str) -> bool:
+    """Folded first names of one person: equal, or one abbreviates the other ("g" / "goncalomaria")."""
+    return bool(a) and bool(b) and (a.startswith(b) or b.startswith(a))
+
+
+def same_swimmer(a: LenexAthlete, b: LenexAthlete) -> bool:
+    """Two readings, from per-event PDFs of one meet, that may be one swimmer: same surname, year (or age) and club
+    (the key without its first name) and first names that agree. The caller still needs a single candidate."""
+    return a.key.rsplit("|", 1)[0] == b.key.rsplit("|", 1)[0] and _same_first(_fold(a.first_name), _fold(b.first_name))
+
+
+def _born(yob: str | None, event: dict, reference_year: int) -> tuple[int | None, int | None]:
+    """(year of birth, age) from the two digits printed after the name."""
+    if not yob:
+        return None, None
+    return (None, int(yob)) if event.get("ages") else (_year(yob, reference_year), None)
+
+
 def _title(value: str) -> str:
     return " ".join(part.capitalize() for part in value.split())
 
 
 def _result_line(line: str, event: dict, lap_columns: list[int], event_date: str | None, reference_year: int):
+    line = GLUED_YEAR_RE.sub(" ", GLUED_TIME_RE.sub(" ", line))
+    if DISQUALIFIED_RE.match(line):
+        return None
     match = RESULT_RE.match(line)
     if match and match["status"] == "WDR":
         return None
@@ -351,8 +401,8 @@ def _result_line(line: str, event: dict, lap_columns: list[int], event_date: str
         elif re.fullmatch(TIME, token):
             laps.append(_seconds(token))
     time_s = _seconds(match["time"])
-    if time_s <= 0:
-        return None
+    if time_s < event["dist"] / 50 * FASTEST_S_PER_50M:
+        return None  # a lap or a points column, not this swim's time
     splits: list[LenexSplit] = []
     if lap_columns and laps and len(laps) == len(lap_columns):
         # Columns are lap times when they add up to the final; cumulative when the last equals it.
@@ -364,13 +414,15 @@ def _result_line(line: str, event: dict, lap_columns: list[int], event_date: str
                     splits.append(LenexSplit(at_m=at_m, time_s=running))
         elif abs(laps[-1] - time_s) <= 0.02:
             splits = [LenexSplit(at_m=at_m, time_s=value) for at_m, value in zip(lap_columns, laps) if at_m < event["dist"]]
+    year, age = _born(match["yob"], event, reference_year)
     person = _Person(
         last=_title(match["last"]),
         first=first,
-        year=_year(match["yob"], reference_year) if match["yob"] else None,
+        year=year,
         club=club,
         license=match.groupdict().get("lic") or match.groupdict().get("lic_first"),
         gender=event["gender"],
+        age=age,
     )
     result = LenexResult(
         stroke=event["stroke"],
@@ -400,13 +452,15 @@ def _start_line(line: str, event: dict, heat: int | None, event_date: str | None
     if not first or not club:
         return None
     entry_time = None if not match["entry"] or match["entry"] == "NT" else _seconds(match["entry"])
+    year, age = _born(match["yob"], event, reference_year)
     person = _Person(
         last=_title(match["last"]),
         first=first,
-        year=_year(match["yob"], reference_year),
+        year=year,
         club=club,
         license=match["lic"],
         gender=event["gender"],
+        age=age,
     )
     entry = LenexEntry(
         stroke=event["stroke"],

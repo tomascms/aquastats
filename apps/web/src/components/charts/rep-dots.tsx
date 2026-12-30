@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useT } from "@/i18n/provider";
 import type { RepState } from "@/lib/explained-times";
+import { shortLabel } from "@/lib/labels";
 import { ChartFrame, TipTarget } from "./chart-tip";
 import { STATE_FILL } from "./legend";
 
@@ -73,7 +74,7 @@ export function RepDots({
           return (
             <g key={row.id}>
               <text x={0} y={cy + 4} fontSize={12} fill="var(--mist)">
-                {row.label.length > 14 ? `${row.label.slice(0, 13)}…` : row.label}
+                {shortLabel(row.label)}
               </text>
               {row.points.map((point, i) => (
                 <TipTarget key={i} tip={point.tip} hit={{ x: x(point.pct) - 5, y: cy - 5, width: 10, height: 10 }}>

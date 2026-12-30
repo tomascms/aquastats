@@ -153,7 +153,6 @@ def _seed_team(conn: psycopg.Connection, label: str) -> Team:
     )
     conn.execute("insert into team_invites (team_id, email, role, token_hash, expires_at, created_by) values (%s, %s, 'swimmer', %s, %s, %s)", (t.team, f"convite@{label.lower()}.test", uuid.uuid4().hex, now + timedelta(days=7), t.coach))
     conn.execute("insert into audit_logs (organization_id, user_id, action, resource_type) values (%s, %s, 'test.seed', 'team')", (t.org, t.coach))
-    conn.execute("insert into outbox_events (organization_id, event_type, payload, next_retry_at) values (%s, 'test', '{}', %s)", (t.org, now))
     for i, aid in enumerate(t.athletes):
         for rep in (1, 2):
             rep_id = conn.execute(
@@ -190,9 +189,6 @@ def world() -> World:
     admin = _with_db(ADMIN_URL, DB_NAME)
     with psycopg.connect(admin, autocommit=False) as conn:
         a, b = _seed_team(conn, "A"), _seed_team(conn, "B")
-        saga = uuid.uuid4()
-        conn.execute("insert into saga_instances (id, saga_type, status) values (%s, 'provision', 'completed')", (saga,))
-        conn.execute("insert into saga_logs (saga_id, step, status) values (%s, 'provision', 'completed')", (saga,))
         conn.execute("insert into oauth_states (state, code_verifier, nonce, expires_at) values ('s', 'v', 'n', now() + interval '5 minutes')")
         conn.commit()
     return World(admin_url=admin, api_url=_with_db(ADMIN_URL, DB_NAME, user=API_ROLE),

@@ -11,7 +11,6 @@ from app.schemas.payloads import (
     UpdateAthleteBody,
     parse_body,
 )
-from app.domain.outbox import fail_outbox
 
 
 def test_valid_password_requires_eight_chars_and_mix():
@@ -106,34 +105,3 @@ def test_athlete_profile_accepts_frontend_payload():
     )
     assert body.name == "Atleta"
     assert body.seedRecords == []
-
-
-def test_outbox_failure_retries_with_backoff():
-    class Event:
-        attempts = 2
-        max_attempts = 5
-        error_log = []
-        status = "processing"
-        next_retry_at = None
-
-    event = Event()
-    fail_outbox(None, event, RuntimeError("temporary provider error"))
-
-    assert event.status == "pending"
-    assert event.next_retry_at is not None
-    assert event.error_log == ["temporary provider error"]
-
-
-def test_outbox_failure_moves_to_dead_letter():
-    class Event:
-        attempts = 5
-        max_attempts = 5
-        error_log = []
-        status = "processing"
-        next_retry_at = None
-
-    event = Event()
-    fail_outbox(None, event, RuntimeError("permanent provider error"))
-
-    assert event.status == "dead_letter"
-    assert event.error_log == ["permanent provider error"]

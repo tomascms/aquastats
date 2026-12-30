@@ -571,6 +571,15 @@ function applyTimeDraft(draft: TimeSavePayload, nextStroke: string) {
   });
 }
 
+/**
+ * The time itself can never be saved: invalid (400, 413, 422) or its workout or athlete gone (404, 410). Everything
+ * else is sent again: no network, 5xx, 429, a race between phones (409), an expired session (401), and a refusal that
+ * depends on who sends it (403): another coach of the team may still save it from this phone.
+ */
+function refusedForGood(error: ApiError): boolean {
+  return [400, 404, 410, 413, 422].includes(error.status);
+}
+
 function withoutStale(row: TimeLog & { stale?: boolean }): TimeLog {
   const log = { ...row };
   delete log.stale;
@@ -618,6 +627,18 @@ async function persistTimeDraft(draft: TimeSavePayload, nextStroke: string) {
     }));
   } catch (error) {
     const apiError = error as ApiError;
+    if (refusedForGood(apiError)) {
+      // Sending it again every 5 s would never work, and with the workout deleted on another phone the cell is not even
+      // on screen: the time stayed on this phone, invisible, sent again forever (audit I-02). It goes, and says why.
+      setState((current) => ({
+        ...current,
+        timeLogs: draft.deleting ? current.timeLogs : current.timeLogs.filter((log) => !(timeLogKey(log) === key && log.pending)),
+        timeDeletes: current.timeDeletes.filter((item) => item.idempotencyKey !== draft.idempotencyKey),
+      }));
+      // Clearing a time whose workout or athlete is gone already did what it meant to.
+      if (!(draft.deleting && apiError.status === 404)) toast.error(tx("Um tempo não foi gravado."), formatApiError(apiError));
+      throw error;
+    }
     if (!draft.deleting) {
       setState((current) => ({
         ...current,

@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { AuthFrame } from "@/components/auth/auth-frame";
 import { api } from "@/lib/api";
+import { useKeepTyped } from "@/lib/keep-typed";
 import { safeNext } from "@/lib/safe-next";
 import { useT } from "@/i18n/provider";
 
@@ -13,6 +14,8 @@ export default function ForgotPage() {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [devUrl, setDevUrl] = useState("");
+  const emailRef = useRef<HTMLInputElement>(null);
+  useKeepTyped(emailRef, setEmail);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -55,6 +58,7 @@ export default function ForgotPage() {
           <label className="block text-sm" htmlFor="forgot-email">
             {t("Email")}
             <input
+              ref={emailRef}
               id="forgot-email"
               type="email"
               value={email}

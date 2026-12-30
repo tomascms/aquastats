@@ -877,10 +877,13 @@ function Row({
             ) : (
               <span className="text-mute/50">—</span>
             )}
+            {/* On the selection colour the muted grey falls below 4.5:1 (WCAG 1.4.3); the deep blue keeps ~7.8:1. */}
             {logHasTime(log) && (
-              <span className="mt-0.5 block text-[9px] text-mute">{strokeLabel(log?.stroke) || "—"}</span>
+              <span className={`mt-0.5 block text-[9px] ${selected ? "text-aqua-2" : "text-mute"}`}>{strokeLabel(log?.stroke) || "—"}</span>
             )}
-            {hasFinal && splits > 0 && <span className="mt-0.5 block text-[9px] text-mute">+{splits}</span>}
+            {hasFinal && splits > 0 && (
+              <span className={`mt-0.5 block text-[9px] ${selected ? "text-aqua-2" : "text-mute"}`}>+{splits}</span>
+            )}
           </button>
         );
       })}

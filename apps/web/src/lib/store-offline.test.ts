@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { it, mock } from "node:test";
 import { actions, emptyParts, getSnapshot, hydrate, pendingCount } from "./store";
+import { getToasts } from "./toast";
 import type { CellRef, TimeParts } from "./types";
 
 // The pool deck: no network, a phone shared by coaches, two phones on the same time. A fake API in memory,
@@ -51,6 +52,8 @@ type Row = Record<string, unknown> & { editedAt: number; by: string };
 const server = {
   online: true,
   failTimes: false,
+  // Workouts deleted on another phone: the API answers 404 for their times.
+  gone: new Set<string>(),
   user: null as Coach | null,
   rows: new Map<string, Row>(),
   answers: new Map<string, { body: string; reply: unknown }>(),
@@ -116,6 +119,7 @@ globalThis.fetch = (async (input: string | URL | Request, init: RequestInit = {}
     const body = JSON.parse(String(init.body)) as Record<string, unknown>;
     server.timeRequests.push({ by: user.id, workoutId: String(body.workoutId) });
     if (server.failTimes) return json({ detail: "Serviço indisponível." }, 503);
+    if (server.gone.has(String(body.workoutId))) return json({ detail: "Treino não encontrado." }, 404);
     if (body.workoutId !== workoutOf(user.teamId)) return json({ detail: "Treino não encontrado." }, 404);
     // Same key: the stored answer; same key with another body: refused, as the API does.
     const idem = `${user.id}:${new Headers(init.headers).get("Idempotency-Key")}`;
@@ -343,5 +347,33 @@ it("the old shared list on a phone: each team's coach only gets their own team's
   await signIn(coachB);
   assert.equal(server.rows.get(keyOf(coachB.teamId, 9))?.ss, 45);
   assert.equal(storage.getItem("aquastats-pending-times-v1"), null);
+  await actions.logout();
+});
+
+it("a time refused for good (its workout deleted on another phone) stops being sent, and the coach is told", async () => {
+  await signIn(coachA);
+  server.gone.add(workoutOf(coachA.teamId));
+  await type(coachA.teamId, time("30", "12"), 7);
+  assert.equal(unsent(), 0, "still waiting to be sent");
+  assert.equal(onScreen(coachA.teamId, 7), undefined);
+  assert.equal(storage.getItem(`aquastats-pending-v2:${coachA.teamId}`), null, "still kept on the phone");
+  assert.ok(getToasts().some((item) => item.message === "Um tempo não foi gravado." && item.detail?.includes("Treino não encontrado.")));
+  const sent = sentBy(coachA).length;
+  await actions.sendPendingTimes();
+  assert.equal(sentBy(coachA).length, sent, "sent again");
+  server.gone.clear();
+  await actions.logout();
+});
+
+it("a refusal that may pass (the API down for a while) keeps the time, and sends it later", async () => {
+  await signIn(coachA);
+  server.failTimes = true;
+  await type(coachA.teamId, time("31", "02"), 8);
+  assert.equal(unsent(), 1);
+  server.failTimes = false;
+  await actions.sendPendingTimes();
+  await idle();
+  assert.equal(unsent(), 0);
+  assert.equal(server.rows.get(keyOf(coachA.teamId, 8))?.cc, 2);
   await actions.logout();
 });

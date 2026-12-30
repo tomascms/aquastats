@@ -8,7 +8,7 @@ const H2 = "pt-2 text-xl font-semibold tracking-tight";
 const LIST = "list-disc space-y-1 pl-5 text-mute";
 const NOTE = "rounded-lg border border-line bg-aqua-soft px-3 py-2 text-mist";
 // Same date as TERMS_VERSION in apps/api/src/app/domain/privacy.py.
-const UPDATED = new Date("2026-12-09T12:00:00");
+const UPDATED = new Date("2026-12-20T12:00:00");
 const CNPD = "https://www.cnpd.pt";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -101,7 +101,7 @@ export default async function PrivacyPage() {
           <li>Neon (database, EU — Frankfurt).</li>
           <li>Cloudflare (website hosting, bot protection with Turnstile, reading PDF files with Workers AI).</li>
           <li>Vercel (API servers in the EU — Frankfurt, logs, temporary storage of uploads above 4 MB).</li>
-          <li>Google (Google sign-in, reading meet documents with Gemini).</li>
+          <li>Google (Google sign-in, reading meet regulations with Gemini).</li>
           <li>Resend (sending emails).</li>
           <li>Polar (only if the athlete connects their Polar account, to import heart rate).</li>
         </ul>
@@ -116,7 +116,7 @@ export default async function PrivacyPage() {
           <li>When you delete the account, all your data is deleted at once, with no anonymised copies.</li>
           <li>Health and wellbeing data of a child under 13: until consent is withdrawn.</li>
           <li>Single-use links: 30 minutes (password), 24 hours (email confirmation), 7 days (consent request).</li>
-          <li>Server logs, expired tokens and IP addresses in the activity log: up to 30 days. Database recovery history: up to 7 days.</li>
+          <li>Server logs, expired tokens, and the IP address and browser kept in the activity log: up to 30 days. Database recovery history: up to 7 days.</li>
           <li>Athletes without an account created by the club: deleted after 3 years without activity, warning the coach 30 days before.</li>
           <li>Coach account requests: until they are decided.</li>
         </ul>
@@ -249,8 +249,8 @@ export default async function PrivacyPage() {
         <li>Dados de saúde e bem-estar de um menor de 13 anos: até a autorização ser retirada.</li>
         <li>Links de uso único: 30 minutos (palavra-passe), 24 horas (confirmar email), 7 dias (pedido de autorização).</li>
         <li>
-          Registos do servidor, tokens expirados e endereços IP do registo de atividade: até 30 dias. Histórico de recuperação
-          da base de dados: até 7 dias.
+          Registos do servidor, tokens expirados, e o endereço IP e o browser guardados no registo de atividade: até 30 dias.
+          Histórico de recuperação da base de dados: até 7 dias.
         </li>
         <li>Atletas sem conta criados pelo clube: apagados após 3 anos sem atividade, com aviso ao treinador 30 dias antes.</li>
         <li>Pedidos de conta de treinador: até serem decididos.</li>

@@ -143,3 +143,21 @@ acordo do clube" (sem esse acesso não há relatório, e sem relatório não há
 - Só se gravam previsões das sessões abertas no próprio dia antes de haver tempo; sessões cronometradas de outra forma
   não dão pares.
 - Os limiares de D1 e D4 não assentam em dados do `rede@1.0`: são escolhas de relevância, fixadas pelo dono.
+
+## 10. Alterações antes de D0 (subsecções datadas)
+
+### 10.1 2026-12-29: avaliador das árvores no aparelho igual ao LightGBM em valores quase zero
+
+- **O que muda:** o avaliador das árvores no aparelho (`apps/web/src/lib/ml/rede/trees.ts`) passa a ler um valor com
+  |x| ≤ 1e-35 como 0, como o LightGBM faz antes de prever. O limite é o `kZeroThreshold` do LightGBM, o literal
+  `1e-35f`, que é float32.
+- **Porquê:** a auditoria de pré-lançamento (achado I-01) comparou o avaliador com o LightGBM em 6402 linhas de
+  casos-limite. Uma linha foi para o outro ramo: tinha um valor de exatamente −1e-35, num limiar de −1e-35. Com a
+  correção ficam iguais as 6402, a 1e-9.
+- **O que não muda:**
+  - o modelo e a sua chave (`modelo`, `featureVersion`, `baseVersion`);
+  - os critérios, os limiares, as datas e os olhares.
+
+  As features reais não têm valores nesse intervalo; o 0 exato já era tratado igual. Por isso nenhuma previsão real
+  muda.
+- **Quando:** commitado antes de D0 e antes do primeiro tempo do piloto.

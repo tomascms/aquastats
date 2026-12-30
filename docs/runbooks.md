@@ -166,6 +166,18 @@ A migração 017 (RGPD) tem de ser aplicada **antes** do deploy da API que a usa
 Estado em 2026-12-09: produção e `staging-hardening` têm até à 021 (`schema_migrations`). A 020 e a 021 foram aplicadas
 nesse dia (ponto de restauro da produção: 11:02:48 UTC); a 021 deixou as 2 equipas de teste com `ml_rede = false`.
 
+A migração 023 segue a ordem habitual (antes do deploy): dá à `aquastats_auth` o direito de limpar o browser
+(`user_agent`) do registo de atividade aos 30 dias, como já faz ao IP. Sem ela, a retenção diária falha.
+
+A migração 022 é a exceção à ordem habitual: aplica-se **depois** do deploy da API. Só apaga linhas (`outbox_events`,
+`saga_instances` e `saga_logs`, que guardavam o email de cada registo e que nada lia). A API anterior ainda as escreve,
+por isso aplicada antes deixaria para trás o que fosse escrito entre as duas. Repetir não tem efeito.
+
+A migração 024 apaga essas três tabelas. Aplica-se depois da 022, com a API da PR #99 ou mais recente no ar (em
+produção desde 29/12/2026). Uma API anterior ainda escreve nelas em cada registo e falharia. Voltar a uma API dessas
+obriga a recriar primeiro as três tabelas: `apps/api/db/schema.sql`, mais as permissões e políticas das migrações
+002 e 011. Repetir não tem efeito.
+
 ### Migração 018 — aplicada (os passos ficam como referência)
 
 `apps/api/db/migrations/018_privacy_rls.sql` só foi testada em Postgres local. Com "autorizo" do dono:
@@ -293,7 +305,7 @@ Vercel com o endpoint dela e novo deploy) ou copiar só as linhas necessárias. 
 | 5xx nos logs `aquastats.request` (`status >= 500`) | Ver o `requestId` nos logs; se começou com um deploy, reverter |
 | Dados de outra equipa visíveis | Reverter já o deploy; rodar `SESSION_SECRET`; rever logs de acesso; avisar os afetados |
 | Erros de BD em todos os pedidos | Neon em baixo ou sem compute: consola Neon → estado do endpoint (`/health/ready` só responde com `x-edge-auth`, não é público) |
-| Cronometragem lenta | Logs: `PUT /times` ms; muitos snapshots em paralelo → mais instâncias (`--max-instances`) |
+| Cronometragem lenta | Logs: `PUT /times` ms; muitos snapshots em paralelo → painel Vercel (duração e instâncias da função) e CPU do compute na Neon |
 | Fuga de segredo | Rodar no fornecedor, atualizar o segredo, novo deploy, revogar o antigo; correr gitleaks |
 
 ### Violação de dados
@@ -351,7 +363,9 @@ O SLO está em "Objetivos".
   - Pedidos: `jsonPayload.logger="aquastats.request"`; erros do servidor com `jsonPayload.status>=500`.
   - Erros do browser: `jsonPayload.logger="aquastats.client_error"` (campos `route`, `error`, `stack`).
   - Arranques falhados: erros de *function invocation* no deploy novo.
-  - Leitor de IA: `"own reader failed"` / `"own meet reader failed"` (o `aquastats-ai` falhou; o Gemini substitui).
+  - Leitor de IA: `"own reader failed"` (regulamentos: o `aquastats-ai` falhou e o Gemini substitui) e
+    `"own meet reader failed"` (PDFs de resultados e listas: não há substituto; fica o que o leitor de texto do Splash
+    encontrou).
 - Workers: painel Cloudflare → Workers → `aquastats-web` / `aquastats-ai` → Observability (logs persistentes).
 - Saúde: `https://aquastats.net/api/v1/health` → `aquastats-api`. A prontidão da BD (`/health/ready`, acorda o Neon) só responde com
   `x-edge-auth`: o site recusa-a (404), não é verificável publicamente; um pedido por minuto gastaria ~183 CU-h/mês.

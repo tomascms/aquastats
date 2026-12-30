@@ -27,7 +27,7 @@ src/app/
   core/            configuração, sessões, RLS (rls.py, tenant.py), passwords, rate limit, SSRF, idempotência,
                    segurança HTTP, email, observabilidade, verificações de arranque
   domain/          regras: comandos e consultas, Lenex, SPLASH, regulamentos (meet_rules*), SwimRankings, Polar,
-                   frequência cardíaca, objetivos, previsões, transferência de atletas, outbox
+                   frequência cardíaca, objetivos, previsões, transferência de atletas
   routes/          auth_routes, data_routes, coach_request_routes, integration_routes
   schemas/         modelos de entrada e saída
 db/

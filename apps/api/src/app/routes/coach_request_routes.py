@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from ..core.config import get_settings
 from ..core.db import get_auth_session
+from ..core.digest import compare
 from ..core.mail import send_mail
 from ..core.passwords import clean_text
 from ..core.sessions import current_user_payload, token_is_current
@@ -51,7 +52,7 @@ def _read_token(session: Session, token: str) -> tuple[User, dict]:
         data, signature = token.split(".", 1)
     except ValueError:
         raise invalid
-    if not hmac.compare_digest(signature, _sign(data.encode())):
+    if not compare(signature, _sign(data.encode())):
         raise invalid
     try:
         body = json.loads(base64.urlsafe_b64decode(data + "=" * (-len(data) % 4)))

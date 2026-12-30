@@ -19,6 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
+from ..core.db import held_while_waiting
 from .commands import _audit, _now, _owned_athlete
 from .lenex import LenexAthlete, LenexClub, LenexError, LenexMeet, name_score, normalize_name, parse_lenex
 from .models import Athlete, Competition, MeetEntry, MeetResult, Team
@@ -56,7 +57,8 @@ def process_file(session: Session, payload: dict, body: dict, request) -> dict:
                 except LenexError:
                     header = None
                 course = meet.course if meet else (detect_course(" ".join(" ".join(pages[:3]).split())) or "lcm")
-                ai_meet = read_meet(pages, athletes, header, course)
+                with held_while_waiting(session):
+                    ai_meet = read_meet(pages, athletes, header, course)
                 if ai_meet is not None:
                     meet = ai_meet
         if meet is None:
@@ -173,9 +175,25 @@ def _pick_club(meet: LenexMeet, team: Team | None, athletes: list[Athlete], forc
         return None, []
     known, similarity = score(ranked[0])
     runner_up = score(ranked[1]) if len(ranked) > 1 else (0, 0.0)
-    if (known >= 1 and known > runner_up[0]) or similarity >= CLUB_NAME_THRESHOLD:
+    if similarity >= CLUB_NAME_THRESHOLD:
+        return ranked[0], ranked
+    # One swimmer in common is weak proof when the club's name is not ours: a namesake from another club,
+    # "M. Tomás" taken for "Tomás Modelo Silva", a list without years. Then it takes two swimmers, or
+    # one matched by licence or by full name and year; otherwise the coach chooses (live sync keeps waiting).
+    if known > runner_up[0] and (known >= 2 or _strong_match(ranked[0], athletes)):
         return ranked[0], ranked
     return None, ranked
+
+
+def _strong_match(club: LenexClub, athletes: list[Athlete]) -> bool:
+    """A swimmer matched on their own: by licence, or by full name (no initials) and year of birth."""
+    for person in club.athletes:
+        athlete, how = match_athlete(person, athletes, strict=is_selection(club))
+        if athlete is None:
+            continue
+        if how == "license" or (how == "name+year" and all(len(token) > 1 for token in normalize_name(person.name).split())):
+            return True
+    return False
 
 
 def _find_competition(session: Session, team_id: UUID, meet: LenexMeet) -> Competition | None:
@@ -363,7 +381,9 @@ def _best_per_event(results: list) -> list:
 def _enrich_athlete(athlete: Athlete, person: LenexAthlete) -> None:
     extra = dict(athlete.extra or {})
     changed = False
-    if person.license and extra.get("license") != person.license:
+    # Only a missing licence is filled in. Overwriting one on a name-and-year match would make a wrong match stick:
+    # the next import matches by licence first (match_athlete), so the other swimmer's results would keep landing here.
+    if person.license and not extra.get("license"):
         extra["license"] = person.license
         changed = True
     if person.gender in {"M", "F"} and extra.get("gender") not in {"M", "F"}:

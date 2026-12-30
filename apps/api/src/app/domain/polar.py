@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import hmac
 import os
 import time
 import urllib.parse
@@ -25,6 +24,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..core.config import get_settings
+from ..core.digest import compare
 from ..core.google_oauth import read_oauth_state, sign_oauth_state
 from ..core.ssrf import assert_safe_url
 from .commands import _now
@@ -107,7 +107,7 @@ def finish(session: Session, code: str, state: str, nonce: str | None) -> None:
     data = read_oauth_state(state)
     if not data or data.get("k") != "polar":
         raise HTTPException(status_code=400, detail="Ligação à Polar expirou. Tenta outra vez.")
-    if not nonce or not hmac.compare_digest(str(data.get("n") or ""), _nonce_hash(nonce)):
+    if not nonce or not compare(str(data.get("n") or ""), _nonce_hash(nonce)):
         raise HTTPException(status_code=400, detail="Ligação à Polar tem de ser concluída no mesmo browser.")
     assert_safe_url(TOKEN_URL)
     with _client() as client:

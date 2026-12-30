@@ -46,7 +46,7 @@ export function HrAttach({ athleteId, workoutId, session }: { athleteId: string;
         <button
           type="button"
           disabled={busy}
-          className="underline-offset-2 hover:text-ink hover:underline disabled:opacity-50"
+          className="underline-offset-2 hover:text-mist hover:underline disabled:opacity-50"
           onClick={() => input.current?.click()}
         >
           {busy ? t("A ler ficheiro…") : t("♥ Juntar ficheiro do relógio (.FIT/.TCX)")}

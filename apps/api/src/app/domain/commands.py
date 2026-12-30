@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
 from ..core.client import stored_ip
+from ..core.idempotency import forget_answers
 from ..core.passwords import clean_text
 from .privacy import require_health_consent
 from .models import (
@@ -21,7 +22,6 @@ from .models import (
     MeetEntry,
     MeetResult,
     Organization,
-    OutboxEvent,
     PersonalRecord,
     Profile,
     RaceSession,
@@ -90,20 +90,6 @@ def _audit(session: Session, payload: dict, action: str, resource_type: str, res
             ip_address=stored_ip(request),
             user_agent=(request.headers.get("user-agent") or "")[:300],
             request_id=getattr(request.state, "request_id", None),
-            created_at=_now(),
-        )
-    )
-
-
-def _outbox(session: Session, payload: dict, event_type: str, body: dict) -> None:
-    session.add(
-        OutboxEvent(
-            id=uuid4(),
-            organization_id=payload.get("org_uuid"),
-            event_type=event_type,
-            payload=body,
-            status="pending",
-            next_retry_at=_now(),
             created_at=_now(),
         )
     )
@@ -334,7 +320,6 @@ def create_athlete(session: Session, payload: dict, body: dict, request) -> dict
     session.add(row)
     session.flush()
     _audit(session, payload, "athlete.create", "athlete", row.id, request)
-    _outbox(session, payload, "athlete.created", {"id": str(row.id)})
     return athlete_out(row)
 
 
@@ -443,6 +428,7 @@ def _purge_athlete(session: Session, team_id, athlete: Athlete) -> None:
         if len(marks) != len(sheet.marks or []):
             sheet.marks = marks
             flag_modified(sheet, "marks")
+    forget_answers(session, aid)  # answers kept for retries (theirs and their coaches') held their name and wellness
     session.flush()
     session.delete(athlete)
     session.flush()
@@ -494,7 +480,6 @@ def create_workout(session: Session, payload: dict, body: dict, request) -> dict
     session.add(row)
     session.flush()
     _audit(session, payload, "workout.create", "workout", row.id, request)
-    _outbox(session, payload, "workout.created", {"id": str(row.id)})
     return workout_out(row)
 
 
@@ -681,7 +666,6 @@ def create_competition(session: Session, payload: dict, body: dict, request) -> 
     session.add(row)
     session.flush()
     _audit(session, payload, "meet.create", "competition", row.id, request)
-    _outbox(session, payload, "meet.created", {"id": str(row.id)})
     return competition_out(row)
 
 

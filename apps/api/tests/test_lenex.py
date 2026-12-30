@@ -171,3 +171,52 @@ def test_selection_needs_name_and_year():
     person = LenexAthlete(key="c", first_name="Miguel", last_name="Oliveira", birth_date="2008-03-01", gender="M", license=None)
     assert match_athlete(person, undated)[0] is undated[0]  # own club, unambiguous
     assert match_athlete(person, undated, strict=True)[0] is None  # a selection needs the year on both sides
+
+
+def test_one_namesake_does_not_choose_the_club():
+    # Audit 2026-12 (M10): our club was not in that results list; "M. Tomás" of another club, same year,
+    # matched our "Tomás Modelo Silva", and his swim was saved as ours.
+    from app.domain.lenex import LenexClub, LenexMeet
+    from app.domain.lenex_import import _pick_club
+
+    team = SimpleNamespace(name="Clube Natação Demo")
+    ours = [_ours("Tomás Modelo Silva", "2012-04-01"), _ours("Rita Exemplo", "2011-02-02"), _ours("Tiago Demo", "2012-09-09")]
+
+    def club(name, *people):
+        athletes = [
+            LenexAthlete(key=f"{name}{i}", first_name=first, last_name=last, birth_date=None, gender="M", license=None, birth_year=year)
+            for i, (first, last, year) in enumerate(people)
+        ]
+        return LenexClub(key=name, name=name, code=None, nation=None, athletes=athletes)
+
+    def meet(*clubs):
+        return LenexMeet(name="Torneio", city="Leiria", course="scm", start="2026-12-04", end="2026-12-06", clubs=list(clubs))
+
+    other = club("Associação Exemplo", ("M.", "Tomás", 2012), ("Rui", "Amostra", 2012))
+    assert _pick_club(meet(other), team, ours, None)[0] is None  # the coach chooses
+    # Ours under another name: two of our swimmers, or one with full name and year.
+    two = club("CN Exemplo", ("Rita", "Exemplo", 2011), ("Tiago", "Demo", 2012))
+    assert _pick_club(meet(other, two), team, ours, None)[0] is two
+    one = club("CN Exemplo", ("Rita", "Exemplo", 2011))
+    assert _pick_club(meet(one), team, ours, None)[0] is one
+    # A name like ours still counts on its own.
+    named = club("C. N. Demo", ("Ana", "Ficticia", 2010))
+    assert _pick_club(meet(other, named), team, ours, None)[0] is None
+    assert _pick_club(meet(named), team, ours, None)[0] is named
+
+
+def test_import_keeps_the_licence_already_on_file():
+    """A licence is only filled in when missing (audit, M10): overwriting it on a name-and-year match would make a wrong
+    match stick, because the next import matches by licence first and the other swimmer's results keep landing here."""
+    from uuid import uuid4
+
+    from app.domain.lenex_import import _enrich_athlete
+    from app.domain.models import Athlete
+
+    known = Athlete(id=uuid4(), name="Rita Modelo", date_of_birth=date(2010, 5, 5), extra={"license": "111"})
+    _enrich_athlete(known, _person("Rita", "Modelo", "2010-05-05", license="222"))
+    assert known.extra["license"] == "111"
+
+    blank = Athlete(id=uuid4(), name="Rita Modelo", date_of_birth=None, extra={})
+    _enrich_athlete(blank, _person("Rita", "Modelo", "2010-05-05", license="222"))
+    assert blank.extra["license"] == "222" and blank.date_of_birth == date(2010, 5, 5)

@@ -85,7 +85,7 @@ export function ForaNormal({
                     <Sparkline label={t(m.label)} values={r.values} band={r.band} flagged={r.flagged} tips={r.tips} />
                   </td>
                   <td className="whitespace-nowrap py-2 pl-3 text-mute">
-                    {t("último:")} <b className="text-ink">{r.last == null ? "—" : m.format(r.last, t)}</b>
+                    {t("último:")} <b className="text-mist">{r.last == null ? "—" : m.format(r.last, t)}</b>
                   </td>
                 </tr>
               );

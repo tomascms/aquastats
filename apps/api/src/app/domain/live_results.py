@@ -19,18 +19,19 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
+from ..core.db import held_while_waiting
 from ..core.ssrf import PinnedTransport, assert_safe_url
 from .commands import _now
 from .lenex import LenexAthlete, LenexClub, LenexError, LenexMeet, parse_lenex
 from .lenex_import import process_lenex
 from .models import Athlete, Competition
 from .serializers import as_uuid
-from .splash_pdf import parse_splash_pdf
+from .splash_pdf import parse_splash_pdf, same_swimmer
 
 LIVE_HOSTS = frozenset({"live.swimrankings.net"})
 MIN_INTERVAL = timedelta(minutes=4)
 MAX_FILES_PER_RUN = 200
-# ponytail: runs inside the request that opened the app; a background job (Cloud Scheduler) when meets get big.
+# ponytail: runs inside the request that opened the app; a cron of the aquastats-ai Worker when meets get big.
 RUN_BUDGET_S = 25.0
 MAX_FILE_BYTES = 15 * 1024 * 1024
 LINK_RE = re.compile(r'href="([^"#?<>]+\.(?:pdf|lxf))"', re.IGNORECASE)
@@ -190,7 +191,8 @@ def sync(session: Session, payload: dict, row: Competition, request, force: bool
             digest = hashlib.sha256(data).hexdigest()[:16]
             changed = changed or files.get(name) != digest
             files[name] = digest
-            meet = _read_file(name, data, athletes, row.course)
+            with held_while_waiting(session):
+                meet = _read_file(name, data, athletes, row.course, deadline)
             if meet is None:
                 continue  # an unreadable file (or a page not published yet) is skipped; the rest still counts
             if name.lower().endswith(".lxf"):
@@ -213,7 +215,7 @@ def sync(session: Session, payload: dict, row: Competition, request, force: bool
     return {"imported": len(result.get("athletes") or []), "status": "following"}
 
 
-def _read_file(name: str, data: bytes, athletes: list, course: str | None) -> LenexMeet | None:
+def _read_file(name: str, data: bytes, athletes: list, course: str | None, deadline: float | None = None) -> LenexMeet | None:
     """Any layout: the fixed parsers first; when they can't read the file, or read it without finding any of
     our swimmers, the lines that name our swimmers go to our own AI reader (as with a dropped file)."""
     from .lenex_import import match_athlete
@@ -239,11 +241,15 @@ def _read_file(name: str, data: bytes, athletes: list, course: str | None) -> Le
     except LenexError:
         header = None
     flat = " ".join(" ".join(pages[:3]).split())
-    return read_meet(pages, athletes, header, (meet.course if meet else None) or detect_course(flat) or course or "lcm") or meet
+    course = (meet.course if meet else None) or detect_course(flat) or course or "lcm"
+    return read_meet(pages, athletes, header, course, deadline=deadline) or meet
 
 
 def merge_meets(meets: list) -> LenexMeet:
-    """One meet from many per-event files: clubs and swimmers merged by key, swims appended."""
+    """One meet from many per-event files: clubs and swimmers merged by key, swims appended.
+
+    A long list abbreviates ("A." in the 200 m list, "Ana Rita" in the 50 m one): the same surname, year
+    and club with a first name that fits only one swimmer is that swimmer (as within one PDF, see `same_swimmer`)."""
     clubs: dict[str, LenexClub] = {}
     people: dict[str, LenexAthlete] = {}
     for meet in meets:
@@ -252,12 +258,17 @@ def merge_meets(meets: list) -> LenexMeet:
             for person in club.athletes:
                 known = people.get(person.key)
                 if known is None:
+                    fits = [other for other in merged.athletes if same_swimmer(other, person)]
+                    known = fits[0] if len(fits) == 1 else None
+                if known is None:
                     known = LenexAthlete(
                         key=person.key, first_name=person.first_name, last_name=person.last_name, birth_date=person.birth_date,
                         gender=person.gender, license=person.license, birth_year=person.birth_year,
                     )
-                    people[person.key] = known
                     merged.athletes.append(known)
+                elif len(person.first_name) > len(known.first_name):
+                    known.first_name = person.first_name  # prefer the unabbreviated name
+                people.setdefault(person.key, known)
                 known.license = known.license or person.license
                 known.entries.extend(person.entries)
                 known.results.extend(person.results)
