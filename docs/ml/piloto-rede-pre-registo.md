@@ -170,7 +170,8 @@ acordo do clube" (sem esse acesso não há relatório, e sem relatório não há
      a divisão passa a folha, com o valor que já tinha;
   3. a idade entra em anos inteiros;
   4. o sono, a recuperação e o ginásio entram só dos atletas que o autorizaram à parte (abaixo dos 13 anos, o responsável
-     parental), e quem se opõe fica fora do treino com tudo o que é seu.
+     parental) e só enquanto a equipa do piloto for a única no treino; quem se opõe fica fora do treino com tudo o que é
+     seu.
 - **Porquê:** o dono confirmou em 2026-12-31 que o modelo é um só para todas as equipas e que podem entrar outras durante
   o piloto. A auditoria tinha encontrado dois problemas para esse caso (A-07 e A-14): uma equipa podia estragar as
   previsões das outras, e o modelo podia revelar dados de um atleta. As medições, em clubes simulados, estão em

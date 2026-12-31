@@ -22,7 +22,8 @@ interest in good predictions for every team (art. 6(1)(f)).
   explains it.
 - Each athlete can object in the app's settings. For athletes without an account, the Club passes the request on by email.
   The Club may also ask to be left out altogether; it still gets predictions.
-- Sleep, gym and recovery only go in for the athletes who allowed it separately (under 13, their parent or guardian).
+- Sleep, gym and recovery only go in for the athletes who allowed it separately (under 13, their parent or guardian). For
+  now, when more than one club trains the model, nobody's go in.
 - No club sees or receives another club's data: the distributed model holds only learned rules, none of fewer than 3
   athletes, plus a calibration factor computed from the Club's own data. What the Club deletes stops being used.
 

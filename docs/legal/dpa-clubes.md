@@ -24,7 +24,7 @@ tratamento, com base no interesse legítimo em dar boas previsões a todas as eq
 - Cada atleta pode opor-se nas definições da app. Para atletas sem conta, o Clube transmite o pedido por email. O Clube pode
   também pedir para ficar todo de fora; continua a ter previsões.
 - O sono, o ginásio e a recuperação só entram dos atletas que o autorizaram à parte (abaixo dos 13 anos, o responsável
-  parental).
+  parental). Por agora, quando há mais do que um clube a treinar o modelo, não entram os de ninguém.
 - Nenhum clube vê nem recebe dados de outro: o modelo distribuído contém só regras aprendidas, nenhuma com menos de 3
   atletas, mais um fator de calibração calculado com os dados do próprio Clube. O que o Clube apagar deixa de ser usado.
 

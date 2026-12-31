@@ -838,5 +838,5 @@ Com um modelo por clube, nas mesmas sementes: média −0,237 e um clube pior do
 
 **Consequência.** A regra escrita em §6.4 antes de correr manda voltar à versão de §6.3: com dois ou mais clubes no treino,
 o bem-estar fica de fora. Com um só clube as duas versões são iguais. Em produção não há modelo treinado nem segunda equipa,
-por isso nenhuma previsão foi afetada. Como foi o dono a decidir que estes dados entravam, a volta espera a confirmação dele
-e tem de ficar feita antes de D0.
+por isso nenhuma previsão foi afetada. O código volta a essa regra antes de D0 (`rede_train.inputs`). A
+autorização continua a pedir-se e serve enquanto houver um só clube.
