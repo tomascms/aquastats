@@ -59,6 +59,19 @@ def test_signup_answer_is_the_same_for_an_existing_email(anonymous):
     assert {k: v for k, v in fresh.json().items() if k in UNIFORM} == UNIFORM
 
 
+@pytest.mark.parametrize("before", [None, "2026-11-22"])
+def test_an_account_with_older_terms_or_none_is_asked_for_the_new_ones(world, api_engine, client_for, team, before):
+    """The terms promise it (§9). The five accounts in production had never accepted any (audit 2026-12)."""
+    with psycopg.connect(world.admin_url) as conn:
+        conn.execute("update users set terms_version = %s, terms_accepted_at = null where id = %s", (before, team.coach))
+    coach = client_for(api_engine, team.coach, "coach", team)
+    assert coach.get("/api/v1/auth/me").json()["termsCurrent"] is False
+    assert coach.post("/api/v1/auth/accept-terms").json() == {"ok": True}
+    assert coach.get("/api/v1/auth/me").json()["termsCurrent"] is True
+    with psycopg.connect(world.admin_url) as conn:
+        assert conn.execute("select terms_version, terms_accepted_at > now() - interval '1 minute' from users where id = %s", (team.coach,)).fetchone() == (privacy.TERMS_VERSION, True)
+
+
 def test_signup_needs_terms_and_a_guardian_under_13(anonymous, admin_engine):
     client = anonymous
     email = f"crianca.{uuid.uuid4().hex[:6]}@p.test"

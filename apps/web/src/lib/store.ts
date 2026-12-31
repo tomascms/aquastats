@@ -110,6 +110,7 @@ type Me = {
   joinCode?: string | null;
   athleteId?: string | null;
   next?: string;
+  termsCurrent?: boolean;
 };
 
 type Snapshot = {
@@ -139,6 +140,7 @@ function emptyState(): AppState {
     historyError: false,
     teamName: "",
     joinCode: "",
+    newTerms: false,
     athletes: [],
     workouts: [],
     timeLogs: [],
@@ -341,6 +343,7 @@ export async function hydrate() {
       (snapshot) => snapshot ?? api<Snapshot>(`/api/v1/snapshot?since=${since}`).catch(() => null),
     );
     const me = await api<Me>("/api/v1/auth/me");
+    setState({ newTerms: me.termsCurrent === false });
     // Unsent times belong to the team they were typed for: only a coach of that team picks them up here.
     const team = me.role === "coach" && me.teamId ? me.teamId : null;
     if (team !== pendingTeam) {
@@ -1246,6 +1249,10 @@ export const actions = {
     });
     await hydrate();
     return result.next;
+  },
+  async acceptTerms() {
+    await api("/api/v1/auth/accept-terms", { method: "POST" });
+    setState({ newTerms: false });
   },
   async updateSwimmerProfile(input: AthleteInput) {
     const athlete = await api<Athlete>("/api/v1/swimmer/profile", {

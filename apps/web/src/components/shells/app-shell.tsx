@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { ComponentType, ReactNode } from "react";
+import { NewTerms } from "@/components/shells/new-terms";
 import { BrandLockup } from "@/components/ui/brand";
 import { LanguageSwitch } from "@/components/ui/language-switch";
 import { OfflinePill } from "@/components/ui/offline-pill";
@@ -122,6 +123,7 @@ export function AppShell({
         </header>
 
         <main id="conteudo" className={`mx-auto w-full min-w-0 overflow-x-clip ${narrow ? "max-w-3xl" : "max-w-[1400px]"} flex-1 px-4 pb-28 pt-5 lg:px-10 lg:pb-12 lg:pt-10`}>
+          <NewTerms />
           {children}
         </main>
 
