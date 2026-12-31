@@ -714,3 +714,37 @@ v2 não entra no produto; v1.0.1 continua em produção.
   subsecção. O texto novo é mais exato; o original fica no git (`git show 9394dcb -- docs/ml/experiments.md`).
 
 - **ML v3 (2026-11-18):** pré-registo dos pacotes, mínimos de recuperação de parâmetros e do explorador em `docs/ml/pre-registo-v3.md` (escrito antes de qualquer corrida do modelo).
+
+## 6. Modelo comum com várias equipas (auditoria de pré-lançamento)
+
+### 6.1 Perguntas e critérios (2026-12-31, escritos antes de qualquer corrida)
+
+**Porquê agora.** O dono confirmou em 2026-12-31 que o modelo é um só, comum a todas as equipas, e que podem entrar
+outras equipas durante o piloto. A versão comum nunca foi medida com vários clubes: o torneio v4 mediu um modelo por
+clube, e a spec de 2026-12-07 (§1, "Risco aceite") deixou a primeira medição para o piloto, com um só clube.
+
+**O que corre.** O código de produção, sem mudanças: `redeRows` (aparelho) faz as linhas e `rede_train.train_rede`
+(servidor) treina e dá a correção fora da amostra de cada rep (origem móvel, blocos de 28 dias).
+
+**Dados.** Gerador 7.0, 24 clubes, um por célula (4 filosofias × 3 tamanhos × 2 densidades), sementes
+**20101–20124**: do conjunto tune7 (repetível), nunca usadas. Em cada clube os efeitos do sono, do ginásio, da fadiga
+e das pausas têm formas próprias, e há quatro tipos de atleta: `dono`, `oposto` (reage ao contrário), `nulo` (quase não
+reage) e `misto`.
+
+**Medida.** MAPE do horizonte dia, contra o tempo nadado. ΔMAPE em pontos percentuais (pp), sempre nas mesmas reps;
+uma rep sem correção conta com a base, como na app. Cada clube conta uma vez.
+
+| | Pergunta | Passa se |
+|---|---|---|
+| P1 | **Equipas e treinos diferentes.** Com os 24 clubes a treinar juntos, a correção ajuda cada um? (contra a base) | média < 0; média < 0 em cada filosofia; nenhum clube pior do que a base em mais de 0,10 pp |
+| P2 | **Atletas que reagem de formas diferentes.** E em cada tipo de atleta? (cada atleta conta uma vez, com pelo menos 100 reps) | média ≤ 0 em cada um dos quatro tipos |
+| P3 | **Equipa nova.** Um clube que chega hoje, com um modelo treinado só pelos outros 23 | média ≤ 0; nenhum clube pior do que a base em mais de 0,10 pp |
+| P4 | **Entra uma segunda equipa.** Pares de filosofias diferentes: A = 20101–20112, B = A + 12; cada clube sozinho contra os dois juntos, nos dois sentidos (24 medições) | nenhum clube piora mais de 0,10 pp |
+| P5 | **Dados maus de uma equipa.** Um clube envia 300, 1000, 3000 ou 10 000 linhas falsas, com o alvo log em +1, +0,3, ±0,3 à sorte ou +0,1 | os outros clubes pioram no máximo 0,10 pp (critério M5 da auditoria) |
+
+**Se alguma falhar:** junta-se ao treino a proteção mais simples que a resolva, e repete-se nas mesmas sementes
+(desenvolvimento). A versão final corre **uma única vez** em 24 clubes novos, sementes **20125–20148**, com os mesmos
+critérios.
+
+**O que isto não faz.** Não muda nenhum limiar, data ou critério do piloto. São dados simulados: o veredicto real é o
+piloto.
