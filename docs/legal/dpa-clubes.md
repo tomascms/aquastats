@@ -1,7 +1,7 @@
 # Acordo de tratamento de dados (modelo para clubes)
 
 > **Rascunho: este texto deve ser revisto por um jurista antes de ser assinado.** Modelo ao abrigo do art. 28.º do
-> RGPD. Versão 2026-12-09. English version: [dpa-clubs.en.md](dpa-clubs.en.md).
+> RGPD. Versão 2027-01-01. English version: [dpa-clubs.en.md](dpa-clubs.en.md).
 
 Entre:
 
@@ -14,13 +14,19 @@ Entre:
 A Aquastats trata dados pessoais por conta do Clube para lhe prestar a app de treino de natação: planear treinos,
 registar tempos, presenças, provas e resultados, e mostrar indicadores aos treinadores do Clube.
 
-O Clube instrui também a Aquastats a usar os dados que regista (tempos, estrutura das séries, carga de treino,
-sono, ginásio e recuperação, plano de época, idade e sexo dos atletas) para treinar um só modelo de previsão com os
-dados de todos os clubes, a fim de melhorar as previsões de todos. Nenhum clube vê dados de outro nem os recebe no seu
-dispositivo: o modelo distribuído contém só parâmetros aprendidos, mais um fator de calibração calculado com os dados do
-próprio Clube. Se o Clube apagar dados de saúde, deixam de ser usados no treino. **A confirmar:** a base legal deste
-treino, em particular para menores e dados de saúde (sono e recuperação), o consentimento necessário e se, para este
-fim, a Aquastats age como subcontratante ou como responsável.
+**Modelo comum.** As previsões vêm de um só modelo, treinado todas as noites com os dados de todas as equipas. O Clube
+aceita que a Aquastats use para isso, sem nomes, os dados que regista: tempos, estrutura das séries, carga de treino,
+plano de época, idade em anos inteiros e sexo dos atletas. Para este fim a Aquastats age como **responsável** pelo
+tratamento, com base no interesse legítimo em dar boas previsões a todas as equipas (art. 6.º, n.º 1, al. f).
+
+- O Clube informa os atletas e os responsáveis parentais deste uso; a [política de privacidade](https://aquastats.net/privacidade)
+  explica-o.
+- Cada atleta pode opor-se nas definições da app. Para atletas sem conta, o Clube transmite o pedido por email. O Clube pode
+  também pedir para ficar todo de fora; continua a ter previsões.
+- O sono, o ginásio e a recuperação só entram dos atletas que o autorizaram à parte (abaixo dos 13 anos, o responsável
+  parental).
+- Nenhum clube vê nem recebe dados de outro: o modelo distribuído contém só regras aprendidas, nenhuma com menos de 3
+  atletas, mais um fator de calibração calculado com os dados do próprio Clube. O que o Clube apagar deixa de ser usado.
 
 ## 2. Dados e titulares
 

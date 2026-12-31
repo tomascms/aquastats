@@ -65,9 +65,11 @@ log = logging.getLogger("aquastats.privacy")
 
 CONSENT_AGE = 13  # Lei 58/2019, art. 16.º
 # Date of the terms and privacy policy in force (apps/web/src/app/termos, /privacidade). Bump both together.
-TERMS_VERSION = "2026-12-09"
+TERMS_VERSION = "2027-01-01"
 # Date of the health-data consent text (apps/web: settings/my-data.tsx, auth/consent-fields.tsx).
 HEALTH_CONSENT_VERSION = "2026-11-22"
+# Date of the text about sleep, gym and recovery in the model every team shares (same files, and responsavel/[token]).
+MODEL_HEALTH_VERSION = "2027-01-01"
 GRANT_LINK_TTL = timedelta(days=7)
 REQUEST_COOLDOWN = timedelta(minutes=5)
 INACTIVE_AFTER = timedelta(days=3 * 365 + 1)
@@ -176,11 +178,35 @@ def set_health_consent(session: Session, user: User, grant: bool) -> str:
     else:
         user.health_consent_version = None
         user.health_consent_at = None
+        user.model_health_version = user.model_health_at = None  # nothing left for the shared model to use
         purge_health_data(session, user.id)
-    action = "consent.health.grant" if grant else "consent.health.withdraw"
-    session.add(AuditLog(user_id=user.id, action=action, resource_type="user", resource_id=user.id, created_at=stamp))
+    _decision(session, user.id, "consent.health.grant" if grant else "consent.health.withdraw", stamp)
     session.flush()
     return "granted" if grant else "withdrawn"
+
+
+def _decision(session: Session, user_id: UUID, action: str, stamp: datetime) -> None:
+    session.add(AuditLog(user_id=user_id, action=action, resource_type="user", resource_id=user_id, created_at=stamp))
+
+
+def set_model_health(session: Session, user: User, grant: bool) -> None:
+    """From 13: sleep, gym and recovery may (or may no longer) train the model every team shares. Only on top of the
+    consent to keep them. The nightly training reads it, so withdrawing counts from the next night."""
+    if grant and not user.health_consent_at:
+        raise HTTPException(status_code=409, detail="Primeiro autoriza o registo do sono, recuperação e frequência cardíaca.")
+    stamp = _now()
+    user.model_health_version, user.model_health_at = (MODEL_HEALTH_VERSION, stamp) if grant else (None, None)
+    _decision(session, user.id, "consent.model_health.grant" if grant else "consent.model_health.withdraw", stamp)
+    session.flush()
+
+
+def set_model_use(session: Session, user: User, use: bool) -> None:
+    """The right to object (GDPR art. 21): the athlete's times and training leave the shared model's training, or come
+    back to it. Their own predictions stay."""
+    stamp = _now()
+    user.model_out_at = None if use else stamp
+    _decision(session, user.id, "model.use" if use else "model.object", stamp)
+    session.flush()
 
 
 # ── Asking, granting, withdrawing ────────────────────────────────────────────
@@ -227,6 +253,7 @@ def request_consent(session: Session, user: User, birth: date, guardian_email: s
     row.birth_date = birth
     row.guardian_email = email
     row.status = "pending"
+    row.model_health = False
     row.nonce = new_token(16)
     row.requested_at = stamp
     row.decided_at = None
@@ -252,16 +279,26 @@ def declare_birth(session: Session, user: User, raw_birth, guardian_email: str =
 
 def guardian_view(session: Session, token: str) -> dict:
     row = _read_token(session, token)
-    return {"name": _child_name(session, row.user_id), "status": row.status}
+    return {"name": _child_name(session, row.user_id), "status": row.status, "modelHealth": bool(row.model_health)}
 
 
-def guardian_decide(session: Session, token: str, decision: str) -> dict:
+def guardian_decide(session: Session, token: str, decision: str, model_health: bool = False) -> dict:
+    """`model_health`: the separate question, whether the child's sleep, gym and recovery may train the shared model.
+    "model" changes only that answer, once the rest is authorised."""
     row = _read_token(session, token)
     stamp = _now()
+    if decision == "model":
+        if row.status != "granted" or not needs_guardian(row.birth_date):
+            raise HTTPException(status_code=409, detail=LINK_INVALID)
+        row.model_health = model_health
+        row.updated_at = stamp
+        _decision(session, row.user_id, "consent.model_health.grant" if model_health else "consent.model_health.withdraw", stamp)
+        return {"status": row.status, "name": _child_name(session, row.user_id), "modelHealth": model_health}
     if decision == "grant":
         if row.status == "withdrawn":
             raise HTTPException(status_code=400, detail=LINK_INVALID)  # a new request is needed
         row.status = "granted"
+        row.model_health = model_health
         row.nonce = new_token(16)  # the request link is used up: a copy of it can no longer decide anything
         # The confirmation carries a link to withdraw, valid until the athlete turns 13.
         until = datetime.combine(_thirteenth_birthday(row.birth_date), datetime.min.time(), tzinfo=timezone.utc)
@@ -273,15 +310,16 @@ def guardian_decide(session: Session, token: str, decision: str) -> dict:
         if not needs_guardian(row.birth_date):  # from 13 the health data rests on the athlete's own consent
             raise HTTPException(status_code=409, detail="A partir dos 13 anos é o atleta quem decide sobre os dados de saúde.")
         row.status = "withdrawn"
+        row.model_health = False
         purge_health_data(session, row.user_id)
     else:
         raise HTTPException(status_code=400, detail="Decisão inválida.")
     row.decided_at = stamp
     row.updated_at = stamp
-    session.add(
-        AuditLog(user_id=row.user_id, action=f"consent.{decision}", resource_type="user", resource_id=row.user_id, created_at=stamp)
-    )
-    result = {"status": row.status, "name": _child_name(session, row.user_id)}
+    _decision(session, row.user_id, f"consent.{decision}", stamp)
+    if row.model_health:
+        _decision(session, row.user_id, "consent.model_health.grant", stamp)
+    result = {"status": row.status, "name": _child_name(session, row.user_id), "modelHealth": bool(row.model_health)}
     if decision == "grant":
         result["token"] = manage_token  # the page that granted can still withdraw
     return result

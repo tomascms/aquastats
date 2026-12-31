@@ -60,7 +60,7 @@ Há cinco fronteiras de confiança:
 | Contas e sessões: passwords argon2, refresh tokens, contas Google e Polar | Controlar a conta de um treinador dá acesso a toda a equipa |
 | Segredos: `SESSION_SECRET`, `EDGE_AUTH_TOKEN`, `CRON_SECRET`, chaves de IA, Polar e Resend, token do Blob, credenciais da base | Permitem forjar sessões, contornar a borda, ler a base ou gastar quotas |
 | Ficheiros estacionados no Blob: PDFs de provas com nomes de menores, ficheiros FIT com FC | Dados pessoais fora da base, apagados depois de lidos |
-| Modelo partilhado e linhas da rede (`ml_rede_rows`, `ml_rede_models`) | Fazem as previsões de todos os clubes. O que é servido não pode identificar atletas |
+| Modelo partilhado e linhas da rede (`ml_rede_rows`, `ml_rede_models`) | Fazem as previsões de todos os clubes. O que é servido não pode identificar atletas: nenhuma folha com menos de 3, idades em anos inteiros, bem-estar só de quem o autorizou (`users.model_health_at`). Os dados maus de um clube têm peso limitado (`rede_train.MAX_RESIDUAL`) |
 | Ledger de previsões | Avaliação do piloto: só se acrescenta, mas sai com a conta |
 | Disponibilidade da cronometragem | Usada à beira da piscina, em tempo real, muitas vezes sem rede |
 

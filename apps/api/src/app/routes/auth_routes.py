@@ -374,8 +374,7 @@ def register(body: dict, request: Request, response: Response, session: Session 
             return payload
     privacy.accept_terms(user)
     guardian_link = privacy.declare_birth(session, user, birth, guardian)
-    if body.get("healthConsent") is True and not privacy.needs_guardian(birth):
-        privacy.set_health_consent(session, user, True)
+    _own_health_choices(session, user, birth, body)
     confirm = _send_signup_confirmation(session, user)
     if confirm:
         payload["confirmUrl"] = confirm
@@ -532,9 +531,16 @@ def _swimmer_basics(session: Session, user: User, body: dict) -> str | None:
     if not needs_birth:
         return None
     link = privacy.declare_birth(session, user, birth, guardian)
+    _own_health_choices(session, user, birth, body)
+    return link
+
+
+def _own_health_choices(session: Session, user: User, birth: date | None, body: dict) -> None:
+    """The two optional boxes, from 13: keep my health data, and let it train the shared model (only with the first)."""
     if body.get("healthConsent") is True and not privacy.needs_guardian(birth):
         privacy.set_health_consent(session, user, True)
-    return link
+        if body.get("modelHealth") is True:
+            privacy.set_model_health(session, user, True)
 
 
 @router.get("/join/{code}")
@@ -729,6 +735,9 @@ def me(request: Request, session: Session = Depends(get_auth_session, scope="fun
             session, user.id, (athlete.date_of_birth if athlete else None) or (profile.date_of_birth if profile else None), user
         ),
         "healthConsent": bool(user.health_consent_at),
+        # The model every team shares: may use their sleep, gym and recovery; uses their times and training.
+        "modelHealth": bool(user.model_health_at),
+        "modelUse": user.model_out_at is None,
     }
 
 
@@ -758,7 +767,7 @@ def guardian_view(body: dict, session: Session = Depends(get_auth_session, scope
 @router.post("/guardian/decide")
 def guardian_decide(body: dict, session: Session = Depends(get_auth_session, scope="function")):
     token = clean_text(str(body.get("token") or ""), 600)
-    return privacy.guardian_decide(session, token, str(body.get("decision") or ""))
+    return privacy.guardian_decide(session, token, str(body.get("decision") or ""), body.get("modelHealth") is True)
 
 
 @router.put("/health-consent")
@@ -781,6 +790,24 @@ def health_consent(body: dict, request: Request, session: Session = Depends(get_
     if not grant and not user.health_consent_at:  # under 13 the guardian withdraws, through their link
         raise HTTPException(status_code=409, detail="Não há uma autorização tua para retirar.")
     return {"ok": True, "status": privacy.set_health_consent(session, user, grant)}
+
+
+@router.put("/model-choices")
+def model_choices(body: dict, request: Request, session: Session = Depends(get_auth_session, scope="function")):
+    """The athlete's say about the model every team shares: `use` (times and training; false = objects) and `health`
+    (sleep, gym and recovery, from 13 and only with the consent to keep them; under 13 the guardian decides)."""
+    payload = current_user_payload(request)
+    user = session.get(User, payload["sub"])
+    if not user or not user.is_active or user.deleted_at or not token_is_current(payload, user):
+        raise HTTPException(status_code=401, detail="Sessão inválida.")
+    use, health = body.get("use"), body.get("health")
+    if not isinstance(use, bool) and not isinstance(health, bool):
+        raise HTTPException(status_code=422, detail="Dados inválidos.")
+    if isinstance(use, bool):
+        privacy.set_model_use(session, user, use)
+    if isinstance(health, bool):
+        privacy.set_model_health(session, user, health)
+    return {"ok": True, "modelUse": user.model_out_at is None, "modelHealth": bool(user.model_health_at)}
 
 
 @router.get("/export")

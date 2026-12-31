@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from ..core.rls import set_system_context
 from .commands import _now
 from .models import MlRedeModel
-from .rede import COLUMNS, FEATURES, HEALTH, REDE_BASE_VERSION, REDE_FEATURE_VERSION
+from .rede import COLUMNS, FEATURES, GYM, HEALTH, REDE_BASE_VERSION, REDE_FEATURE_VERSION
 
 CATEGORICAL = ("gymType", "sex", "seasonPhase")  # REDE_CATEGORICAL
 
@@ -39,6 +39,23 @@ MIN_CONFORMAL = 20
 QUANTIL_CONFORMAL = 0.8
 PORQUE = 3
 WIDTH_S = {1: 0.0, 10: 0.1, 100: 1.0}  # precision_cs → width of the time's interval, in seconds
+
+# One model learns from every club (owner, 2026-12-31), so no club may spoil it for the others and nothing in it may
+# speak of one swimmer. Measured on simulated clubs before use: docs/ml/experiments.md §6.
+#
+# How far one time can pull the model (log: about 10 %). 97 % of honest residuals are smaller; beyond it are mostly
+# typing slips (a time without its minutes) and made-up rows. Without it, 10 000 absurd rows of one club cost the others
+# 2.4 pp of error; with it, 0.03.
+MAX_RESIDUAL = 0.10
+# A leaf of the model the devices download stands for at least this many swimmers, none with more than this share of its
+# reps: a leaf of one swimmer would tell every club's coaches how that swimmer swims under those conditions.
+MIN_SWIMMERS = 3
+MAX_SHARE = 0.9
+# Whole years: a split at 14.35 years would tell a swimmer's birth month.
+AGE = COLUMNS.index("ageYears")
+# Sleep, recovery and gym, from the athlete's wellness entries: only of those who gave the separate permission for them
+# to train the model of every team (users.model_health_at, or the guardian's under 13; migration 026).
+WELLNESS = (*GYM, *range(FEATURES, FEATURES + HEALTH))
 MAX_MODEL_BYTES = 3_000_000  # the model goes out whole in one response; Vercel's limit is 4.5 MB
 KEEP_MODELS = 7
 # What the device reads from a node (apps/web/src/lib/ml/rede/trees.ts, LgbNode). The rest of LightGBM's dump is training
@@ -55,6 +72,7 @@ UPDATE_CHUNK = 20_000  # corrections per UPDATE (~3.5 MB of JSON)
 class RedeData:
     rep_id: list[str]
     team_id: list[str]
+    athlete_id: list[str]
     day: np.ndarray  # int (date ordinal)
     X: np.ndarray  # float32, n × 34, NaN = missing
     time_mid: np.ndarray
@@ -82,9 +100,18 @@ def weights(y: np.ndarray, time_mid: np.ndarray, precision_cs: np.ndarray) -> np
     return np.where(v_p > 0, s2 / (s2 + v_p), 1.0)
 
 
+def inputs(data: RedeData) -> np.ndarray:
+    """The features with whole years of age: half down, so a split at 14.5 sends 14.5 the same way here and on the
+    device, which has the exact age."""
+    X = data.X.copy()
+    X[:, AGE] = np.ceil(X[:, AGE] - 0.5)
+    return X
+
+
 def _fit(X, y, time_mid, precision_cs):
     import lightgbm as lgb
 
+    y = np.clip(y, -MAX_RESIDUAL, MAX_RESIDUAL)
     dataset = lgb.Dataset(X, label=y, weight=weights(y, time_mid, precision_cs), feature_name=list(COLUMNS),
                           categorical_feature=[COLUMNS.index(c) for c in CATEGORICAL])
     return lgb.train({**LGB_PARAMS, "random_state": SEED}, dataset)
@@ -99,6 +126,38 @@ def slim_node(node: dict) -> dict:
     return out
 
 
+def _enough_swimmers(reps: np.ndarray) -> bool:
+    return int((reps > 0).sum()) >= MIN_SWIMMERS and reps.max() <= MAX_SHARE * reps.sum()
+
+
+def _pruned(node: dict, reps: np.ndarray) -> tuple[dict, np.ndarray]:
+    """The node, and the reps of each swimmer that reach it. A split with a leaf of too few swimmers becomes a leaf
+    itself, with the value it has as a node; that new leaf is checked in turn by the split above."""
+    if "split_feature" not in node:
+        return node, reps[node.get("leaf_index", 0)]
+    left, n_left = _pruned(node["left_child"], reps)
+    right, n_right = _pruned(node["right_child"], reps)
+    if any("split_feature" not in child and not _enough_swimmers(n) for child, n in ((left, n_left), (right, n_right))):
+        return {"leaf_value": node["internal_value"]}, n_left + n_right
+    return {**node, "left_child": left, "right_child": right}, n_left + n_right
+
+
+def published(booster, X: np.ndarray, athlete_id: list[str], step: int = 10) -> dict:
+    """The model as the devices get it: no leaf of fewer than MIN_SWIMMERS (or almost only one), and only the keys the
+    device reads."""
+    swimmers, code = np.unique(np.asarray(athlete_id), return_inverse=True)
+    dump = booster.dump_model()
+    dump.pop("feature_infos", None)  # min/max (and category lists) of every feature over every club's reps
+    trees = dump["tree_info"]
+    for start in range(0, len(trees), step):  # some trees at a time: the leaf of every rep in every tree is a big matrix
+        leaves = booster.predict(X, pred_leaf=True, start_iteration=start, num_iteration=step).reshape(len(X), -1).astype(np.int64)
+        for tree, leaf in zip(trees[start:start + step], leaves.T):
+            size = max(int(tree["num_leaves"]), 1)
+            reps = np.bincount(leaf * len(swimmers) + code, minlength=size * len(swimmers)).reshape(size, len(swimmers))
+            tree["tree_structure"] = slim_node(_pruned(tree["tree_structure"], reps)[0])
+    return dump
+
+
 def _factor(residuals: np.ndarray) -> float | None:
     return float(np.quantile(residuals, QUANTIL_CONFORMAL)) if len(residuals) >= MIN_CONFORMAL else None
 
@@ -109,7 +168,7 @@ def train_rede(data: RedeData, today: int) -> RedeResult | None:
     ok = np.isfinite(y)
     if ok.sum() < MIN_TREINO:
         return None
-    X, tm, prec = data.X, np.asarray(data.time_mid), np.asarray(data.precision_cs)
+    X, tm, prec = inputs(data), np.asarray(data.time_mid), np.asarray(data.precision_cs)
 
     yh = np.full(len(y), np.nan)
     corrections = []
@@ -138,10 +197,7 @@ def train_rede(data: RedeData, today: int) -> RedeResult | None:
             teams[str(t)] = factor
     overall = _factor(score[window])
 
-    dump = _fit(X[ok], y[ok], tm[ok], prec[ok]).dump_model()
-    dump.pop("feature_infos", None)  # min/max (and category lists) of every feature over every club's reps
-    for tree in dump["tree_info"]:
-        tree["tree_structure"] = slim_node(tree["tree_structure"])
+    dump = published(_fit(X[ok], y[ok], tm[ok], prec[ok]), X[ok], [a for a, keep in zip(data.athlete_id, ok) if keep])
     return RedeResult(dump=dump, conformal={"global": 1.0 if overall is None else overall, "teams": teams},
                       corrections=corrections, n=int(ok.sum()))
 
@@ -157,9 +213,14 @@ def load(session: Session) -> tuple[RedeData, list]:
     marked skipped after they were timed (spec §6.3): their time and their row stay, so only the time log says so
     (the test as in queries._TIME_LOGS_JSON)."""
     rows = session.execute(text(f"""
-        SELECT r.rep_id, r.team_id, r.rep_date, r.features, r.health, r.time_mid, r.base_mean, r.base_lo, r.base_hi,
-               r.precision_cs, r.updated_at
+        SELECT r.rep_id, r.team_id, r.athlete_id, r.rep_date, r.features, r.health, r.time_mid, r.base_mean, r.base_lo, r.base_hi,
+               r.precision_cs, r.updated_at,
+               u.model_out_at IS NOT NULL OR COALESCE(a.extra ->> 'modelOut', '') = 'true' AS objected,
+               u.model_health_at IS NOT NULL
+                 OR (p.status = 'granted' AND p.model_health AND p.birth_date > current_date - interval '13 years') IS TRUE AS wellness
         FROM ml_rede_rows r JOIN teams t ON t.id = r.team_id JOIN time_logs l ON l.id = r.rep_id
+             JOIN athletes a ON a.id = r.athlete_id LEFT JOIN users u ON u.id = a.user_id
+             LEFT JOIN parental_consents p ON p.user_id = a.user_id
         WHERE {_IN_TRAINING} AND r.feature_version = :fv AND r.base_version = :bv
           AND NOT jsonb_path_exists(l.splits, '$[*] ? (@.skipped == true)')
         ORDER BY r.rep_date, r.rep_id
@@ -169,11 +230,14 @@ def load(session: Session) -> tuple[RedeData, list]:
     no_health = [np.nan] * HEALTH
     X = np.array([list(r.features) + list(r.health if r.health is not None else no_health) for r in rows],
                  dtype=np.float32).reshape(len(rows), FEATURES + HEALTH)
+    X[np.ix_([not r.wellness for r in rows], WELLNESS)] = np.nan
     column = lambda name, dtype=float: np.array([getattr(r, name) for r in rows], dtype=dtype)  # noqa: E731
+    # An athlete who objected teaches the model nothing (no target), but still gets its corrections.
+    time_mid = np.where(column("objected", bool), np.nan, column("time_mid"))
     data = RedeData(
-        rep_id=[str(r.rep_id) for r in rows], team_id=[str(r.team_id) for r in rows],
+        rep_id=[str(r.rep_id) for r in rows], team_id=[str(r.team_id) for r in rows], athlete_id=[str(r.athlete_id) for r in rows],
         day=np.array([r.rep_date.toordinal() for r in rows], dtype=int), X=X,
-        time_mid=column("time_mid"), base_mean=column("base_mean"), base_lo=column("base_lo"),
+        time_mid=time_mid, base_mean=column("base_mean"), base_lo=column("base_lo"),
         base_hi=column("base_hi"), precision_cs=column("precision_cs", int),
     )
     return data, [r.updated_at for r in rows]

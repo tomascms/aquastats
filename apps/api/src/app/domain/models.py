@@ -61,6 +61,11 @@ class User(Base):
     # Migration 018: from 13, the athlete's own consent to health data (separate from the terms).
     health_consent_version: Mapped[str | None] = mapped_column(Text, nullable=True)
     health_consent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Migration 026, the model every team shares: from 13, permission for sleep, gym and recovery to train it; and an
+    # objection to times and training in it (None = in).
+    model_health_version: Mapped[str | None] = mapped_column(Text, nullable=True)
+    model_health_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    model_out_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -74,6 +79,7 @@ class ParentalConsent(Base):
     birth_date: Mapped[datetime] = mapped_column(Date)
     guardian_email: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text, default="pending")
+    model_health: Mapped[bool] = mapped_column(Boolean, default=False)  # migration 026: as users.model_health_at
     nonce: Mapped[str] = mapped_column(Text)
     requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

@@ -714,3 +714,100 @@ v2 não entra no produto; v1.0.1 continua em produção.
   subsecção. O texto novo é mais exato; o original fica no git (`git show 9394dcb -- docs/ml/experiments.md`).
 
 - **ML v3 (2026-11-18):** pré-registo dos pacotes, mínimos de recuperação de parâmetros e do explorador em `docs/ml/pre-registo-v3.md` (escrito antes de qualquer corrida do modelo).
+
+## 6. Modelo comum com várias equipas (auditoria de pré-lançamento)
+
+### 6.1 Perguntas e critérios (2026-12-31, escritos antes de qualquer corrida)
+
+**Porquê agora.** O dono confirmou em 2026-12-31 que o modelo é um só, comum a todas as equipas, e que podem entrar
+outras equipas durante o piloto. A versão comum nunca foi medida com vários clubes: o torneio v4 mediu um modelo por
+clube, e a spec de 2026-12-07 (§1, "Risco aceite") deixou a primeira medição para o piloto, com um só clube.
+
+**O que corre.** O código de produção, sem mudanças: `redeRows` (aparelho) faz as linhas e `rede_train.train_rede`
+(servidor) treina e dá a correção fora da amostra de cada rep (origem móvel, blocos de 28 dias).
+
+**Dados.** Gerador 7.0, 24 clubes, um por célula (4 filosofias × 3 tamanhos × 2 densidades), sementes
+**20101–20124**: do conjunto tune7 (repetível), nunca usadas. Em cada clube os efeitos do sono, do ginásio, da fadiga
+e das pausas têm formas próprias, e há quatro tipos de atleta: `dono`, `oposto` (reage ao contrário), `nulo` (quase não
+reage) e `misto`.
+
+**Medida.** MAPE do horizonte dia, contra o tempo nadado. ΔMAPE em pontos percentuais (pp), sempre nas mesmas reps;
+uma rep sem correção conta com a base, como na app. Cada clube conta uma vez.
+
+| | Pergunta | Passa se |
+|---|---|---|
+| P1 | **Equipas e treinos diferentes.** Com os 24 clubes a treinar juntos, a correção ajuda cada um? (contra a base) | média < 0; média < 0 em cada filosofia; nenhum clube pior do que a base em mais de 0,10 pp |
+| P2 | **Atletas que reagem de formas diferentes.** E em cada tipo de atleta? (cada atleta conta uma vez, com pelo menos 100 reps) | média ≤ 0 em cada um dos quatro tipos |
+| P3 | **Equipa nova.** Um clube que chega hoje, com um modelo treinado só pelos outros 23 | média ≤ 0; nenhum clube pior do que a base em mais de 0,10 pp |
+| P4 | **Entra uma segunda equipa.** Pares de filosofias diferentes: A = 20101–20112, B = A + 12; cada clube sozinho contra os dois juntos, nos dois sentidos (24 medições) | nenhum clube piora mais de 0,10 pp |
+| P5 | **Dados maus de uma equipa.** Um clube envia 300, 1000, 3000 ou 10 000 linhas falsas, com o alvo log em +1, +0,3, ±0,3 à sorte ou +0,1 | os outros clubes pioram no máximo 0,10 pp (critério M5 da auditoria) |
+
+**Se alguma falhar:** junta-se ao treino a proteção mais simples que a resolva, e repete-se nas mesmas sementes
+(desenvolvimento). A versão final corre **uma única vez** em 24 clubes novos, sementes **20125–20148**, com os mesmos
+critérios.
+
+**O que isto não faz.** Não muda nenhum limiar, data ou critério do piloto. São dados simulados: o veredicto real é o
+piloto.
+
+### 6.2 Desenvolvimento nas sementes 20101–20124 (2026-12-31)
+
+**O treino como estava.** Todas as reps (1 303 829); P3 não correu nesta versão.
+
+| | Resultado | Passa |
+|---|---|---|
+| P1 | média −0,305 pp (erro de 3,18 % para 2,88 %); polarizada −0,291, limiar −0,416, piramidal −0,284, alta −0,231; pior clube +0,030 | sim |
+| P2 | `dono` −0,355, `oposto` −0,329, `nulo` −0,351, `misto` −0,270 | sim |
+| P4 | média −0,020; pior +0,123 (20122 com 20110), única das 24 acima de 0,10 | **não**, por 0,023 |
+| P5 | +1: +0,131 com 1000 linhas, +0,812 com 3000, +2,236 com 10 000; +0,3 com 10 000: +0,315; os outros abaixo de 0,04 | **não** |
+
+Para comparar: com um modelo por clube, a média é −0,252 e dois clubes ficam piores do que a base (+0,106 e +0,154).
+
+**Versões comparadas**, numa amostra de até 20 000 reps por clube (415 466 no total; o portátil não tem memória para
+tudo em paralelo). P5 é o pior dos quatro alvos com 3000 e 10 000 linhas, e +1 com 300 e 1000.
+
+| Versão | P1 média / pior | P4 pior | P5 pior |
+|---|---|---|---|
+| Como estava | −0,303 / +0,036 | +0,039 | +2,413 |
+| Alvo limitado a ±0,15 | −0,305 / +0,028 | +0,041 | +0,059 |
+| … e mais árvores com mais clubes | −0,323 / +0,014 | +0,054 | +0,036 |
+| ±0,15, idade em anos inteiros, sem sono nem recuperação com 2+ clubes | −0,304 / +0,010 | +0,039 | +0,117 |
+| … e sem ginásio | −0,304 / −0,001 | +0,047 | +0,087 |
+| **±0,10, idade inteira, sem bem-estar com 2+ clubes (escolhida)** | **−0,305 / −0,007** | **+0,049** | **+0,029** |
+
+- **Bem-estar fora com dois ou mais clubes** (sono, recuperação e ginásio): custa 0,001 pp. O consentimento para guardar
+  esses dados só fala da própria equipa.
+- **Folhas com pelo menos 3 atletas**, nenhum com mais de 90 % das reps, no modelo que vai para os aparelhos: com os 24
+  juntos saem 0,04 % das folhas e a média fica em −0,304; com um clube sozinho saem 3,8 % e a média passa de −0,260 a
+  −0,259 (pior diferença +0,013, num clube de 10 atletas).
+- **Mais árvores:** 0,018 pp a menos, mas o modelo a descarregar mais do que duplica. Não entrou.
+- **P3 com a versão escolhida** (amostra): média −0,265; 22 dos 24 clubes melhoram com um modelo que nunca os viu; pior
+  +0,042.
+
+**Versão final:** `rede_train.py` com `MAX_RESIDUAL = 0.10`, `MIN_SWIMMERS = 3`, `MAX_SHARE = 0.9`, idade em anos
+inteiros e `WELLNESS` fora do treino com mais do que um clube. Os hiperparâmetros não mudam.
+
+### 6.3 Confirmação, sementes 20125–20148 (2026-12-31, uma única vez)
+
+Código do commit `e0cc7af`, todas as reps dos 24 clubes. **Passa em tudo.**
+
+| | Resultado | Passa |
+|---|---|---|
+| P1 | média −0,269; polarizada −0,228, limiar −0,361, piramidal −0,217, alta −0,270; os 24 clubes melhoram (o que menos melhora, −0,052) | sim |
+| P2 | `dono` −0,297, `oposto` −0,252, `nulo` −0,309, `misto` −0,309 | sim |
+| P3 | média −0,229; 23 dos 24 melhoram; pior +0,029 | sim |
+| P4 | média −0,013; pior +0,043 | sim |
+| P5 | pior +0,068 (10 000 linhas falsas com +1) | sim |
+
+Com um modelo por clube, nas mesmas sementes: média −0,246 e dois clubes piores do que a base.
+
+### 6.4 Mudança depois da confirmação: bem-estar só com autorização (2026-12-31, antes de correr)
+
+O dono decidiu que o modelo aprende com todas as equipas também o sono, o ginásio e a recuperação. Em vez de saírem com
+dois ou mais clubes, entram só dos atletas que o autorizaram à parte (migração 026); quem se opõe não entra com nada. O
+resto da versão final fica igual.
+
+A confirmação de §6.3 mediu a versão sem bem-estar, por isso a versão nova tem a sua: **uma única vez**, em 24 clubes nunca
+usados, sementes **20149–20172**, com os critérios de §6.1 e 60 % dos atletas, sorteados, a autorizar. Se falhar, volta-se à
+versão de §6.3. Enquanto não houver 200 reps cronometradas em produção não há modelo treinado, por isso o resultado chega
+antes de contar para alguém.
+
