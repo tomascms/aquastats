@@ -1118,6 +1118,9 @@ export const en = {
   "Usa o link dos resultados em direto (live.swimrankings.net).": "Use the live results link (live.swimrankings.net).",
   "Não consegui abrir a página dos resultados em direto.": "Couldn't open the live results page.",
   "Não reconheci este PDF (nem start list, nem resultados, nem regulamento).": "I didn't recognise this PDF (not a start list, results or regulations).",
+  "Muitos ficheiros seguidos. Espera um minuto e continua.": "Too many files in a row. Wait a minute and carry on.",
+  "Chegaste ao limite de importações de hoje. Continua amanhã.": "You've reached today's import limit. Carry on tomorrow.",
+  "A tua equipa já usou as leituras automáticas de PDF de hoje. Amanhã há mais; o ficheiro Lenex (.lxf) da prova não tem este limite.": "Your team has used today's automatic PDF readings. There are more tomorrow; the meet's Lenex file (.lxf) has no such limit.",
   // Groups & focus
   "Piscina não indicada": "Pool not set",
   "Os atletas do grupo entram logo no treino. Sem grupo, escolhes quem está na água.": "The group's swimmers are added to the session. With no group, you pick who is in the water.",

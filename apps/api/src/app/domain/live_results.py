@@ -19,6 +19,7 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
+from ..core import usage
 from ..core.db import held_while_waiting
 from ..core.ssrf import PinnedTransport, assert_safe_url
 from .commands import _now
@@ -242,7 +243,10 @@ def _read_file(name: str, data: bytes, athletes: list, course: str | None, deadl
         header = None
     flat = " ".join(" ".join(pages[:3]).split())
     course = (meet.course if meet else None) or detect_course(flat) or course or "lcm"
-    return read_meet(pages, athletes, header, course, deadline=deadline) or meet
+    try:
+        return read_meet(pages, athletes, header, course, deadline=deadline) or meet
+    except usage.AiBudgetSpent:
+        return meet
 
 
 def merge_meets(meets: list) -> LenexMeet:
