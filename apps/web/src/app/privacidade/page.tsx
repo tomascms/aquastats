@@ -8,7 +8,7 @@ const H2 = "pt-2 text-xl font-semibold tracking-tight";
 const LIST = "list-disc space-y-1 pl-5 text-mute";
 const NOTE = "rounded-lg border border-line bg-aqua-soft px-3 py-2 text-mist";
 // Same date as TERMS_VERSION in apps/api/src/app/domain/privacy.py.
-const UPDATED = new Date("2026-12-20T12:00:00");
+const UPDATED = new Date("2027-01-01T12:00:00");
 const CNPD = "https://www.cnpd.pt";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -28,7 +28,7 @@ export default async function PrivacyPage() {
         <p className={NOTE}>Draft: this text must be reviewed by a lawyer before it is final. The Portuguese version prevails.</p>
         <p>
           This policy explains which personal data Aquastats processes, why, on what legal basis, for how long and
-          how to exercise your rights. Version 2026-12-09.
+          how to exercise your rights. Version 2027-01-01.
         </p>
 
         <h2 className={H2}>Who is responsible</h2>
@@ -73,14 +73,14 @@ export default async function PrivacyPage() {
         <h2 className={H2}>A model trained on all clubs’ data</h2>
         <p className="text-mute">
           To improve the predictions of every club, Aquastats trains one model with the data of all clubs. It uses times,
-          the structure of the sets, training load, sleep, gym and recovery (including entries filled in late), the
-          season plan, age and sex. No club sees another club’s data and none is sent to another club’s device: what
-          reaches the devices is only the model’s learned parameters, which are not data, plus a calibration factor
-          computed from that club’s own data. If you delete health data, it stops being used for training.
+          the structure of the sets, training load, the season plan, age in whole years and sex. Sleep, gym and recovery
+          only go in while a single club is training the model: with two or more, they stay out. No club sees another
+          club’s data and none is sent to another club’s device: what reaches the devices is only the model’s learned
+          rules, none of which stands for fewer than 3 athletes, plus a calibration factor computed from that club’s own
+          data. If you delete health data, it stops being used for training.
         </p>
         <p className={NOTE}>
-          To be confirmed: the legal basis for this training, in particular for minors and for health data (sleep and
-          recovery), and whether it needs its own consent.
+          To be confirmed: the legal basis for this training, in particular for minors.
         </p>
 
         <h2 className={H2}>Children under 13</h2>
@@ -156,7 +156,7 @@ export default async function PrivacyPage() {
       <p className={NOTE}>Rascunho: este texto deve ser revisto por um jurista antes de ser considerado final.</p>
       <p>
         Esta política explica que dados pessoais a Aquastats trata, para quê, com que fundamento, durante quanto tempo e
-        como exerces os teus direitos. Versão 2026-12-09.
+        como exerces os teus direitos. Versão 2027-01-01.
       </p>
 
       <h2 className={H2}>Quem é o responsável</h2>
@@ -203,15 +203,14 @@ export default async function PrivacyPage() {
       <h2 className={H2}>Um modelo treinado com os dados de todos os clubes</h2>
       <p className="text-mute">
         Para melhorar as previsões de todos os clubes, a Aquastats treina um só modelo com os dados de todos eles. Entram
-        os tempos, a estrutura das séries, a carga de treino, o sono, o ginásio e a recuperação (incluindo o que é
-        preenchido mais tarde), o plano de época, a idade e o sexo. Nenhum clube vê dados de outro, nem os recebe no seu
-        dispositivo: o que chega aos dispositivos são só os parâmetros aprendidos pelo modelo, que não são dados, e um
-        fator de calibração calculado com os dados do próprio clube. Se apagares dados de saúde, deixam de ser usados no
-        treino.
+        os tempos, a estrutura das séries, a carga de treino, o plano de época, a idade em anos inteiros e o sexo. O
+        sono, o ginásio e a recuperação só entram enquanto houver um único clube a treinar o modelo: com dois ou mais,
+        ficam de fora. Nenhum clube vê dados de outro, nem os recebe no seu dispositivo: o que chega aos dispositivos são
+        só as regras aprendidas pelo modelo, nenhuma delas com menos de 3 atletas, e um fator de calibração calculado com
+        os dados do próprio clube. Se apagares dados de saúde, deixam de ser usados no treino.
       </p>
       <p className={NOTE}>
-        A confirmar: a base legal deste treino, em particular para menores e para dados de saúde (sono e recuperação), e
-        se precisa de consentimento próprio.
+        A confirmar: a base legal deste treino, em particular para menores.
       </p>
 
       <h2 className={H2}>Menores de 13 anos</h2>

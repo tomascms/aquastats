@@ -1,7 +1,7 @@
 # Acordo de tratamento de dados (modelo para clubes)
 
 > **Rascunho: este texto deve ser revisto por um jurista antes de ser assinado.** Modelo ao abrigo do art. 28.º do
-> RGPD. Versão 2026-12-09. English version: [dpa-clubs.en.md](dpa-clubs.en.md).
+> RGPD. Versão 2027-01-01. English version: [dpa-clubs.en.md](dpa-clubs.en.md).
 
 Entre:
 
@@ -14,13 +14,14 @@ Entre:
 A Aquastats trata dados pessoais por conta do Clube para lhe prestar a app de treino de natação: planear treinos,
 registar tempos, presenças, provas e resultados, e mostrar indicadores aos treinadores do Clube.
 
-O Clube instrui também a Aquastats a usar os dados que regista (tempos, estrutura das séries, carga de treino,
-sono, ginásio e recuperação, plano de época, idade e sexo dos atletas) para treinar um só modelo de previsão com os
-dados de todos os clubes, a fim de melhorar as previsões de todos. Nenhum clube vê dados de outro nem os recebe no seu
-dispositivo: o modelo distribuído contém só parâmetros aprendidos, mais um fator de calibração calculado com os dados do
-próprio Clube. Se o Clube apagar dados de saúde, deixam de ser usados no treino. **A confirmar:** a base legal deste
-treino, em particular para menores e dados de saúde (sono e recuperação), o consentimento necessário e se, para este
-fim, a Aquastats age como subcontratante ou como responsável.
+O Clube instrui também a Aquastats a usar os dados que regista (tempos, estrutura das séries, carga de treino, plano
+de época, idade em anos inteiros e sexo dos atletas) para treinar um só modelo de previsão com os dados de todos os
+clubes, a fim de melhorar as previsões de todos. O sono, o ginásio e a recuperação só entram enquanto houver um único
+clube a treinar o modelo; com dois ou mais, ficam de fora. Nenhum clube vê dados de outro nem os recebe no seu
+dispositivo: o modelo distribuído contém só regras aprendidas, nenhuma com menos de 3 atletas, mais um fator de
+calibração calculado com os dados do próprio Clube. Se o Clube apagar dados de saúde, deixam de ser usados no treino.
+**A confirmar:** a base legal deste treino, em particular para menores, e se, para este fim, a Aquastats age como
+subcontratante ou como responsável.
 
 ## 2. Dados e titulares
 

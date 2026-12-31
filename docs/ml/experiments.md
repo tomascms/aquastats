@@ -748,3 +748,40 @@ critérios.
 
 **O que isto não faz.** Não muda nenhum limiar, data ou critério do piloto. São dados simulados: o veredicto real é o
 piloto.
+
+### 6.2 Desenvolvimento nas sementes 20101–20124 (2026-12-31)
+
+**O treino como estava.** Todas as reps (1 303 829); P3 não correu nesta versão.
+
+| | Resultado | Passa |
+|---|---|---|
+| P1 | média −0,305 pp (erro de 3,18 % para 2,88 %); polarizada −0,291, limiar −0,416, piramidal −0,284, alta −0,231; pior clube +0,030 | sim |
+| P2 | `dono` −0,355, `oposto` −0,329, `nulo` −0,351, `misto` −0,270 | sim |
+| P4 | média −0,020; pior +0,123 (20122 com 20110), única das 24 acima de 0,10 | **não**, por 0,023 |
+| P5 | +1: +0,131 com 1000 linhas, +0,812 com 3000, +2,236 com 10 000; +0,3 com 10 000: +0,315; os outros abaixo de 0,04 | **não** |
+
+Para comparar: com um modelo por clube, a média é −0,252 e dois clubes ficam piores do que a base (+0,106 e +0,154).
+
+**Versões comparadas**, numa amostra de até 20 000 reps por clube (415 466 no total; o portátil não tem memória para
+tudo em paralelo). P5 é o pior dos quatro alvos com 3000 e 10 000 linhas, e +1 com 300 e 1000.
+
+| Versão | P1 média / pior | P4 pior | P5 pior |
+|---|---|---|---|
+| Como estava | −0,303 / +0,036 | +0,039 | +2,413 |
+| Alvo limitado a ±0,15 | −0,305 / +0,028 | +0,041 | +0,059 |
+| … e mais árvores com mais clubes | −0,323 / +0,014 | +0,054 | +0,036 |
+| ±0,15, idade em anos inteiros, sem sono nem recuperação com 2+ clubes | −0,304 / +0,010 | +0,039 | +0,117 |
+| … e sem ginásio | −0,304 / −0,001 | +0,047 | +0,087 |
+| **±0,10, idade inteira, sem bem-estar com 2+ clubes (escolhida)** | **−0,305 / −0,007** | **+0,049** | **+0,029** |
+
+- **Bem-estar fora com dois ou mais clubes** (sono, recuperação e ginásio): custa 0,001 pp. O consentimento para guardar
+  esses dados só fala da própria equipa.
+- **Folhas com pelo menos 3 atletas**, nenhum com mais de 90 % das reps, no modelo que vai para os aparelhos: com os 24
+  juntos saem 0,04 % das folhas e a média fica em −0,304; com um clube sozinho saem 3,8 % e a média passa de −0,260 a
+  −0,259 (pior diferença +0,013, num clube de 10 atletas).
+- **Mais árvores:** 0,018 pp a menos, mas o modelo a descarregar mais do que duplica. Não entrou.
+- **P3 com a versão escolhida** (amostra): média −0,265; 22 dos 24 clubes melhoram com um modelo que nunca os viu; pior
+  +0,042.
+
+**Versão final:** `rede_train.py` com `MAX_RESIDUAL = 0.10`, `MIN_SWIMMERS = 3`, `MAX_SHARE = 0.9`, idade em anos
+inteiros e `WELLNESS` fora do treino com mais do que um clube. Os hiperparâmetros não mudam.

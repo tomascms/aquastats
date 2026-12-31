@@ -161,3 +161,22 @@ acordo do clube" (sem esse acesso não há relatório, e sem relatório não há
   As features reais não têm valores nesse intervalo; o 0 exato já era tratado igual. Por isso nenhuma previsão real
   muda.
 - **Quando:** commitado antes de D0 e antes do primeiro tempo do piloto.
+
+### 10.2 2026-12-31: o treino do modelo comum fica pronto para várias equipas
+
+- **O que muda no treino** (`apps/api/src/app/domain/rede_train.py`):
+  1. o alvo de cada rep fica limitado a ±0,10 em log (cerca de 10 %), para que tempos absurdos não puxem pelo modelo;
+  2. nenhuma folha do modelo que vai para os aparelhos fala de menos de 3 atletas, nem tem mais de 90 % das reps de um só:
+     a divisão passa a folha, com o valor que já tinha;
+  3. a idade entra em anos inteiros;
+  4. com mais do que uma equipa no treino, o sono, a recuperação e o ginásio ficam de fora.
+- **Porquê:** o dono confirmou em 2026-12-31 que o modelo é um só para todas as equipas e que podem entrar outras durante
+  o piloto. A auditoria tinha encontrado dois problemas para esse caso (A-07 e A-14): uma equipa podia estragar as
+  previsões das outras, e o modelo podia revelar dados de um atleta. As medições, em clubes simulados, estão em
+  `docs/ml/experiments.md` §6.
+- **O que não muda:** a chave (`rede@1.0`, `featureVersion`, `baseVersion`), as features, a base, os hiperparâmetros, os
+  critérios, os limiares, as datas e os olhares. Contam só as linhas da equipa do piloto.
+- **Se entrar outra equipa durante o piloto:** passa a valer o ponto 4. As previsões já gravadas não mudam. Nos clubes
+  simulados, a entrada de uma segunda equipa piorou a primeira em 0,05 pontos percentuais no pior caso, e em média
+  melhorou-a.
+- **Quando:** commitado antes de D0 e antes do primeiro tempo do piloto. Em produção ainda não havia nenhum modelo treinado.

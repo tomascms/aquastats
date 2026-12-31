@@ -1,7 +1,7 @@
 # Data processing agreement (template for clubs)
 
 > **Draft: this text must be reviewed by a lawyer before it is signed.** Template under GDPR art. 28. Version
-> 2026-12-09. The Portuguese version ([dpa-clubes.md](dpa-clubes.md)) prevails.
+> 2027-01-01. The Portuguese version ([dpa-clubes.md](dpa-clubes.md)) prevails.
 
 Between:
 
@@ -13,13 +13,13 @@ Between:
 Aquastats processes personal data on the Club's behalf to provide the swim training app: planning workouts, recording
 times, attendance, races and results, and showing indicators to the Club's coaches.
 
-The Club also instructs Aquastats to use the data it records (times, set structure, training load, sleep, gym and
-recovery, season plan, age and sex of the athletes) to train one prediction model with the data of all clubs, to improve
-everyone's predictions. No club sees another club's data or receives it on its device: the distributed model holds only
-learned parameters, plus a calibration factor computed from the Club's own data. If the Club deletes health data, it
-stops being used for training. **To be confirmed:** the legal basis for this training, in particular for minors and
-health data (sleep and recovery), the consent needed, and whether, for this purpose, Aquastats acts as processor or as
-controller.
+The Club also instructs Aquastats to use the data it records (times, set structure, training load, season plan, age in
+whole years and sex of the athletes) to train one prediction model with the data of all clubs, to improve everyone's
+predictions. Sleep, gym and recovery only go in while a single club is training the model; with two or more, they stay
+out. No club sees another club's data or receives it on its device: the distributed model holds only learned rules, none
+of fewer than 3 athletes, plus a calibration factor computed from the Club's own data. If the Club deletes health data,
+it stops being used for training. **To be confirmed:** the legal basis for this training, in particular for minors, and
+whether, for this purpose, Aquastats acts as processor or as controller.
 
 ## 2. Data and data subjects
 
