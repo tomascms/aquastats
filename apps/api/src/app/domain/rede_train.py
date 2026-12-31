@@ -54,7 +54,9 @@ MAX_SHARE = 0.9
 # Whole years: a split at 14.35 years would tell a swimmer's birth month.
 AGE = COLUMNS.index("ageYears")
 # Sleep, recovery and gym, from the athlete's wellness entries: only of those who gave the separate permission for them
-# to train the model of every team (users.model_health_at, or the guardian's under 13; migration 026).
+# to train the model of every team (users.model_health_at, or the guardian's under 13; migration 026), and only while
+# one club trains it: with more, they gave no gain and one club got 0.104 pp worse, over the limit of 0.10
+# (docs/ml/experiments.md §6.5).
 WELLNESS = (*GYM, *range(FEATURES, FEATURES + HEALTH))
 MAX_MODEL_BYTES = 3_000_000  # the model goes out whole in one response; Vercel's limit is 4.5 MB
 KEEP_MODELS = 7
@@ -101,10 +103,12 @@ def weights(y: np.ndarray, time_mid: np.ndarray, precision_cs: np.ndarray) -> np
 
 
 def inputs(data: RedeData) -> np.ndarray:
-    """The features with whole years of age: half down, so a split at 14.5 sends 14.5 the same way here and on the
-    device, which has the exact age."""
+    """What the model may learn from: whole years of age (half down, so a split at 14.5 sends 14.5 the same way here and
+    on the device, which has the exact age), and no wellness once there is more than one club."""
     X = data.X.copy()
     X[:, AGE] = np.ceil(X[:, AGE] - 0.5)
+    if len(set(data.team_id)) > 1:
+        X[:, WELLNESS] = np.nan
     return X
 
 

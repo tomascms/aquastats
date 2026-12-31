@@ -88,7 +88,7 @@ export default async function PrivacyPage() {
           <li>
             <strong>Sleep, gym and recovery:</strong> only from those who allowed it separately, at sign-up or in Settings;
             under 13, the parent or guardian decides. It is optional and changes nothing else in the app. Once you withdraw,
-            they stay out from the following night.
+            they stay out from the following night. For now, when more than one team trains the model, nobody’s go in.
           </li>
         </ul>
         <p className="text-mute">
@@ -232,7 +232,8 @@ export default async function PrivacyPage() {
         <li>
           <strong>Sono, ginásio e recuperação:</strong> só de quem o autorizou à parte, no registo ou nas Definições; abaixo
           dos 13 anos, decide o responsável parental. É opcional e não muda mais nada na app. Ao retirar a autorização,
-          deixam de entrar a partir da noite seguinte.
+          deixam de entrar a partir da noite seguinte. Por agora, quando há mais do que uma equipa a treinar o modelo, não
+          entram os de ninguém.
         </li>
       </ul>
       <p className="text-mute">
