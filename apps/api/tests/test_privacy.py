@@ -93,7 +93,7 @@ def test_mail_failure_logs_only_the_domain(caplog, monkeypatch):
 
     from app.core import mail
 
-    settings = SimpleNamespace(mail_from="a@aquastats.test", smtp_host="smtp.test", smtp_port=587, smtp_user="u", smtp_password="p", contact_email="", app_url="https://aquastats.test")
+    settings = SimpleNamespace(mail_from="a@aquastats.test", smtp_host="smtp.test", smtp_port=587, smtp_user="u", smtp_password="p", contact_email="", app_url="https://aquastats.test", coach_request_email="")
     monkeypatch.setattr(mail, "get_settings", lambda: settings)
 
     def refuse(*_a, **_k):

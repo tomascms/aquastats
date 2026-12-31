@@ -19,6 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
+from ..core import usage
 from ..core.db import held_while_waiting
 from .commands import _audit, _now, _owned_athlete
 from .lenex import LenexAthlete, LenexClub, LenexError, LenexMeet, name_score, normalize_name, parse_lenex
@@ -57,8 +58,13 @@ def process_file(session: Session, payload: dict, body: dict, request) -> dict:
                 except LenexError:
                     header = None
                 course = meet.course if meet else (detect_course(" ".join(" ".join(pages[:3]).split())) or "lcm")
-                with held_while_waiting(session):
-                    ai_meet = read_meet(pages, athletes, header, course)
+                try:
+                    with held_while_waiting(session):
+                        ai_meet = read_meet(pages, athletes, header, course)
+                except usage.AiBudgetSpent:
+                    if meet is None:  # nothing else can read this layout
+                        raise HTTPException(status_code=429, detail=usage.AI_SPENT, headers={"Retry-After": "3600"})
+                    ai_meet = None  # the local reading, its swimmers matched by hand
                 if ai_meet is not None:
                     meet = ai_meet
         if meet is None:

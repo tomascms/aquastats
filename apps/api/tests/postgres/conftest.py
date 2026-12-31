@@ -190,6 +190,7 @@ def world() -> World:
     with psycopg.connect(admin, autocommit=False) as conn:
         a, b = _seed_team(conn, "A"), _seed_team(conn, "B")
         conn.execute("insert into oauth_states (state, code_verifier, nonce, expires_at) values ('s', 'v', 'n', now() + interval '5 minutes')")
+        conn.execute("insert into usage_counters (window_start, kind, scope, n) values ('2026-12-31', 'email', 'all', 1)")
         conn.commit()
     return World(admin_url=admin, api_url=_with_db(ADMIN_URL, DB_NAME, user=API_ROLE),
                  auth_url=_with_db(ADMIN_URL, DB_NAME, user=AUTH_ROLE), a=a, b=b)

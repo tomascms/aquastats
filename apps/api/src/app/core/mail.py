@@ -5,6 +5,7 @@ import smtplib
 from email.message import EmailMessage
 from urllib.parse import urlparse
 
+from . import usage
 from .config import get_settings
 
 log = logging.getLogger("aquastats.mail")
@@ -39,10 +40,14 @@ def security_mailbox() -> str:
     return _mailbox("security", settings.security_email)
 
 
-def send_mail(to: str, subject: str, text: str) -> bool:
+def send_mail(to: str, subject: str, text: str, *, essential: bool = False) -> bool:
+    """False when it was not sent: no mail provider, a failure, or the day's budget (core/usage.py). `essential`: what
+    someone needs to get in, sent for as long as the provider's day lasts."""
     settings = get_settings()
     sender = mail_from()
     if not sender or not settings.smtp_host or not settings.smtp_user or not settings.smtp_password:
+        return False
+    if not usage.email_allowed(to, essential=essential, inbox_of_ours=to == settings.coach_request_email):
         return False
     message = EmailMessage()
     message["From"] = sender
@@ -74,6 +79,7 @@ def send_password_reset(to: str, link: str) -> bool:
         f"{link}\n\n"
         "O link vale 30 minutos e só pode ser usado uma vez. "
         "Se não foste tu, ignora este email.\n",
+        essential=True,
     )
 
 
@@ -85,6 +91,7 @@ def send_signup_confirmation(to: str, link: str) -> bool:
         f"{link}\n\n"
         "O link vale 24 horas e só pode ser usado uma vez. "
         "Se não foste tu, ignora este email.\n",
+        essential=True,
     )
 
 
@@ -109,6 +116,7 @@ def send_guardian_request(to: str, child: str, link: str) -> bool:
         "esses dados.\n\n"
         f"Para autorizar ou recusar: {link}\n\n"
         "O link vale 7 dias. Se não conheces este pedido, ignora este email.\n",
+        essential=True,
     )
 
 
@@ -119,6 +127,7 @@ def send_guardian_confirmation(to: str, child: str, link: str) -> bool:
         f"Registámos a tua autorização para {child}.\n\n"
         f"Podes retirá-la a qualquer momento neste link: {link}\n"
         "Ao retirar, apagamos os dados de saúde e bem-estar guardados até aí.\n",
+        essential=True,
     )
 
 

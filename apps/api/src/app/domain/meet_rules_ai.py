@@ -16,6 +16,7 @@ from datetime import date
 
 import httpx
 
+from ..core import usage
 from ..core.config import get_settings
 
 log = logging.getLogger(__name__)
@@ -76,8 +77,9 @@ _CACHE: dict[str, dict] = {}
 MAX_PDF_BYTES = 15 * 1024 * 1024
 
 
-def read_regulations(text: str, pdf: bytes | None = None) -> dict | None:
-    """{"name", "venue", "course", "dates": (start, end) | None, "facts": [...]} or None.
+def read_regulations(text: str, pdf: bytes | None = None, team_id=None) -> dict | None:
+    """{"name", "venue", "course", "dates": (start, end) | None, "facts": [...]} or None. Spends the day's readings of
+    `team_id` (usage.AiBudgetSpent when they do not fit); a file already read costs nothing.
     The PDF itself is sent when available (tables and layout are read as printed; extracted text
     breaks them). Preview and confirm send the same file, so answers are kept per file."""
     settings = get_settings()
@@ -87,6 +89,8 @@ def read_regulations(text: str, pdf: bytes | None = None) -> dict | None:
     key = hashlib.sha256(pdf or text[:MAX_CHARS].encode()).hexdigest()
     if key in _CACHE:
         return _CACHE[key]
+    if team_id is not None:
+        usage.spend_ai(team_id, usage.AI_REGULATION)
     small_pdf = pdf if pdf and len(pdf) <= MAX_PDF_BYTES else None
     result = (_ask_own(text, settings, small_pdf) if own and small_pdf else None) or (
         _ask(text, settings, small_pdf) if settings.gemini_api_key else None

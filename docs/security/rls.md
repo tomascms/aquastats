@@ -33,7 +33,7 @@ Variáveis `SET LOCAL` (transação): não passam de um pedido para outro na poo
 | `profiles`, `refresh_tokens`, `password_reset_tokens`, `email_verification_tokens`, `oauth_accounts`, `idempotency_keys` | só as suas | só as suas | nada |
 | `parental_consents` (017) | as da equipa, só leitura | só a sua, só leitura | nada (escreve só `aquastats_auth`) |
 | `oauth_states` | nada (só `aquastats_auth`) | nada | nada |
-| `schema_migrations` | sem permissão | sem permissão | — |
+| `schema_migrations`, `usage_counters` (025) | sem permissão | sem permissão | — |
 
 Escritas: `WITH CHECK` igual à leitura — não se escreve para outra equipa nem (atleta) para outro atleta.
 `prediction_ledger`: a API só tem SELECT/INSERT; UPDATE/DELETE recusados por permissão e por trigger; as linhas

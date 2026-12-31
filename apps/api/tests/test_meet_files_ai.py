@@ -21,7 +21,8 @@ HEADER = ("Torneio", "Lisboa", "2027-01-16", "2027-01-16")
 
 
 def _read(page: str, rows: list[dict], monkeypatch, athletes=TEAM):
-    """read_meet with the AI worker answering `rows` (indexes as sent)."""
+    """read_meet with the AI worker answering `rows` (indexes as sent), not the reading kept from the call before."""
+    meet_files_ai._READINGS.clear()
     monkeypatch.setattr(meet_files_ai, "get_settings", lambda: SimpleNamespace(ai_worker_url="https://ai.test", ai_worker_key="k"))
 
     def answer(url, json, headers, timeout):

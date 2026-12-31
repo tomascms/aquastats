@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
+from ..core import usage
 from ..core.config import get_settings
 from ..core.db import get_auth_session, get_session
 from ..core.tenant import require_member
@@ -67,7 +68,10 @@ def polar_callback(request: Request, session: Session = Depends(get_auth_session
 
 @router.post("/polar/sync")
 def polar_sync(request: Request, payload: dict = Depends(require_member), session: Session = Depends(get_session, scope="function")):
-    return polar.sync_for(session, payload, force=request.query_params.get("force") == "1")
+    force = request.query_params.get("force") == "1"
+    if force:  # by hand, past the 10 minutes between syncs (polar.SYNC_EVERY)
+        usage.spend_heavy(payload["sub"])
+    return polar.sync_for(session, payload, force=force)
 
 
 @router.delete("/polar")

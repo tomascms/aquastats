@@ -103,7 +103,8 @@ async def http_errors(request: Request, exc: StarletteHTTPException):
     detail = exc.detail if exc.status_code < 500 or exc.status_code == 503 else "Erro interno."
     if exc.status_code == 404:
         detail = "Não encontrado."
-    return JSONResponse({"detail": detail, "requestId": getattr(request.state, "request_id", None)}, status_code=exc.status_code)
+    # With the exception's own headers: Retry-After on a 429 says how long to wait.
+    return JSONResponse({"detail": detail, "requestId": getattr(request.state, "request_id", None)}, status_code=exc.status_code, headers=exc.headers)
 
 
 _CONFLICT = "Este pedido cruzou-se com outro ao mesmo tempo. Atualiza e tenta de novo."

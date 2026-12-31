@@ -51,7 +51,7 @@ COACH_ONLY = {"audit_logs", "team_invites"}
 ANY_TEAM = {"ml_rede_models"}
 USER_OWNED = {"profiles", "idempotency_keys", "refresh_tokens", "password_reset_tokens", "email_verification_tokens", "oauth_accounts"}
 SYSTEM_ONLY = {"oauth_states"}
-NOT_FOR_THE_API = {"schema_migrations"}
+NOT_FOR_THE_API = {"schema_migrations", "usage_counters"}
 
 
 def actors(world):
