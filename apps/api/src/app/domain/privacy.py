@@ -64,7 +64,8 @@ from .models import (
 log = logging.getLogger("aquastats.privacy")
 
 CONSENT_AGE = 13  # Lei 58/2019, art. 16.º
-# Date of the terms and privacy policy in force (apps/web/src/app/termos, /privacidade). Bump both together.
+# Date of the terms and privacy policy in force (apps/web/src/app/termos, /privacidade). Bump all together, with the
+# summary of what changed in components/shells/new-terms.tsx: every account that accepted another version is asked again.
 TERMS_VERSION = "2027-01-01"
 # Date of the health-data consent text (apps/web: settings/my-data.tsx, auth/consent-fields.tsx).
 HEALTH_CONSENT_VERSION = "2026-11-22"

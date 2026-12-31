@@ -1916,6 +1916,10 @@ export const en = {
   "termos e condições": "terms and conditions",
   "e a": "and the",
   "política de privacidade": "privacy policy",
+  "Novos termos e política de privacidade": "New terms and privacy policy",
+  "Desde 1 de janeiro de 2027, os tempos e os treinos de todas as equipas, sem nomes, ajudam a treinar um só modelo de previsão. Cada atleta pode opor-se nas Definições.":
+    "Since 1 January 2027, the times and training of every team, without names, help train one prediction model. Each athlete can object in Settings.",
+  "Li e aceito": "I have read and accept",
   "Não foi possível exportar os dados.": "Could not export the data.",
   "Pedido enviado. O responsável recebe um email com o link.": "Request sent. The parent or guardian gets an email with the link.",
   "Os teus dados": "Your data",

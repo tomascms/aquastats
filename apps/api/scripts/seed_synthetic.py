@@ -29,6 +29,7 @@ from psycopg.types.json import Jsonb
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from app.core.passwords import hash_password  # noqa: E402
+from app.domain.privacy import TERMS_VERSION  # noqa: E402
 
 PRODUCTION_ENDPOINTS = ("ep-rough-unit-b1cgm5pl",)  # Neon branch "production"
 DEMO_DOMAIN = "demo.aquastats.test"
@@ -104,8 +105,9 @@ def main(path: str) -> None:
             (swimmer, f"atleta@{DEMO_DOMAIN}", "swimmer", "Sintético 1", "swimmer"),
         ):
             conn.execute(
-                "insert into users (id, email, role, is_active, is_verified, password_hash) values (%s, %s, %s, true, true, %s)",
-                (user_id, email, role, password_hash),
+                "insert into users (id, email, role, is_active, is_verified, password_hash, terms_version, terms_accepted_at) "
+                "values (%s, %s, %s, true, true, %s, %s, now())",
+                (user_id, email, role, password_hash, TERMS_VERSION),
             )
             conn.execute("insert into profiles (user_id, full_name) values (%s, %s)", (user_id, name))
             conn.execute("insert into team_members (team_id, user_id, status) values (%s, %s, %s)", (team, user_id, status))

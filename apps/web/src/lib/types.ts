@@ -394,6 +394,8 @@ export type AppState = {
   historyError: boolean;
   teamName: string;
   joinCode: string;
+  /** The account has not accepted the terms in force: the app asks (new-terms.tsx). */
+  newTerms: boolean;
   athletes: Athlete[];
   workouts: Workout[];
   timeLogs: TimeLog[];

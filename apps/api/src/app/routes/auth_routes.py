@@ -727,6 +727,7 @@ def me(request: Request, session: Session = Depends(get_auth_session, scope="fun
         "athleteId": str(athlete.id) if athlete else None,
         "next": home_path(user.role),
         "termsAccepted": bool(user.terms_accepted_at),
+        "termsCurrent": user.terms_version == privacy.TERMS_VERSION,
         # Same rule as _swimmer_basics: a birth date is asked once, before joining a team.
         "needsBirthDate": not (profile and profile.date_of_birth) and not session.get(privacy.ParentalConsent, user.id),
         "birthDate": (athlete.date_of_birth if athlete else None) or (profile.date_of_birth if profile else None),
@@ -790,6 +791,18 @@ def health_consent(body: dict, request: Request, session: Session = Depends(get_
     if not grant and not user.health_consent_at:  # under 13 the guardian withdraws, through their link
         raise HTTPException(status_code=409, detail="Não há uma autorização tua para retirar.")
     return {"ok": True, "status": privacy.set_health_consent(session, user, grant)}
+
+
+@router.post("/accept-terms")
+def accept_terms(request: Request, session: Session = Depends(get_auth_session, scope="function")):
+    """The version in force, for an account that accepted an older one, or none (the terms promise to ask, §9)."""
+    payload = current_user_payload(request)
+    user = session.get(User, payload["sub"])
+    if not user or not user.is_active or user.deleted_at or not token_is_current(payload, user):
+        raise HTTPException(status_code=401, detail="Sessão inválida.")
+    privacy.accept_terms(user)
+    session.flush()
+    return {"ok": True}
 
 
 @router.put("/model-choices")
