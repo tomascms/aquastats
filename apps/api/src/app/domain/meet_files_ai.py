@@ -9,6 +9,7 @@ word from the club name never gets someone else's time. Athletes are then matche
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import re
 import time
@@ -17,6 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 
+from ..core import usage
 from ..core.config import get_settings
 from .lenex import LenexAthlete, LenexClub, LenexEntry, LenexMeet, LenexResult, normalize_name
 from .meet_rules_ai import _json_schema
@@ -205,6 +207,12 @@ def _printed(value: str | None, line: str) -> bool:
     return value.strip().replace(",", ".") in line.replace(",", ".")
 
 
+# The preview and the confirmation send the same file: the second reading is this one, so it costs nothing and what is
+# saved is what the coach saw. Per instance, the newest ones; only complete readings.
+_READINGS: dict[str, list[dict]] = {}
+MAX_READINGS = 50
+
+
 def read_meet(
     pages: list[str],
     athletes: list[Athlete],
@@ -213,7 +221,8 @@ def read_meet(
     kind: str | None = None,
     deadline: float | None = None,
 ) -> LenexMeet | None:
-    """`deadline` (time.monotonic()): no call starts or waits past it (the live run's budget)."""
+    """`deadline` (time.monotonic()): no call starts or waits past it (the live run's budget). Spends the day's readings
+    of the swimmers' team, one per batch: usage.AiBudgetSpent when they do not fit."""
     settings = get_settings()
     if not (settings.ai_worker_url and settings.ai_worker_key):
         return None
@@ -221,13 +230,18 @@ def read_meet(
     if not lines:
         return None
     kind = kind or file_kind(pages)
+    key = hashlib.sha256("\n".join(tagged for tagged, _ in lines).encode()).hexdigest()
+    if key in _READINGS:
+        return _to_meet(_READINGS[key], lines, header, course, kind)
     # Small batches in parallel keep every call short; indexes are made global again afterwards.
     batches = [lines[i : i + BATCH] for i in range(0, len(lines), BATCH)]
+    usage.spend_ai(athletes[0].team_id, len(batches))
 
-    def ask(offset: int, batch: list[tuple[str, str]]) -> list:
+    def ask(offset: int, batch: list[tuple[str, str]]) -> list | None:
+        """None: this batch was not read."""
         left = 60.0 if deadline is None else min(60.0, deadline - time.monotonic())
         if left < 1:
-            return []
+            return None
         text = "\n".join(tagged.replace(f"[{offset + n}]", f"[{n}]", 1) for n, (tagged, _) in enumerate(batch))
         try:
             response = httpx.post(
@@ -240,7 +254,7 @@ def read_meet(
             rows = (response.json().get("data") or {}).get("rows") or []
         except (httpx.HTTPError, ValueError, AttributeError) as exc:
             log.warning("own meet reader failed: %s", type(exc).__name__)
-            return []
+            return None
         return [
             {**row, "lineIndex": offset + row["lineIndex"]}
             for row in rows
@@ -249,7 +263,11 @@ def read_meet(
 
     with ThreadPoolExecutor(max_workers=6) as pool:
         parts = list(pool.map(lambda item: ask(*item), [(i * BATCH, batch) for i, batch in enumerate(batches)]))
-    rows = [row for part in parts for row in part]
+    rows = [row for part in parts for row in part or []]
+    if rows and None not in parts:
+        if len(_READINGS) >= MAX_READINGS:
+            _READINGS.pop(next(iter(_READINGS)))
+        _READINGS[key] = rows
     return _to_meet(rows, lines, header, course, kind) if rows else None
 
 

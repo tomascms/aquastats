@@ -19,7 +19,7 @@ from uuid import UUID
 
 from fastapi import HTTPException
 from fastapi.encoders import jsonable_encoder
-from sqlalchemy import DateTime, Text, cast, delete, func, or_, select, update
+from sqlalchemy import DateTime, Text, cast, delete, func, or_, select, text, update
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
@@ -571,6 +571,11 @@ def _technical_cleanup(session: Session, stamp: datetime) -> dict:
     }
     # They hold other people's data (an athlete's name, birth date, wellness) and serve only retries within 24 h.
     removed["idempotencyKeys"] = session.execute(delete(IdempotencyKey).where(IdempotencyKey.expires_at < stamp)).rowcount
+    # Budgets of past days (core/usage.py): they hold the ids of people and teams.
+    removed["usageCounters"] = session.execute(
+        text("DELETE FROM usage_counters WHERE window_start < CAST(:before AS timestamp)"),
+        {"before": (stamp.astimezone(timezone.utc) - timedelta(days=2)).replace(tzinfo=None)},
+    ).rowcount
     # The browser goes with the address (audit 2026-12, A-17): it was kept for as long as the account.
     removed["auditIpsCleared"] = session.execute(
         update(AuditLog)

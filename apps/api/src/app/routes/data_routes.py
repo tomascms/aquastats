@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..core import usage
 from ..core.db import get_session
 from ..core.idempotency import require_key, run_idempotent
 from ..core.tenant import require_coach, require_member, require_user
@@ -223,6 +224,7 @@ def save_result(body: dict, request: Request, payload: dict = Depends(require_co
 
 @router.post("/meet-files/lenex")
 def meet_file_lenex(body: dict, request: Request, payload: dict = Depends(require_coach), session: Session = Depends(get_session, scope="function")):
+    usage.spend_heavy(payload["sub"])
     if body.get("dryRun"):
         return lenex_import.process_file(session, payload, body, request)
     fingerprint = {k: v for k, v in body.items() if k != "data"} | {"size": len(str(body.get("data") or ""))}
@@ -243,6 +245,7 @@ def live_link(competition_id: str, body: dict, request: Request, payload: dict =
 
 @router.post("/competitions/{competition_id}/live/sync")
 def live_sync(competition_id: str, request: Request, payload: dict = Depends(require_coach), session: Session = Depends(get_session, scope="function")):
+    usage.spend_heavy(payload["sub"])
     return live_results.sync_one(session, payload, competition_id, request)
 
 
@@ -253,6 +256,7 @@ def live_sync_team(request: Request, payload: dict = Depends(require_coach), ses
 
 @router.post("/athletes/{athlete_id}/swimrankings")
 def swimrankings_import(athlete_id: str, body: dict, request: Request, payload: dict = Depends(require_member), session: Session = Depends(get_session, scope="function")):
+    usage.spend_heavy(payload["sub"])
     if body.get("dryRun"):
         return swimrankings.import_profile(session, payload, athlete_id, body, request)
     fingerprint = {k: v for k, v in body.items() if k != "text"} | {"size": len(str(body.get("text") or ""))}
@@ -311,6 +315,7 @@ def delete_goal(goal_id: str, request: Request, payload: dict = Depends(require_
 
 @router.post("/hr/upload")
 def hr_upload(body: dict, request: Request, payload: dict = Depends(require_member), session: Session = Depends(get_session, scope="function")):
+    usage.spend_heavy(payload["sub"])
     fingerprint = {k: v for k, v in body.items() if k != "data"} | {"size": len(str(body.get("data") or ""))}
     return _command(session, payload, request, "hr.upload", fingerprint, lambda: (200, heart_rate.upload(session, payload, body, request)))
 

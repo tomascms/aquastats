@@ -178,6 +178,9 @@ produção desde 29/12/2026). Uma API anterior ainda escreve nelas em cada regis
 obriga a recriar primeiro as três tabelas: `apps/api/db/schema.sql`, mais as permissões e políticas das migrações
 002 e 011. Repetir não tem efeito.
 
+A migração 025 (`usage_counters`) aplica-se **antes** do deploy da API que conta os limites (ordem habitual). Sem a
+tabela, essa API deixa passar tudo e escreve `usage counter unavailable` nos logs, mas a retenção diária falha.
+
 ### Migração 018 — aplicada (os passos ficam como referência)
 
 `apps/api/db/migrations/018_privacy_rls.sql` só foi testada em Postgres local. Com "autorizo" do dono:
@@ -351,11 +354,27 @@ na edge e na API). Guarda só a rota (ids trocados por `:id`, sem query), a mens
 car.), com emails e tokens mascarados. Origem: `window` `error`/`unhandledrejection` e os ecrãs `error.tsx` /
 `global-error.tsx` (a mensagem leva o `digest` do erro de servidor, que liga aos logs do Worker).
 
-### UptimeRobot — PASSO DO DONO (não executado)
+### UptimeRobot — PASSO DO DONO
 
-Com "autorizo": criar conta UptimeRobot (plano Free) e 2 monitores HTTP(S) de 5 min: `https://aquastats.net/entrar`
-e `<URL da API>/api/v1/health`. **Nunca** `/health/ready` (acorda o Neon e gasta CU-h). Alertas por email ao dono.
-O SLO está em "Objetivos".
+Criar conta UptimeRobot (plano Free) e um monitor HTTP(S) de 5 min: `https://aquastats.net/api/v1/health`. Passa pelo
+Worker do site e chega à API, por isso avisa se um dos dois cair. **Nunca** `/health/ready` (acorda o Neon e gasta
+CU-h). Alertas por email ao dono. O SLO está em "Objetivos".
+
+### Limites diários (planos grátis)
+
+A API conta, na tabela `usage_counters`, o que os planos grátis racionam, para que uma só conta não gaste o dia de todos.
+Os valores estão em `apps/api/src/app/core/usage.py`; os dias são em UTC.
+
+| O quê | Limite | O que acontece a seguir |
+|---|---|---|
+| Emails, no total | 90 por dia (o Resend grátis dá 100) | Não saem mais; `email not sent` nos logs |
+| Emails que não são para entrar na app | param aos 60 do dia | Confirmar a conta, repor a palavra-passe e autorizar menores continuam até aos 90 |
+| Emails para o mesmo endereço | 5 por dia | Os seguintes não saem. Não se aplica à caixa que recebe os pedidos de treinador |
+| Leituras de IA por equipa | 30 por dia, cerca de metade da quota do Workers AI. Uma leitura = 12 linhas de resultados; um regulamento conta 4 | Fica o que o leitor local encontrar; se não ler nada, a pessoa é avisada |
+| Ficheiros, SwimRankings e sincronizações à mão, por pessoa | 30 pedidos por minuto e 300 por dia (cada ficheiro usa 2 ou 3) | 429, com o tempo de espera |
+
+Ver o que se gastou hoje: `select kind, scope, n from usage_counters where window_start >= current_date order by n desc;`.
+Libertar um limite num caso justificado (com "autorizo"): apagar a linha correspondente.
 
 ### Onde ver
 
@@ -391,4 +410,5 @@ nomes de menores ou ficheiros de frequência cardíaca.
 | API lenta | Logs: `ms` por `path`; muitos snapshots em paralelo ou Neon a escalar. Ver a duração das funções no painel Vercel; arranques a frio se o cron de 5 min parou |
 | API não arranca | Logs do deploy novo: `validate_settings`/`verify_database_role` recusam arrancar com segredos ou roles errados. Corrigir a variável ou reverter (ver Reversão) |
 | Ecrã "Algo correu mal" | Logs `aquastats.client_error` pela `route`; com `digest`, procurar o mesmo valor nos Workers Logs do `aquastats-web` |
-| Leitura de PDFs falha | Logs do `aquastats-ai`; quota do Workers AI (10 000 neurónios/dia no grátis) |
+| Leitura de PDFs falha | Logs do `aquastats-ai`; quota do Workers AI (10 000 neurónios/dia no grátis); limite diário da equipa (Limites diários) |
+| Um email não chegou | Logs `email not sent` (limite diário) ou `Falha a enviar email`; painel do Resend |

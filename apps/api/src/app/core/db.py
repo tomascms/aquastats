@@ -75,6 +75,10 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False) if e
 # only one the database lets skip row-level security. Without AUTH_DATABASE_URL (local runs) it is the same DB.
 auth_engine = _engine(get_settings().auth_database_url, pool_size=2, max_overflow=4) if get_settings().auth_database_url.strip() else engine
 AuthSessionLocal = sessionmaker(bind=auth_engine, autoflush=False, autocommit=False) if auth_engine else None
+# The usage counters (core/usage.py), same role, own connections: a request holding one of the auth pool's while it
+# sends an email must never wait for a second one from that same pool.
+_usage_engine = _engine(get_settings().auth_database_url.strip() or None, pool_size=1, max_overflow=3)
+UsageSessionLocal = sessionmaker(bind=_usage_engine, autoflush=False, autocommit=False) if _usage_engine else None
 
 
 # Postgres cuts a transaction left idle for 60 s (idle_in_transaction_session_timeout, set on connect above).

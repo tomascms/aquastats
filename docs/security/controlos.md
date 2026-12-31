@@ -31,6 +31,7 @@ Revisto a 29/12/2026, na auditoria de pré-lançamento. Legenda:
 | As escritas levam `Idempotency-Key`: um pedido repetido devolve a mesma resposta, sem duplicar | ✅ |
 | Origem da API na Vercel só para o Worker (`x-edge-auth`): pedidos diretos, mesmo com o cabeçalho forjado, dão 403 | ✅ 🔎 |
 | Rate limit na borda da Cloudflare e na API (memória por instância) | ✅ |
+| Limites por pessoa, por equipa e por dia ao que os planos grátis racionam (emails, leituras de IA, importações), contados na base de dados: uma conta não gasta o dia de todos | ✅ |
 | SSRF nos resultados em direto: só HTTPS na porta 443; IPs privados, loopback e link-local recusados; ligação ao IP verificado; sem redirects; prazo total e tamanho máximo por sincronização | ✅ |
 | Leitores de ficheiros: limites de tamanho e de páginas, Lenex com `defusedxml`, regex testadas contra retrocesso exponencial | ✅ |
 | Leitor de IA: só grava o que está impresso na linha do PDF (nome, prova, tempo) | ✅ |
@@ -86,6 +87,7 @@ com `preload` é uma decisão do dono ⏳.
 2. A RLS protege contra bugs da app. Uma injeção de SQL nos fluxos de autenticação (`aquastats_auth`) continuaria
    grave.
 3. O endpoint do Neon está acessível da internet, sem *allowlist*: a Vercel Hobby não tem IP de saída fixo.
-4. O rate limit é aproximado (por instância e por *colo*, sem armazenamento partilhado).
+4. O rate limit por minuto é aproximado (por instância e por *colo*). Os limites por dia são exatos: contam-se na base
+   de dados.
 5. A CSP permite estilos inline; os scripts não.
 6. As dependências Python não são instaladas com verificação de hashes.

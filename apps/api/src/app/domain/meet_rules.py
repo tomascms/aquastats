@@ -15,6 +15,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from uuid import uuid4
 
+from ..core import usage
 from ..core.db import held_while_waiting
 from .commands import _audit, _now
 from .models import Competition
@@ -397,8 +398,11 @@ def process_rules(session: Session, payload: dict, data: bytes, body: dict, requ
     dates = _range_dates(next((f["value"] for f in facts if f["label"] == "Datas"), None))
     detected = detect_course(flat)
     # Gemini reads any association / country / language; the local parser is the fallback.
-    with held_while_waiting(session):
-        ai = read_regulations(text, data)
+    try:
+        with held_while_waiting(session):
+            ai = read_regulations(text, data, payload["team_uuid"])
+    except usage.AiBudgetSpent:
+        ai = None  # the local reading; the coach fills in what is missing
     if ai:
         # Gemini read the PDF as printed. A value it gave that the text can't back up is replaced by the
         # local reading when there is one; never shown as if it were confirmed.
