@@ -178,6 +178,7 @@ acordo do clube" (sem esse acesso não há relatório, e sem relatório não há
 - **O que não muda:** a chave (`rede@1.0`, `featureVersion`, `baseVersion`), as features, a base, os hiperparâmetros, os
   critérios, os limiares, as datas e os olhares. Contam só as linhas da equipa do piloto.
 - **Se entrar outra equipa durante o piloto:** o treino passa a incluir as reps dela, com as mesmas regras. As previsões já
-  gravadas não mudam. Nos clubes simulados, a entrada de uma segunda equipa piorou a primeira em 0,05 pontos percentuais
-  no pior caso, e em média melhorou-a.
+  gravadas não mudam. Nos clubes simulados, a entrada de uma segunda equipa piorou a primeira em 0,10 pontos percentuais
+  no pior de 48 casos, e em média melhorou-a (`experiments.md` §6.3 e §6.5; corrigido a 2026-12-31, depois da segunda
+  confirmação: este ponto dizia 0,05).
 - **Quando:** commitado antes de D0 e antes do primeiro tempo do piloto. Em produção ainda não havia nenhum modelo treinado.

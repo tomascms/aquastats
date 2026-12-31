@@ -788,7 +788,8 @@ inteiros e `WELLNESS` fora do treino com mais do que um clube. Os hiperparâmetr
 
 ### 6.3 Confirmação, sementes 20125–20148 (2026-12-31, uma única vez)
 
-Código do commit `e0cc7af`, todas as reps dos 24 clubes. **Passa em tudo.**
+Código do commit `e0cc7af`, todas as reps dos 24 clubes; em P3, cada treino usa no máximo 250 000 reps sorteadas, para caber
+no tempo. **Passa em tudo.**
 
 | | Resultado | Passa |
 |---|---|---|
@@ -811,3 +812,31 @@ usados, sementes **20149–20172**, com os critérios de §6.1 e 60 % dos atleta
 versão de §6.3. Enquanto não houver 200 reps cronometradas em produção não há modelo treinado, por isso o resultado chega
 antes de contar para alguém.
 
+### 6.5 Confirmação da versão com autorização, sementes 20149–20172 (2026-12-31, uma única vez)
+
+Código do commit `e534485` (o que ficou em produção), todas as reps dos 24 clubes (1 123 285; em P3, no máximo
+250 000 por treino, como em §6.3), 60 % dos atletas a autorizar. **Não passa em tudo:** P4 falha por 0,004 pp numa das 24
+medições.
+
+| | Resultado | Passa |
+|---|---|---|
+| P1 | média −0,264; polarizada −0,338, limiar −0,191, piramidal −0,350, alta −0,176; os 24 clubes melhoram (o que menos melhora, −0,047) | sim |
+| P2 | `dono` −0,259, `oposto` −0,240, `nulo` −0,269, `misto` −0,255 | sim |
+| P3 | média −0,227; os 24 clubes melhoram com um modelo que nunca os viu (o que menos melhora, −0,024) | sim |
+| P4 | média −0,008; pior **+0,104** (20165 com 20153), a única das 24 acima de 0,10; a seguinte, +0,041 | **não**, por 0,004 |
+| P5 | pior +0,013 | sim |
+
+Com um modelo por clube, nas mesmas sementes: média −0,237 e um clube pior do que a base (+0,054).
+
+**Diagnóstico (feito depois, não muda o veredicto).**
+
+- O clube 20165 fica com 2,871 % de erro com a segunda equipa, contra 2,767 % sozinho e 3,031 % sem modelo: continua a
+  ganhar com o modelo, mas menos.
+- O bem-estar pesa pouco. Nos mesmos 12 pares, com a regra de §6.3 (sem bem-estar com dois clubes): a mesma média, −0,008,
+  e o pior é o mesmo clube, com +0,094. Com outros dois sorteios de quem autoriza, esse clube dá +0,101 e +0,105; com todos
+  a autorizar, +0,112.
+
+**Consequência.** A regra escrita em §6.4 antes de correr manda voltar à versão de §6.3: com dois ou mais clubes no treino,
+o bem-estar fica de fora. Com um só clube as duas versões são iguais. Em produção não há modelo treinado nem segunda equipa,
+por isso nenhuma previsão foi afetada. Como foi o dono a decidir que estes dados entravam, a volta espera a confirmação dele
+e tem de ficar feita antes de D0.
