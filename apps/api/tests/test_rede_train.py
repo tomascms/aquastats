@@ -117,15 +117,17 @@ def _splits(dump: dict) -> list[tuple[str, object]]:
     return [(COLUMNS[n["split_feature"]], n["threshold"]) for t in dump["tree_info"] for n in _nodes(t["tree_structure"]) if "split_feature" in n]
 
 
-def test_wellness_stays_out_with_more_than_one_club():
-    """The consent to keep sleep, recovery and gym speaks of the athlete's own team: with a second club in the
-    training they are in no split and in no reason, whatever their effect."""
-    names = {COLUMNS[i] for i in WELLNESS}
-    assert names == {"sleepDelta", "sleepPrevDelta", "recoveryDelta", "gymBefore", "gymAfter", "gymType", "gymYesterday"}
-    alone, together = (train_rede(_data(effect=0.02, teams=teams), DAY0 + 90) for teams in (("A",), ("A", "B")))
-    assert names & {name for name, _ in _splits(alone.dump)}
-    assert not names & {name for name, _ in _splits(together.dump)}
-    assert not any(name in names for _, _, porque in together.corrections for name, _ in porque)
+def test_what_one_team_shows_about_sleep_helps_the_others():
+    """One model for every team: club A shows the effect of sleep, club B has only a few reps, and its corrections
+    already follow it. `load` leaves out the wellness of who did not allow it (tests/postgres/test_model_consent.py)."""
+    data = _data(n=1200, effect=0.02)
+    b = np.array(data.team_id) == "B"
+    data.time_mid = np.where(b, np.nan, data.time_mid)  # nothing of B's own to learn from
+    row = {rep: i for i, rep in enumerate(data.rep_id)}
+    pairs = [(c, data.X[row[rep], SLEEP]) for rep, c, _ in train_rede(data, DAY0 + 90).corrections if b[row[rep]]]
+    c, x = np.array([p for p in pairs if np.isfinite(p[1])]).T
+    assert np.corrcoef(c, x)[0, 1] > 0.5
+    assert {COLUMNS[i] for i in WELLNESS} == {"sleepDelta", "sleepPrevDelta", "recoveryDelta", "gymBefore", "gymAfter", "gymType", "gymYesterday"}
 
 
 def _worst_correction(residual: float | None) -> float:

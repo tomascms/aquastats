@@ -53,8 +53,8 @@ MIN_SWIMMERS = 3
 MAX_SHARE = 0.9
 # Whole years: a split at 14.35 years would tell a swimmer's birth month.
 AGE = COLUMNS.index("ageYears")
-# Sleep, recovery and gym come from the athlete's wellness entries, whose consent speaks of the athlete's own team only.
-# With more than one club in the training they stay out of it.
+# Sleep, recovery and gym, from the athlete's wellness entries: only of those who gave the separate permission for them
+# to train the model of every team (users.model_health_at, or the guardian's under 13; migration 026).
 WELLNESS = (*GYM, *range(FEATURES, FEATURES + HEALTH))
 MAX_MODEL_BYTES = 3_000_000  # the model goes out whole in one response; Vercel's limit is 4.5 MB
 KEEP_MODELS = 7
@@ -101,12 +101,10 @@ def weights(y: np.ndarray, time_mid: np.ndarray, precision_cs: np.ndarray) -> np
 
 
 def inputs(data: RedeData) -> np.ndarray:
-    """What the model may learn from: whole years of age (half down, so a split at 14.5 sends 14.5 the same way here and
-    on the device, which has the exact age), and no wellness once there is more than one club."""
+    """The features with whole years of age: half down, so a split at 14.5 sends 14.5 the same way here and on the
+    device, which has the exact age."""
     X = data.X.copy()
     X[:, AGE] = np.ceil(X[:, AGE] - 0.5)
-    if len(set(data.team_id)) > 1:
-        X[:, WELLNESS] = np.nan
     return X
 
 
@@ -216,8 +214,13 @@ def load(session: Session) -> tuple[RedeData, list]:
     (the test as in queries._TIME_LOGS_JSON)."""
     rows = session.execute(text(f"""
         SELECT r.rep_id, r.team_id, r.athlete_id, r.rep_date, r.features, r.health, r.time_mid, r.base_mean, r.base_lo, r.base_hi,
-               r.precision_cs, r.updated_at
+               r.precision_cs, r.updated_at,
+               u.model_out_at IS NOT NULL OR COALESCE(a.extra ->> 'modelOut', '') = 'true' AS objected,
+               u.model_health_at IS NOT NULL
+                 OR (p.status = 'granted' AND p.model_health AND p.birth_date > current_date - interval '13 years') IS TRUE AS wellness
         FROM ml_rede_rows r JOIN teams t ON t.id = r.team_id JOIN time_logs l ON l.id = r.rep_id
+             JOIN athletes a ON a.id = r.athlete_id LEFT JOIN users u ON u.id = a.user_id
+             LEFT JOIN parental_consents p ON p.user_id = a.user_id
         WHERE {_IN_TRAINING} AND r.feature_version = :fv AND r.base_version = :bv
           AND NOT jsonb_path_exists(l.splits, '$[*] ? (@.skipped == true)')
         ORDER BY r.rep_date, r.rep_id
@@ -227,11 +230,14 @@ def load(session: Session) -> tuple[RedeData, list]:
     no_health = [np.nan] * HEALTH
     X = np.array([list(r.features) + list(r.health if r.health is not None else no_health) for r in rows],
                  dtype=np.float32).reshape(len(rows), FEATURES + HEALTH)
+    X[np.ix_([not r.wellness for r in rows], WELLNESS)] = np.nan
     column = lambda name, dtype=float: np.array([getattr(r, name) for r in rows], dtype=dtype)  # noqa: E731
+    # An athlete who objected teaches the model nothing (no target), but still gets its corrections.
+    time_mid = np.where(column("objected", bool), np.nan, column("time_mid"))
     data = RedeData(
         rep_id=[str(r.rep_id) for r in rows], team_id=[str(r.team_id) for r in rows], athlete_id=[str(r.athlete_id) for r in rows],
         day=np.array([r.rep_date.toordinal() for r in rows], dtype=int), X=X,
-        time_mid=column("time_mid"), base_mean=column("base_mean"), base_lo=column("base_lo"),
+        time_mid=time_mid, base_mean=column("base_mean"), base_lo=column("base_lo"),
         base_hi=column("base_hi"), precision_cs=column("precision_cs", int),
     )
     return data, [r.updated_at for r in rows]

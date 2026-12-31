@@ -6,8 +6,8 @@ import { useT } from "@/i18n/provider";
 // Lei 58/2019, art. 16.º: below this age a parent or guardian authorises health data (sleep, HR).
 const CONSENT_AGE = 13;
 
-export type Consent = { birthDate: string; guardianEmail: string; acceptTerms: boolean; healthConsent?: boolean };
-export const EMPTY_CONSENT: Consent = { birthDate: "", guardianEmail: "", acceptTerms: false, healthConsent: false };
+export type Consent = { birthDate: string; guardianEmail: string; acceptTerms: boolean; healthConsent?: boolean; modelHealth?: boolean };
+export const EMPTY_CONSENT: Consent = { birthDate: "", guardianEmail: "", acceptTerms: false, healthConsent: false, modelHealth: false };
 
 export function isUnder13(birthDate: string, today = new Date()): boolean {
   const birth = new Date(`${birthDate}T00:00:00`);
@@ -22,8 +22,11 @@ export function consentBody(value: Consent, askBirth = true) {
     acceptTerms: value.acceptTerms,
     ...(askBirth && value.birthDate ? { birthDate: value.birthDate } : {}),
     ...(askBirth && isUnder13(value.birthDate) ? { guardianEmail: value.guardianEmail.trim() } : {}),
-    // From 13: the athlete's own consent to health data, separate from the terms and optional.
-    ...(askBirth && value.birthDate && !isUnder13(value.birthDate) && value.healthConsent ? { healthConsent: true } : {}),
+    // From 13: the athlete's own consent to health data, separate from the terms and optional; on top of it, also
+    // optional, the permission for that data to train the model every team shares.
+    ...(askBirth && value.birthDate && !isUnder13(value.birthDate) && value.healthConsent
+      ? { healthConsent: true, ...(value.modelHealth ? { modelHealth: true } : {}) }
+      : {}),
   };
 }
 
@@ -87,6 +90,18 @@ export function ConsentFields({
             className="mt-0.5 h-5 w-5 shrink-0"
           />
           <span>{t("Autorizo o registo do meu sono, recuperação e frequência cardíaca, visíveis pelos treinadores da minha equipa. Posso retirar a qualquer momento: os dados são apagados.")}</span>
+        </label>
+      ) : null}
+      {adult && value.healthConsent ? (
+        <label className="flex items-start gap-3 text-sm leading-5 text-mute" htmlFor="consent-model-health">
+          <input
+            id="consent-model-health"
+            type="checkbox"
+            checked={Boolean(value.modelHealth)}
+            onChange={(event) => set({ modelHealth: event.target.checked })}
+            className="mt-0.5 h-5 w-5 shrink-0"
+          />
+          <span>{t("Autorizo também que o meu sono, ginásio e recuperação, sem o meu nome, ajudem a treinar o modelo que faz as previsões de todas as equipas. É opcional e posso retirar a qualquer momento.")}</span>
         </label>
       ) : null}
       {askTerms ? (

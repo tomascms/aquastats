@@ -59,9 +59,10 @@ export default async function TermsPage() {
 
         <h2 className={H2}>5. Content and licence</h2>
         <p className="text-mute">
-          Your data remains yours; you let us process it to provide the service, which includes training one prediction
-          model with the data of all clubs to improve everyone’s predictions, as the privacy policy (/privacidade)
-          explains. No club sees another club’s data. The Aquastats software is
+          Your data remains yours; you let us process it to provide the service. The predictions come from one model that
+          learns from every team: by using Aquastats, times and training help train it, without names, as the privacy policy
+          (/privacidade) explains. You can object at any time in Settings. Sleep, gym and recovery only take part if you
+          allow it separately. No team sees another team’s data. The Aquastats software is
           proprietary (all rights reserved, Tomás Sousa): you may use the app, but not copy, modify or redistribute its
           code.
         </p>
@@ -141,9 +142,10 @@ export default async function TermsPage() {
 
       <h2 className={H2}>5. Conteúdos e licença</h2>
       <p className="text-mute">
-        Os teus dados continuam teus; autorizas-nos a tratá-los para prestar o serviço, o que inclui treinar um só modelo
-        de previsão com os dados de todos os clubes, para melhorar as previsões de todos, como explica a política de
-        privacidade (/privacidade). Nenhum clube vê dados de outro. O software Aquastats é
+        Os teus dados continuam teus; autorizas-nos a tratá-los para prestar o serviço. As previsões vêm de um só modelo, que
+        aprende com todas as equipas: ao usar a Aquastats, os tempos e os treinos ajudam a treiná-lo, sem nomes, como
+        explica a política de privacidade (/privacidade). Podes opor-te a qualquer momento nas Definições. O sono, o ginásio
+        e a recuperação só entram se o autorizares à parte. Nenhuma equipa vê dados de outra. O software Aquastats é
         proprietário (todos os direitos reservados, Tomás Sousa): podes usar a app, mas não copiar, modificar nem
         redistribuir o código.
       </p>

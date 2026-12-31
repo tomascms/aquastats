@@ -1962,6 +1962,13 @@ export const en = {
   "Falta a autorização do responsável parental. Até lá, a Aquastats não guarda sono, recuperação nem frequência cardíaca.": "A parent or guardian has not consented yet. Until then, Aquastats stores no sleep, recovery or heart rate.",
   "Decisão inválida.": "Invalid decision.",
   "Esta conta não precisa de autorização parental.": "This account does not need parental consent.",
+  "Autorizo também que o meu sono, ginásio e recuperação, sem o meu nome, ajudem a treinar o modelo que faz as previsões de todas as equipas. É opcional e posso retirar a qualquer momento.":
+    "I also allow my sleep, gym and recovery, without my name, to help train the model that makes every team's predictions. It is optional and I can withdraw at any time.",
+  "Os meus tempos e treinos, sem o meu nome, ajudam a treinar o modelo que faz as previsões de todas as equipas. Se desligar, deixam de contar a partir da noite seguinte. As minhas previsões continuam.":
+    "My times and training, without my name, help train the model that makes every team's predictions. If I turn this off, they stop counting from the following night. My own predictions stay.",
+  "Autorizo também que o sono, o ginásio e a recuperação, sem o nome, ajudem a treinar o modelo que faz as previsões de todas as equipas. É opcional.":
+    "I also allow their sleep, gym and recovery, without their name, to help train the model that makes every team's predictions. It is optional.",
+  "Primeiro autoriza o registo do sono, recuperação e frequência cardíaca.": "First allow your sleep, recovery and heart rate to be stored.",
   "Autorizo o registo do meu sono, recuperação e frequência cardíaca, visíveis pelos treinadores da minha equipa. Posso retirar a qualquer momento: os dados são apagados.": "I allow my sleep, recovery and heart rate to be recorded, visible to my team's coaches. I can withdraw at any time: the data is deleted.",
   "Autorização retirada. Apagámos o sono, recuperação e frequência cardíaca guardados.": "Consent withdrawn. We deleted the stored sleep, recovery and heart rate.",
   "Não foi possível guardar a autorização.": "Could not save your consent.",

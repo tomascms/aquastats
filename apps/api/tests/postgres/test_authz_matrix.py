@@ -105,6 +105,7 @@ SPECS: list[Spec] = [
     Spec("POST", "/api/v1/auth/logout", PUBLIC, fresh_actor=True),  # idempotent: without a session it only clears cookies
     Spec("POST", "/api/v1/auth/guardian-consent", USER, {"guardianEmail": "responsavel@mx.test", "birthDate": "2015-01-01", "acceptTerms": True}, fresh_actor=True),
     Spec("PUT", "/api/v1/auth/health-consent", USER, {"grant": True}, fresh_actor=True),
+    Spec("PUT", "/api/v1/auth/model-choices", USER, {"use": True}, fresh_actor=True),
     Spec("GET", "/api/v1/auth/coach-request", USER),
     Spec("POST", "/api/v1/auth/coach-request", USER, {"name": "Treinador Novo", "contact": "x", "teamName": "Clube", "message": "olá", "acceptTerms": True}, fresh_actor=True),
     # The athlete's own profile; a pending user sees the profile they are filling in. Coaches have none.

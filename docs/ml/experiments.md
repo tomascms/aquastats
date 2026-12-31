@@ -785,3 +785,29 @@ tudo em paralelo). P5 é o pior dos quatro alvos com 3000 e 10 000 linhas, e +1 
 
 **Versão final:** `rede_train.py` com `MAX_RESIDUAL = 0.10`, `MIN_SWIMMERS = 3`, `MAX_SHARE = 0.9`, idade em anos
 inteiros e `WELLNESS` fora do treino com mais do que um clube. Os hiperparâmetros não mudam.
+
+### 6.3 Confirmação, sementes 20125–20148 (2026-12-31, uma única vez)
+
+Código do commit `e0cc7af`, todas as reps dos 24 clubes. **Passa em tudo.**
+
+| | Resultado | Passa |
+|---|---|---|
+| P1 | média −0,269; polarizada −0,228, limiar −0,361, piramidal −0,217, alta −0,270; os 24 clubes melhoram (o que menos melhora, −0,052) | sim |
+| P2 | `dono` −0,297, `oposto` −0,252, `nulo` −0,309, `misto` −0,309 | sim |
+| P3 | média −0,229; 23 dos 24 melhoram; pior +0,029 | sim |
+| P4 | média −0,013; pior +0,043 | sim |
+| P5 | pior +0,068 (10 000 linhas falsas com +1) | sim |
+
+Com um modelo por clube, nas mesmas sementes: média −0,246 e dois clubes piores do que a base.
+
+### 6.4 Mudança depois da confirmação: bem-estar só com autorização (2026-12-31, antes de correr)
+
+O dono decidiu que o modelo aprende com todas as equipas também o sono, o ginásio e a recuperação. Em vez de saírem com
+dois ou mais clubes, entram só dos atletas que o autorizaram à parte (migração 026); quem se opõe não entra com nada. O
+resto da versão final fica igual.
+
+A confirmação de §6.3 mediu a versão sem bem-estar, por isso a versão nova tem a sua: **uma única vez**, em 24 clubes nunca
+usados, sementes **20149–20172**, com os critérios de §6.1 e 60 % dos atletas, sorteados, a autorizar. Se falhar, volta-se à
+versão de §6.3. Enquanto não houver 200 reps cronometradas em produção não há modelo treinado, por isso o resultado chega
+antes de contar para alguém.
+

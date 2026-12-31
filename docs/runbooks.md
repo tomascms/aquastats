@@ -181,6 +181,9 @@ obriga a recriar primeiro as três tabelas: `apps/api/db/schema.sql`, mais as pe
 A migração 025 (`usage_counters`) aplica-se **antes** do deploy da API que conta os limites (ordem habitual). Sem a
 tabela, essa API deixa passar tudo e escreve `usage counter unavailable` nos logs, mas a retenção diária falha.
 
+A migração 026 (escolhas sobre o modelo comum, em `users` e `parental_consents`) aplica-se também **antes** do deploy da API
+que as lê: sem as colunas, as contas deixam de abrir. Só acrescenta colunas; a API anterior ignora-as.
+
 ### Migração 018 — aplicada (os passos ficam como referência)
 
 `apps/api/db/migrations/018_privacy_rls.sql` só foi testada em Postgres local. Com "autorizo" do dono:
@@ -257,6 +260,17 @@ depois de aplicar a 021 (secção Migrações):
    nos logs do `aquastats-ai` (`job /api/v1/auth/internal/rede-train: 200 {...}`).
 5. Na página interna `coach/interno/piloto`, a coluna "Gravadas pela rede" tem de passar de 0 na semana a seguir ao
    primeiro `trained: true`. Se só "Gravadas pela base" sobe, a camada da rede não está a correr: voltar ao passo 1.
+
+## Modelo comum: um atleta sem conta pede para ficar de fora
+
+Quem tem conta decide nas Definições («Os teus dados»). Por um atleta sem conta escreve o próprio, o responsável ou o clube
+(política de privacidade). Com "autorizo", na consola do Neon, e a partir da noite seguinte deixa de contar no treino:
+
+```sql
+update athletes set extra = coalesce(extra, '{}'::jsonb) || '{"modelOut": true}' where id = '<id do atleta>';
+```
+
+Um clube inteiro: `update teams set ml_rede = false where id = '<id da equipa>';`. As previsões continuam nos dois casos.
 
 ## Branch diária de backup — PASSO DO DONO (não executado)
 

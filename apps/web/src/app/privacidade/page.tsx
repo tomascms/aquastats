@@ -61,8 +61,9 @@ export default async function PrivacyPage() {
           <li>Security, abuse prevention and keeping logs: legitimate interest in protecting the service and its users (art. 6(1)(f)).</li>
           <li>Account emails (confirmation, password reset, inactivity warning): performance of the contract.</li>
           <li>
-            Improving the predictions of all clubs with a model trained on the data of all of them: legal basis to be
-            confirmed (see the section below).
+            Improving every team’s predictions with one model that learns from all of them: legitimate interest (art.
+            6(1)(f)), which you can object to; for sleep, gym and recovery, your explicit consent (art. 9(2)(a)), given
+            separately. See the section below.
           </li>
           <li>
             Time predictions and training indicators are estimates to help the coach; they produce no decision with legal
@@ -70,17 +71,30 @@ export default async function PrivacyPage() {
           </li>
         </ul>
 
-        <h2 className={H2}>A model trained on all clubs’ data</h2>
+        <h2 className={H2}>A model that learns from every team</h2>
         <p className="text-mute">
-          To improve the predictions of every club, Aquastats trains one model with the data of all clubs. It uses times,
-          the structure of the sets, training load, the season plan, age in whole years and sex. Sleep, gym and recovery
-          only go in while a single club is training the model: with two or more, they stay out. No club sees another
-          club’s data and none is sent to another club’s device: what reaches the devices is only the model’s learned
-          rules, none of which stands for fewer than 3 athletes, plus a calibration factor computed from that club’s own
-          data. If you delete health data, it stops being used for training.
+          Aquastats trains one prediction model with the data of all teams, so that everyone, including small teams and
+          those who have just joined, gets better predictions. For this purpose Aquastats is the controller. Every night,
+          without names, it uses:
         </p>
-        <p className={NOTE}>
-          To be confirmed: the legal basis for this training, in particular for minors.
+        <ul className={LIST}>
+          <li>
+            <strong>Times and training:</strong> times, the structure of the sets, training load, the season plan, age in
+            whole years and sex. The basis is our legitimate interest in good predictions for every team. You can object at
+            any time, without giving a reason, in Settings, under “Your data”: your data stops counting from the following
+            night and your own predictions stay. For an athlete without an account, the athlete, their guardian or the club
+            can write to {mail}.
+          </li>
+          <li>
+            <strong>Sleep, gym and recovery:</strong> only from those who allowed it separately, at sign-up or in Settings;
+            under 13, the parent or guardian decides. It is optional and changes nothing else in the app. Once you withdraw,
+            they stay out from the following night.
+          </li>
+        </ul>
+        <p className="text-mute">
+          No team sees or receives another team’s data. Devices only receive the rules the model has learned, none of which
+          stands for fewer than 3 athletes, and a calibration factor computed from the team’s own data. When data is
+          deleted, it stops being used for training.
         </p>
 
         <h2 className={H2}>Children under 13</h2>
@@ -191,8 +205,9 @@ export default async function PrivacyPage() {
         <li>Segurança, prevenção de abusos e registos: interesse legítimo em proteger o serviço e quem o usa (art. 6.º, n.º 1, al. f).</li>
         <li>Emails da conta (confirmação, repor palavra-passe, aviso de inatividade): execução do contrato.</li>
         <li>
-          Melhorar as previsões de todos os clubes com um modelo treinado com os dados de todos: base legal a confirmar
-          (ver a secção abaixo).
+          Melhorar as previsões de todas as equipas com um só modelo, que aprende com todas: interesse legítimo (art. 6.º,
+          n.º 1, al. f), a que te podes opor; para o sono, o ginásio e a recuperação, o teu consentimento explícito (art.
+          9.º, n.º 2, al. a), dado à parte. Ver a secção abaixo.
         </li>
         <li>
           As previsões de tempos e os indicadores de treino são estimativas para ajudar o treinador; não produzem decisões
@@ -200,17 +215,30 @@ export default async function PrivacyPage() {
         </li>
       </ul>
 
-      <h2 className={H2}>Um modelo treinado com os dados de todos os clubes</h2>
+      <h2 className={H2}>Um modelo que aprende com todas as equipas</h2>
       <p className="text-mute">
-        Para melhorar as previsões de todos os clubes, a Aquastats treina um só modelo com os dados de todos eles. Entram
-        os tempos, a estrutura das séries, a carga de treino, o plano de época, a idade em anos inteiros e o sexo. O
-        sono, o ginásio e a recuperação só entram enquanto houver um único clube a treinar o modelo: com dois ou mais,
-        ficam de fora. Nenhum clube vê dados de outro, nem os recebe no seu dispositivo: o que chega aos dispositivos são
-        só as regras aprendidas pelo modelo, nenhuma delas com menos de 3 atletas, e um fator de calibração calculado com
-        os dados do próprio clube. Se apagares dados de saúde, deixam de ser usados no treino.
+        A Aquastats treina um só modelo de previsão com os dados de todas as equipas, para que todas tenham melhores
+        previsões, incluindo as pequenas e as que acabam de entrar. Para este fim, o responsável pelo tratamento é a
+        Aquastats. Todas as noites, sem nomes, entram:
       </p>
-      <p className={NOTE}>
-        A confirmar: a base legal deste treino, em particular para menores.
+      <ul className={LIST}>
+        <li>
+          <strong>Tempos e treinos:</strong> tempos, estrutura das séries, carga de treino, plano de época, idade em anos
+          inteiros e sexo. O fundamento é o interesse legítimo em dar boas previsões a todas as equipas. Podes opor-te a
+          qualquer momento, sem dar razões, nas Definições, em «Os teus dados»: deixas de contar a partir da noite seguinte
+          e as tuas previsões continuam. Para um atleta sem conta, podem escrever para {mail} o próprio, o responsável
+          parental ou o clube.
+        </li>
+        <li>
+          <strong>Sono, ginásio e recuperação:</strong> só de quem o autorizou à parte, no registo ou nas Definições; abaixo
+          dos 13 anos, decide o responsável parental. É opcional e não muda mais nada na app. Ao retirar a autorização,
+          deixam de entrar a partir da noite seguinte.
+        </li>
+      </ul>
+      <p className="text-mute">
+        Nenhuma equipa vê nem recebe dados de outra. Aos dispositivos chegam só as regras que o modelo aprendeu, nenhuma com
+        menos de 3 atletas, e um fator de calibração calculado com os dados da própria equipa. Os dados apagados deixam de
+        ser usados no treino.
       </p>
 
       <h2 className={H2}>Menores de 13 anos</h2>
